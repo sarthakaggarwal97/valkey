@@ -190,6 +190,40 @@ void jsonIterInit(jsonIter *it, const jsonRef *container);
  * valid while the document holds the member). name may be NULL. */
 int jsonIterNext(jsonIter *it, jsonRef *val, jsonStep *step, const char **name, uint32_t *name_len);
 
+/* Recursive descent. Applies one selector (a member, an index or a wildcard)
+ * to the value `top` and to every container below it, and calls `hit` for
+ * each value the selector picks, the container's own picks before anything
+ * below it and children in document order. It is the fast form of what a
+ * path's "..selector" does: it walks the document directly, with no frame
+ * per level.
+ *
+ * The caller owns a locator buffer that holds the steps down to `top`. The
+ * walk writes the steps below it into *loc (growing it with `grow`, which
+ * must make room for index `depth`), and lowers *shared to the lowest index it
+ * rewrote. `hit` is called with the locator complete down to the picked value.
+ * `deepest` is set to the depth of the deepest child seen. Returns 1, and
+ * stops, when a container lies more than max_level levels below `top`. */
+enum {
+    JSON_DESC_MEMBER = 1,
+    JSON_DESC_INDEX,
+    JSON_DESC_WILD
+};
+
+typedef struct jsonDescent {
+    uint8_t sel; /* JSON_DESC_*. */
+    uint32_t keyid;
+    int64_t index;
+    jsonStep **loc;
+    uint32_t *loc_cap, *shared;
+    void (*grow)(void *ctx, uint32_t depth);
+    void (*hit)(void *ctx, const jsonRef *ref, uint32_t depth);
+    void *ctx;
+    uint32_t max_level;
+    uint32_t top;     /* Private. */
+    uint32_t deepest; /* Out. */
+} jsonDescent;
+int jsonDescend(jsonDescent *D, const jsonRef *top, uint32_t depth);
+
 /* Deep equality as JSON.ARRINDEX defines it in the module. */
 int jsonRefEquals(const jsonRef *a, const jsonRef *b);
 /* Nesting depth below this value: 0 for a scalar. Not recursive. */
