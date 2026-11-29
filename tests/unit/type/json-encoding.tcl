@@ -1130,8 +1130,15 @@ start_server {tags {"json"}} {
             set m8 [r json.debug memory str:len8]
             set m15 [r json.debug memory str:len15]
             set m16 [r json.debug memory str:len16]
-            assert_equal $m8 $m15
-            assert_equal $m15 [r json.debug memory str:mix15]
+            set mix15 [r json.debug memory str:mix15]
+            # The three take the same memory, up to the allocator's rounding: the size
+            # glibc malloc reports for one request can vary by 16 bytes, jemalloc's does not.
+            assert_range $m15 [expr {$m8 - 64}] [expr {$m8 + 64}]
+            assert_range $mix15 [expr {$m15 - 64}] [expr {$m15 + 64}]
+            if {[string match "jemalloc*" [s mem_allocator]]} {
+                assert_equal $m8 $m15
+                assert_equal $m15 $mix15
+            }
             assert_lessthan $m15 [expr {$n * 16 + 1024}]
             assert_lessthan $m15 $m16
             # mix16 has strings too long for the 16-byte form, so it is a plain array:
@@ -1286,7 +1293,12 @@ start_server {tags {"json"}} {
             json_assert_doc arr {[]}
             # Back to the first document, by one command and element by element.
             r json.set arr . $text
-            assert_equal $inline [r json.debug memory arr]
+            # The same memory as at the start, up to the allocator's rounding (see above).
+            set rebuilt [r json.debug memory arr]
+            assert_range $rebuilt [expr {$inline - 64}] [expr {$inline + 64}]
+            if {[string match "jemalloc*" [s mem_allocator]]} {
+                assert_equal $inline $rebuilt
+            }
             assert_equal [debug_digest_value fresh] [debug_digest_value arr]
         } {} {needs:debug}
 
