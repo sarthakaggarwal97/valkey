@@ -188,6 +188,13 @@ int jsonIterNext(jsonIter *it, jsonRef *val, jsonStep *step, const char **name, 
     noEngine();
     return 0;
 }
+int jsonDescend(jsonDescent *D, const jsonRef *top, uint32_t depth) {
+    (void)D;
+    (void)top;
+    (void)depth;
+    noEngine();
+    return 0;
+}
 #endif
 
 static int failures;

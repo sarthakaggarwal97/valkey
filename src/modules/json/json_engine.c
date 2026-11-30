@@ -3385,6 +3385,163 @@ int jsonIterNext(jsonIter *it, jsonRef *val, jsonStep *step, const char **name, 
 }
 
 /* ============================================================================
+ * Recursive descent
+ *
+ * The walk of "..selector". At each container the selector is applied once,
+ * then the children are visited and the ones that are containers are entered.
+ * Scalars are never turned into a jsonRef: the loops read the tag or the word
+ * and step over them. The whole walk is in this file so that the compiler can
+ * inline the engine's own helpers into it.
+ * ========================================================================= */
+
+static inline jsonStep *descSlot(jsonDescent *D, uint32_t depth) {
+    if (JSON_UNLIKELY(depth >= *D->loc_cap)) D->grow(D->ctx, depth);
+    if (depth < *D->shared) *D->shared = depth; /* The step is about to be rewritten. */
+    return *D->loc + depth;
+}
+
+static inline void descPut(jsonDescent *D, uint32_t depth, uint32_t pos, uint32_t keyid) {
+    jsonStep *s = descSlot(D, depth);
+    s->pos = pos;
+    s->keyid = keyid;
+}
+
+/* The selector at the container `r`, which is at `d`. */
+static void descApply(jsonDescent *D, const jsonRef *r, uint32_t d) {
+    jsonRef child;
+    jsonStep st;
+    switch (D->sel) {
+    case JSON_DESC_MEMBER:
+        if (jsonObjectGetById(r, D->keyid, &child, &st)) {
+            descPut(D, d, st.pos, st.keyid);
+            D->hit(D->ctx, &child, d + 1);
+        }
+        return;
+    case JSON_DESC_INDEX: {
+        int64_t idx = D->index;
+        if (idx < 0) idx += jsonRefCount(r);
+        if (idx >= 0 && idx <= UINT32_MAX && jsonArrayGet(r, (uint32_t)idx, &child)) {
+            descPut(D, d, (uint32_t)idx, 0);
+            D->hit(D->ctx, &child, d + 1);
+        }
+        return;
+    }
+    default: {
+        jsonIter it;
+        jsonIterInit(&it, r);
+        /* The callback may move the locator buffer, so the slot is found again each time. */
+        while (jsonIterNext(&it, &child, &st, NULL, NULL)) {
+            descPut(D, d, st.pos, st.keyid);
+            D->hit(D->ctx, &child, d + 1);
+        }
+    }
+    }
+}
+
+static inline int descIsContainerTag(uint8_t tag) {
+    return (uint8_t)(tag - PK_ARR8) < (uint8_t)(PK_TARR_END - PK_ARR8);
+}
+
+static int descPk(jsonDescent *D, const uint8_t *p, uint32_t d);
+static int descNode(jsonDescent *D, const uint8_t *node, uint32_t d);
+
+/* The child `w` (a word of a spine) of the container at `d`. Returns 1 when a
+ * container child lies past the level limit. */
+static inline int descWord(jsonDescent *D, uint64_t w, uint32_t pos, uint32_t keyid, uint32_t d, int enter) {
+    if (wordTag(w) != W_PTR) return 0;
+    const uint8_t *node = wordNode(w);
+    switch (nodeKind(node)) {
+    case NK_PACKED:
+        if (!descIsContainerTag(node[PACKED_HDR])) return 0;
+        if (!enter) return 1;
+        descPut(D, d, pos, keyid);
+        return descPk(D, node + PACKED_HDR, d + 1);
+    case NK_ARRAY:
+    case NK_OBJECT:
+    case NK_TARRAY:
+        if (!enter) return 1;
+        descPut(D, d, pos, keyid);
+        return descNode(D, node, d + 1);
+    default: return 0;
+    }
+}
+
+/* A packed array, object or typed array at p, at depth d. Returns 1 when the
+ * level limit is hit. */
+static int descPk(jsonDescent *D, const uint8_t *p, uint32_t d) {
+    jsonRef r;
+    refFromPacked(&r, p);
+    descApply(D, &r, d);
+    if (!pkIsNested(*p)) {
+        uint32_t ekind, count;
+        uint8_t scale;
+        if (pkIsTyped(*p)) {
+            pkTypedOpen(p, &ekind, &count, &scale);
+            if (count && d + 1 > D->deepest) D->deepest = d + 1;
+        }
+        return 0;
+    }
+    const uint8_t *end, *q;
+    uint32_t count, pos = 0, keyid = 0;
+    q = pkOpen(p, &end, &count);
+    if (q == end) return 0;
+    if (d + 1 > D->deepest) D->deepest = d + 1;
+    const int is_obj = pkIsObject(*p), enter = d - D->top < D->max_level;
+    for (; q != end; pos++) {
+        if (is_obj) q = varintGet(q, &keyid);
+        if (descIsContainerTag(*q)) {
+            if (!enter) return 1;
+            descPut(D, d, pos, keyid);
+            if (descPk(D, q, d + 1)) return 1;
+        }
+        q = pkSkip(q);
+    }
+    return 0;
+}
+
+/* A spine array, object or typed array node, at depth d. Returns 1 when the
+ * level limit is hit. */
+static int descNode(jsonDescent *D, const uint8_t *node, uint32_t d) {
+    jsonRef r;
+    refFromWord(&r, nodeWord(node), REF_IN_SLOT);
+    descApply(D, &r, d);
+    const uint32_t n = nodeLen(node), kind = nodeKind(node);
+    if (!n || kind == NK_TARRAY) {
+        if (n && d + 1 > D->deepest) D->deepest = d + 1;
+        return 0;
+    }
+    const uint64_t *words = nodeWords(node);
+    const int enter = d - D->top < D->max_level;
+    if (kind == NK_ARRAY) {
+        if (d + 1 > D->deepest) D->deepest = d + 1;
+        for (uint32_t i = 0; i < n; i++) {
+            if (descWord(D, words[i], i, 0, d, enter)) return 1;
+        }
+        return 0;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        if (!words[(size_t)i * 2]) continue; /* Removed member. */
+        if (d + 1 > D->deepest) D->deepest = d + 1;
+        if (descWord(D, words[(size_t)i * 2 + 1], i, wordKeyId(words[(size_t)i * 2]), d, enter)) return 1;
+    }
+    return 0;
+}
+
+int jsonDescend(jsonDescent *D, const jsonRef *top, uint32_t depth) {
+    D->top = depth;
+    D->deepest = 0;
+    if (top->kind == REF_PACKED) {
+        if (descIsContainerTag(*top->p)) return descPk(D, top->p, depth);
+    } else if (top->kind == REF_WORD) {
+        const uint8_t *node = refNode(top);
+        if (node && (nodeKind(node) == NK_ARRAY || nodeKind(node) == NK_OBJECT || nodeKind(node) == NK_TARRAY)) {
+            return descNode(D, node, depth);
+        }
+    }
+    return 0;
+}
+
+/* ============================================================================
  * 7. Document to tape
  *
  * Copies a value that lies in a document onto a tape. Every key copied takes

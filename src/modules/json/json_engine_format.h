@@ -422,7 +422,7 @@ static JSON_INLINE const uint8_t *pkTypedOpen(const uint8_t *p, uint32_t *ekind,
 }
 
 /* The byte after the packed value at p. */
-static inline const uint8_t *pkSkip(const uint8_t *p) {
+static JSON_INLINE const uint8_t *pkSkip(const uint8_t *p) {
     const uint8_t tag = *p;
     if (tag >= PK_INT0) {
         /* Small integers and short strings first, and without a branch
