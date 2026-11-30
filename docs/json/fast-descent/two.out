@@ -1,0 +1,94 @@
+rounds: {'base': 3, 'fast': 3} errors: 0
+| Operation | base | fast | fast speed-up |
+|---|---:|---:|---:|
+| set session (replace) | 1.61 | 1.59 | 1.01x |
+| set profile (replace) | 2.38 | 2.36 | 1.01x |
+| set order (replace) | 3.24 | 3.23 | 1.00x |
+| get session | 0.52 | 0.52 | 1.00x |
+| get profile | 0.71 | 0.71 | 1.00x |
+| get order | 0.88 | 0.88 | 1.00x |
+| get profile, formatted | 1.30 | 1.33 | 0.98x |
+| del key + set profile | 0.71 | 0.72 | 0.99x |
+| get .address.city (legacy) | 0.40 | 0.40 | 1.00x |
+| get $.address.city | 0.39 | 0.39 | 1.00x |
+| get $.prefs.notify.push | 0.44 | 0.44 | 1.00x |
+| get $.bio (last member) | 0.49 | 0.48 | 1.02x |
+| get 3 paths | 0.76 | 0.76 | 1.00x |
+| get $.items[1].price | 0.47 | 0.47 | 1.00x |
+| type $.age | 0.35 | 0.35 | 1.00x |
+| strlen $.bio | 0.39 | 0.39 | 1.00x |
+| objlen $.address | 0.35 | 0.35 | 1.00x |
+| objkeys $.prefs | 0.45 | 0.45 | 1.00x |
+| arrlen $.tags | 0.35 | 0.35 | 1.00x |
+| arrindex $.tags | 0.55 | 0.55 | 1.00x |
+| resp $.address | 1.24 | 1.23 | 1.01x |
+| mget 10 keys $.name | 2.95 | 2.89 | 1.02x |
+| get $.items[*].price | 0.95 | 0.95 | 1.00x |
+| get $..price | 1.43 | 1.02 | 1.40x |
+| get $.items[?(@.qty>4)].sku | 0.90 | 0.89 | 1.01x |
+| numincrby $.age 1 | 0.53 | 0.53 | 1.00x |
+| numincrby $.score 0.25 | 0.63 | 0.63 | 1.00x |
+| nummultby $.age 1 | 0.50 | 0.50 | 1.00x |
+| set $.age (same width) | 0.50 | 0.49 | 1.02x |
+| set $.name (length changes) | 0.71 | 0.71 | 1.00x |
+| set $.address.city (nested) | 0.76 | 0.78 | 0.97x |
+| set $.address (object) | 0.93 | 0.95 | 0.98x |
+| toggle $.active | 0.48 | 0.46 | 1.04x |
+| strappend $.name | 0.81 | 0.81 | 1.00x |
+| add member $.extra | 0.75 | 0.76 | 0.99x |
+| del member $.extra | 0.48 | 0.47 | 1.02x |
+| arrappend $.tags | 0.84 | 0.84 | 1.00x |
+| arrpop $.tags | 0.60 | 0.60 | 1.00x |
+| arrinsert $.tags 0 | 0.87 | 0.85 | 1.02x |
+| arrtrim $.tags | 0.61 | 0.61 | 1.00x |
+| merge $.prefs | 1.27 | 1.29 | 0.98x |
+| mset 5 keys $.age | 2.26 | 2.23 | 1.01x |
+| numincrby $.items[*].qty | 1.28 | 1.30 | 0.98x |
+| set $.items[*].price | 1.28 | 1.32 | 0.97x |
+| obj100: get $.field_050 | 0.39 | 0.37 | 1.05x |
+| obj100: get $.field_099 | 0.50 | 0.47 | 1.06x |
+| obj100: numincrby $.field_099 | 0.82 | 0.80 | 1.02x |
+| records: set whole | 41482.15 | 41476.40 | 1.00x |
+| records: get whole | 10966.00 | 10901.45 | 1.01x |
+| records: get $[50000].name | 0.48 | 0.50 | 0.96x |
+| records: numincrby $[n].qty | 0.60 | 0.62 | 0.97x |
+| records: set $[n].name | 0.77 | 0.79 | 0.97x |
+| records: arrappend + arrpop | 0.88 | 0.91 | 0.97x |
+| records: arrlen $ | 0.24 | 0.24 | 1.00x |
+| records: get $[*].id | 8307.25 | 9239.30 | 0.90x |
+| records: get $..price | 17982.90 | 10153.35 | 1.77x |
+| records: filter price>499 | 3289.00 | 3226.65 | 1.02x |
+| records: del key (free) | 18.75 | 19.10 | 0.98x |
+| emb_full: set | 88.84 | 89.30 | 0.99x |
+| emb_full: get | 20.80 | 21.01 | 0.99x |
+| emb_full: get $[768] | 0.27 | 0.27 | 1.00x |
+| emb_short: set | 45.89 | 45.59 | 1.01x |
+| emb_short: get | 12.99 | 13.03 | 1.00x |
+| ints100k: set | 2647.18 | 2514.74 | 1.05x |
+| ints100k: get | 1314.84 | 1329.72 | 0.99x |
+| ints100k: get $[n] | 0.34 | 0.34 | 1.00x |
+| ints100k: numincrby $[n] | 0.46 | 0.47 | 0.98x |
+| str10k: set | 180.68 | 178.17 | 1.01x |
+| str10k: get | 68.91 | 68.91 | 1.00x |
+| core: GET string (596 B) | 0.25 | 0.25 | 1.00x |
+| core: SET string (596 B) | 0.25 | 0.25 | 1.00x |
+| core: HGET name | 0.36 | 0.36 | 1.00x |
+| core: HSET name | 0.48 | 0.47 | 1.02x |
+| core: HINCRBY age | 0.64 | 0.62 | 1.03x |
+| core: HGETALL (9 fields) | 0.90 | 0.90 | 1.00x |
+| core: STRLEN | 0.10 | 0.10 | 1.00x |
+fast       vs base: median 1.00x  geomean 1.01x  min 0.90x  max 1.77x  faster on 23 of 69
+
+memory (bytes per key):
+  session               282         282
+  profile               505         505
+  order                 541         541
+  records100k       5861024     5861024
+  emb_full            14408       14408
+  emb_short            7192        7192
+  ints100k           458776      458776
+  str10k             163864      163864
+  obj100                450         451
+  save_sec              1.930     1.936
+  load_sec              1.886     1.894
+  flushall_sync_sec     0.190     0.191

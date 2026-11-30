@@ -1,0 +1,49 @@
+rounds: {'base': 3, 'fast': 3}
+| Dataset | Measure | base | fast |
+|---|---|---:|---:|
+| nyc_taxis | memory per key (bytes) | 233 | 233 |
+| nyc_taxis | JSON.SET µs | 1.79 | 1.77 |
+| nyc_taxis | SAVE s | 3.17 | 3.18 |
+| nyc_taxis | reload s | 2.82 | 2.85 |
+| nyc_taxis | GET whole trip µs | 0.80 | 0.79 |
+| nyc_taxis | GET $.fare_amount µs | 0.55 | 0.55 |
+| nyc_taxis | GET three fields µs | 0.89 | 0.89 |
+| nyc_taxis | GET $.pickup_location[1] µs | 0.51 | 0.51 |
+| nyc_taxis | NUMINCRBY $.tip_amount 1 µs | 0.79 | 0.79 |
+| nyc_taxis | SET $.payment_type, same size µs | 0.78 | 0.80 |
+| nyc_taxis | SET $.store_and_fwd_flag, longer µs | 0.87 | 0.90 |
+| nyc_taxis | 50 clients `JSON.GET trip:__rand_int__ $.fare_amount` req/s | 704721 | 704556 |
+| nyc_taxis | 50 clients `JSON.NUMINCRBY trip:__rand_int__ $.tip_amount 1` req/s | 570233 | 570233 |
+| nyc_taxis | read-back mismatches (all sides) | 0 |
+| bluesky_posts | memory per key (bytes) | 733 | 733 |
+| bluesky_posts | JSON.SET µs | 2.29 | 2.28 |
+| bluesky_posts | SAVE s | 0.45 | 0.45 |
+| bluesky_posts | reload s | 0.32 | 0.33 |
+| bluesky_posts | GET whole post µs | 0.81 | 0.81 |
+| bluesky_posts | GET $.commit.record.text µs | 0.58 | 0.59 |
+| bluesky_posts | GET $..uri (recursive) µs | 1.07 | 0.76 |
+| bluesky_posts | SET $.commit.record.text µs | 0.82 | 0.85 |
+| bluesky_posts | ARRAPPEND $.commit.record.langs µs | 0.85 | 0.84 |
+| bluesky_posts | NUMINCRBY $.time_us 1 µs | 0.49 | 0.49 |
+| bluesky_posts | 50 clients `JSON.GET post:__rand_int__ $.commit.record.text` req/s | 704887 | 748689 |
+| bluesky_posts | read-back mismatches (all sides) | 0 |
+| bluesky_events | memory per key (bytes) | 450 | 450 |
+| bluesky_events | JSON.SET µs | 1.60 | 1.59 |
+| bluesky_events | SAVE s | 3.35 | 3.38 |
+| bluesky_events | reload s | 2.65 | 2.67 |
+| bluesky_events | GET whole event µs | 0.70 | 0.70 |
+| bluesky_events | GET $.commit.collection µs | 0.52 | 0.52 |
+| bluesky_events | read-back mismatches (all sides) | 0 |
+| twitter_tweets | memory per key (bytes) | 2690 | 2690 |
+| twitter_tweets | JSON.SET µs | 12.39 | 12.27 |
+| twitter_tweets | SAVE s | 1.67 | 1.67 |
+| twitter_tweets | reload s | 1.43 | 1.42 |
+| twitter_tweets | GET whole tweet µs | 2.34 | 2.33 |
+| twitter_tweets | GET $.text µs | 0.54 | 0.55 |
+| twitter_tweets | GET $.user.screen_name µs | 0.52 | 0.53 |
+| twitter_tweets | GET $.entities.hashtags[*].text µs | 0.69 | 0.70 |
+| twitter_tweets | GET $..id (recursive) µs | 2.72 | 1.41 |
+| twitter_tweets | NUMINCRBY $.retweet_count 1 µs | 0.84 | 0.85 |
+| twitter_tweets | SET $.text µs | 1.09 | 1.13 |
+| twitter_tweets | read-back mismatches (all sides) | 0 |
+fast     vs base: median 1.00x  min 0.96x  max 1.93x  (22 ops)

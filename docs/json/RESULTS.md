@@ -302,6 +302,21 @@ This agrees with the Graviton results in direction and differs in size. The buil
 
 On the fast-descent branch (section 3.14) the 15 recursive reads of this harness are 2.04 times faster at the median, for example `canada` `$..type` from 3,021 to 829 µs, and the median over all 531 operations is 1.01.
 
+### 3.14 Recursive descent with a dedicated walker
+
+`..member`, `..[n]` and `..*` reads, each optionally followed by plain member and index steps, are run by a walker in the engine (`jsonDescend`) that steps over scalars without building a reference for them. Every other descent (insert and delete modes, a slice, union, filter or second `..` after the descent) still runs in the general machine. Measured on `Graviton host B` (idle) with the method of section 3.1: the branch before and after the change, built from the same core tree, three interleaved rounds per side. Raw results are in `docs/json/fast-descent/`.
+
+| Operation (µs) | Before | After | Speed-up |
+|---|---:|---:|---:|
+| `JSON.GET $..price`, order document | 1.43 | 1.02 | 1.40 |
+| `JSON.GET $..price`, 100,000 records | 17,983 | 10,153 | 1.77 |
+| `JSON.GET $..uri`, Bluesky post | 1.07 | 0.76 | 1.41 |
+| `JSON.GET $..id`, tweet | 2.72 | 1.41 | 1.93 |
+
+The median over all 69 synthetic operations and over the 22 real-workload operations is 1.00: nothing else changes. One operation that does not use the walker, `JSON.GET $[*].id` on the records document, measured 10% slower on the median with rounds from 7,901 to 9,482 µs (20 calls per round), which is within its noise. Against the module's figures from the run of section 3.12 on the same host (12.59, 153,189, 8.78 and 53.13 µs), the four operations are now 12, 15, 12 and 38 times faster.
+
+The walker recurses natively where the general machine keeps its frames on the heap. It uses 144 bytes of stack per level and stops at the same 4,096-level limit, about 0.6 MB. Documents nested up to 12,000 levels give the same replies and the same limit error before and after. The differential command suite (3,354 steps) gives identical logs before and after, and the path unit tests show 0 differences over 36,205 paths.
+
 ## 4. What changed from the design
 
 `VALKEY_JSON_DESIGN.md` and `VALKEY_JSON_NARRATIVE.md` now describe the system as built. These are the differences from the design as it stood before implementation, all driven by measurements on the host.
