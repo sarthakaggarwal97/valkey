@@ -2682,6 +2682,89 @@ static inline void pushDescent(evalState *E, const branch *b, uint32_t next, uin
     jsonIterInit(&f->u.it, &f->node);
 }
 
+/* ---- Recursive descent without frames ----------------------------------
+ *
+ * "..member", "..[n]" and "..*" (each optionally followed by plain member and
+ * index steps) are run by jsonDescend, which walks the document directly and
+ * calls descHit for every value the first selector picks. The general machine
+ * (FR_DESCENT) runs everything else: a descent in INSERT or DELETE mode, a
+ * path reached through a repeated union entry, a slice, union or filter after
+ * "..", a second "..", and any step that counts ".." tokens. */
+
+typedef struct descCtx {
+    evalState *E;
+    uint32_t tail; /* The step after the first selector. */
+    uint32_t pextra;
+} descCtx;
+
+static void descGrow(void *ctx, uint32_t depth) {
+    evalState *E = ((descCtx *)ctx)->E;
+    E->loc = growArray(E->loc, E->loc_inline, E->loc_cap, &E->loc_cap, depth + 1 - E->loc_cap, sizeof(jsonStep));
+}
+
+/* The value the first selector picked, at `depth`: runs the plain steps that
+ * follow it, as runChain does. An error ends only this branch, and under ".."
+ * every error is absorbed. */
+static void descHit(void *ctx, const jsonRef *ref, uint32_t depth) {
+    descCtx *c = ctx;
+    evalState *E = c->E;
+    const pathStep *steps = E->P->steps;
+    jsonRef node = *ref, child;
+    for (const pathStep *s = &steps[c->tail]; s->kind != ST_END; s = &steps[s->next]) {
+        if (s->kind == ST_MEMBER) {
+            if (jsonRefType(&node) != JSON_OBJECT || !memberGet(E->P, s->u.name, &node, &child, locSlot(E, depth))) return;
+        } else {
+            int64_t idx = s->u.index, n;
+            if (jsonRefType(&node) != JSON_ARRAY) return;
+            n = jsonRefCount(&node);
+            if (idx < 0) idx += n;
+            if (idx < 0 || idx >= n || !jsonArrayGet(&node, (uint32_t)idx, &child)) return;
+            jsonStep *slot = locSlot(E, depth);
+            slot->pos = (uint32_t)idx;
+            slot->keyid = 0;
+        }
+        node = child;
+        depth++;
+        noteDepth(E, depth + c->pextra);
+    }
+    addMatch(E, &node, depth);
+}
+
+/* Returns 1 when the descent at `s` was run (every match is added and the
+ * answer is deduplicated, or *rc is the error), 0 when the general machine must
+ * run it. */
+static int descentFast(evalState *E, const pathStep *s, const branch *b, jsonPathErr *rc) {
+    const jsonPath *P = E->P;
+    const pathStep *sel = &P->steps[s->next], *t;
+    if (E->mode != M_READ || b->dup || b->cdepth + 1 > JSON_PATH_MAX_NESTING) return 0;
+    if (sel->kind != ST_MEMBER && sel->kind != ST_INDEX && sel->kind != ST_WILD) return 0;
+    /* Only plain member and index steps may follow the selector, and no step may count a ".." token. */
+    for (t = sel; t->kind != ST_END; t = &P->steps[t->next]) {
+        if (t->rd || (t != sel && t->kind != ST_MEMBER && t->kind != ST_INDEX)) return 0;
+    }
+    descCtx c = {E, sel->next, b->pextra};
+    jsonDescent D = {0};
+    D.sel = sel->kind == ST_MEMBER ? JSON_DESC_MEMBER : sel->kind == ST_INDEX ? JSON_DESC_INDEX
+                                                                              : JSON_DESC_WILD;
+    D.keyid = sel->kind == ST_MEMBER ? P->names[sel->u.name].keyid : 0;
+    D.index = sel->kind == ST_INDEX ? sel->u.index : 0;
+    D.loc = &E->loc;
+    D.loc_cap = &E->loc_cap;
+    D.shared = &E->shared;
+    D.grow = descGrow;
+    D.hit = descHit;
+    D.ctx = &c;
+    D.max_level = JSON_PATH_MAX_DESCENT_DEPTH;
+    *rc = JSON_PATH_OK;
+    if (jsonDescend(&D, &b->node, b->depth)) {
+        *rc = JSON_PATH_ERR_TOO_DEEP; /* As the frame machine fails past JSON_PATH_MAX_DESCENT_DEPTH. */
+    } else {
+        dedupe(E);
+    }
+    if (D.deepest) noteDepth(E, D.deepest + b->pextra);
+    return 1;
+}
+
 /* Runs one branch from its step until it selects a value, dies, forks (a
  * frame is pushed) or fails. */
 static jsonPathErr runChain(evalState *E, branch *b) {
@@ -2816,6 +2899,8 @@ static jsonPathErr runChain(evalState *E, branch *b) {
                 dedupe(E);
                 return JSON_PATH_OK;
             }
+            jsonPathErr drc;
+            if (descentFast(E, s, b, &drc)) return drc;
             pushDescent(E, b, s->next, b->cdepth + 1, 1, 0);
             return JSON_PATH_OK;
         case ST_FILTER: {
