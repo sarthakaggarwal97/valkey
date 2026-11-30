@@ -1,0 +1,50 @@
+rounds: {'module': 3, 'tuned': 3, 'builtin': 3}
+| Dataset | Measure | module | tuned | builtin |
+|---|---|---:|---:|---:|
+| nyc_taxis | memory per key (bytes) | 752 | 752 | 233 |
+| nyc_taxis | JSON.SET µs | 3.96 | 3.28 | 1.79 |
+| nyc_taxis | SAVE s | 3.88 | 3.73 | 3.17 |
+| nyc_taxis | reload s | 6.79 | 5.56 | 2.80 |
+| nyc_taxis | GET whole trip µs | 1.84 | 1.54 | 0.79 |
+| nyc_taxis | GET $.fare_amount µs | 1.41 | 0.89 | 0.55 |
+| nyc_taxis | GET three fields µs | 3.11 | 1.59 | 0.89 |
+| nyc_taxis | GET $.pickup_location[1] µs | 1.69 | 1.24 | 0.51 |
+| nyc_taxis | NUMINCRBY $.tip_amount 1 µs | 2.32 | 1.25 | 0.79 |
+| nyc_taxis | SET $.payment_type, same size µs | 1.87 | 1.13 | 0.78 |
+| nyc_taxis | SET $.store_and_fwd_flag, longer µs | 2.15 | 1.18 | 0.87 |
+| nyc_taxis | 50 clients `JSON.GET trip:__rand_int__ $.fare_amount` req/s | 427655 | 570233 | 705052 |
+| nyc_taxis | 50 clients `JSON.NUMINCRBY trip:__rand_int__ $.tip_amount 1` req/s | 292112 | 443524 | 570233 |
+| nyc_taxis | read-back mismatches (all sides) | 0 |
+| bluesky_posts | memory per key (bytes) | 1255 | 1255 | 733 |
+| bluesky_posts | JSON.SET µs | 4.60 | 4.11 | 2.29 |
+| bluesky_posts | SAVE s | 0.61 | 0.60 | 0.45 |
+| bluesky_posts | reload s | 0.77 | 0.64 | 0.32 |
+| bluesky_posts | GET whole post µs | 2.57 | 2.25 | 0.81 |
+| bluesky_posts | GET $.commit.record.text µs | 2.35 | 1.15 | 0.58 |
+| bluesky_posts | GET $..uri (recursive) µs | 8.78 | 2.59 | 1.08 |
+| bluesky_posts | SET $.commit.record.text µs | 2.93 | 1.50 | 0.83 |
+| bluesky_posts | ARRAPPEND $.commit.record.langs µs | 2.63 | 1.37 | 0.85 |
+| bluesky_posts | NUMINCRBY $.time_us 1 µs | 2.00 | 1.32 | 0.48 |
+| bluesky_posts | 50 clients `JSON.GET post:__rand_int__ $.commit.record.text` req/s | 315059 | 520833 | 748689 |
+| bluesky_posts | read-back mismatches (all sides) | 0 |
+| bluesky_events | memory per key (bytes) | 779 | 779 | 450 |
+| bluesky_events | JSON.SET µs | 2.96 | 2.69 | 1.60 |
+| bluesky_events | SAVE s | 4.77 | 4.71 | 3.36 |
+| bluesky_events | reload s | 6.03 | 5.14 | 2.60 |
+| bluesky_events | GET whole event µs | 2.19 | 1.90 | 0.70 |
+| bluesky_events | GET $.commit.collection µs | 1.99 | 1.09 | 0.52 |
+| bluesky_events | read-back mismatches (all sides) | 0 |
+| twitter_tweets | memory per key (bytes) | 5676 | 5676 | 2690 |
+| twitter_tweets | JSON.SET µs | 21.72 | 18.96 | 12.35 |
+| twitter_tweets | SAVE s | 2.17 | 2.07 | 1.68 |
+| twitter_tweets | reload s | 3.71 | 2.98 | 1.42 |
+| twitter_tweets | GET whole tweet µs | 8.15 | 6.84 | 2.36 |
+| twitter_tweets | GET $.text µs | 1.56 | 1.17 | 0.55 |
+| twitter_tweets | GET $.user.screen_name µs | 1.87 | 1.01 | 0.53 |
+| twitter_tweets | GET $.entities.hashtags[*].text µs | 1.87 | 1.14 | 0.70 |
+| twitter_tweets | GET $..id (recursive) µs | 53.13 | 5.87 | 2.73 |
+| twitter_tweets | NUMINCRBY $.retweet_count 1 µs | 1.93 | 0.93 | 0.84 |
+| twitter_tweets | SET $.text µs | 1.68 | 1.10 | 1.10 |
+| twitter_tweets | read-back mismatches (all sides) | 0 |
+tuned    vs module: median 1.74x  min 1.14x  max 9.05x  (22 ops)
+builtin  vs module: median 3.15x  min 1.53x  max 19.46x  (22 ops)

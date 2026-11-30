@@ -1,0 +1,95 @@
+rounds: {'module': 3, 'tuned': 3, 'builtin': 3} errors: 0
+| Operation | module | tuned | builtin | tuned speed-up | builtin speed-up |
+|---|---:|---:|---:|---:|---:|
+| set session (replace) | 3.83 | 3.19 | 1.61 | 1.20x | 2.38x |
+| set profile (replace) | 6.09 | 5.05 | 2.38 | 1.21x | 2.56x |
+| set order (replace) | 8.72 | 6.88 | 3.24 | 1.27x | 2.69x |
+| get session | 1.60 | 1.35 | 0.52 | 1.19x | 3.08x |
+| get profile | 2.29 | 1.96 | 0.70 | 1.17x | 3.27x |
+| get order | 2.94 | 2.52 | 0.87 | 1.17x | 3.38x |
+| get profile, formatted | 3.92 | 3.76 | 1.30 | 1.04x | 3.02x |
+| del key + set profile | 2.55 | 1.98 | 0.71 | 1.29x | 3.59x |
+| get .address.city (legacy) | 1.58 | 0.78 | 0.40 | 2.03x | 3.95x |
+| get $.address.city | 1.56 | 0.76 | 0.39 | 2.05x | 4.00x |
+| get $.prefs.notify.push | 2.06 | 0.90 | 0.44 | 2.29x | 4.68x |
+| get $.bio (last member) | 1.31 | 0.89 | 0.49 | 1.47x | 2.67x |
+| get 3 paths | 3.40 | 1.52 | 0.76 | 2.24x | 4.47x |
+| get $.items[1].price | 1.85 | 1.22 | 0.46 | 1.52x | 4.02x |
+| type $.age | 1.01 | 0.62 | 0.34 | 1.63x | 2.97x |
+| strlen $.bio | 0.99 | 0.60 | 0.39 | 1.65x | 2.54x |
+| objlen $.address | 1.03 | 0.57 | 0.34 | 1.81x | 3.03x |
+| objkeys $.prefs | 1.33 | 0.93 | 0.45 | 1.43x | 2.96x |
+| arrlen $.tags | 0.96 | 0.58 | 0.36 | 1.66x | 2.67x |
+| arrindex $.tags | 1.30 | 0.89 | 0.55 | 1.46x | 2.36x |
+| resp $.address | 3.05 | 2.53 | 1.23 | 1.21x | 2.48x |
+| mget 10 keys $.name | 9.53 | 5.36 | 2.87 | 1.78x | 3.32x |
+| get $.items[*].price | 4.29 | 2.41 | 0.94 | 1.78x | 4.56x |
+| get $..price | 12.59 | 3.39 | 1.41 | 3.71x | 8.93x |
+| get $.items[?(@.qty>4)].sku | 3.83 | 2.48 | 0.89 | 1.54x | 4.30x |
+| numincrby $.age 1 | 1.56 | 0.73 | 0.53 | 2.14x | 2.94x |
+| numincrby $.score 0.25 | 2.77 | 2.20 | 0.63 | 1.26x | 4.40x |
+| nummultby $.age 1 | 1.55 | 0.70 | 0.49 | 2.21x | 3.16x |
+| set $.age (same width) | 1.44 | 0.84 | 0.49 | 1.71x | 2.94x |
+| set $.name (length changes) | 1.44 | 0.87 | 0.71 | 1.66x | 2.03x |
+| set $.address.city (nested) | 2.11 | 1.11 | 0.77 | 1.90x | 2.74x |
+| set $.address (object) | 2.33 | 1.59 | 0.93 | 1.47x | 2.51x |
+| toggle $.active | 1.11 | 0.66 | 0.47 | 1.68x | 2.36x |
+| strappend $.name | 1.32 | 0.91 | 0.80 | 1.45x | 1.65x |
+| add member $.extra | 1.91 | 1.58 | 0.74 | 1.21x | 2.58x |
+| del member $.extra | 1.38 | 0.91 | 0.48 | 1.52x | 2.88x |
+| arrappend $.tags | 1.68 | 1.17 | 0.83 | 1.44x | 2.02x |
+| arrpop $.tags | 1.07 | 0.65 | 0.60 | 1.65x | 1.78x |
+| arrinsert $.tags 0 | 1.48 | 1.03 | 0.87 | 1.44x | 1.70x |
+| arrtrim $.tags | 1.03 | 0.63 | 0.61 | 1.63x | 1.69x |
+| merge $.prefs | 3.45 | 2.40 | 1.26 | 1.44x | 2.74x |
+| mset 5 keys $.age | 9.71 | 5.42 | 2.28 | 1.79x | 4.26x |
+| numincrby $.items[*].qty | 6.27 | 3.03 | 1.28 | 2.07x | 4.90x |
+| set $.items[*].price | 7.95 | 4.78 | 1.29 | 1.66x | 6.16x |
+| obj100: get $.field_050 | 0.99 | 0.51 | 0.39 | 1.94x | 2.54x |
+| obj100: get $.field_099 | 1.01 | 0.52 | 0.49 | 1.94x | 2.06x |
+| obj100: numincrby $.field_099 | 1.58 | 0.58 | 0.81 | 2.72x | 1.95x |
+| records: set whole | 90966.55 | 68914.50 | 41583.65 | 1.32x | 2.19x |
+| records: get whole | 14083.60 | 12153.90 | 10894.40 | 1.16x | 1.29x |
+| records: get $[50000].name | 1.09 | 0.76 | 0.49 | 1.43x | 2.22x |
+| records: numincrby $[n].qty | 1.64 | 0.81 | 0.61 | 2.02x | 2.69x |
+| records: set $[n].name | 1.48 | 0.99 | 0.77 | 1.49x | 1.92x |
+| records: arrappend + arrpop | 2.06 | 1.64 | 0.89 | 1.26x | 2.31x |
+| records: arrlen $ | 0.40 | 0.37 | 0.24 | 1.08x | 1.67x |
+| records: get $[*].id | 38816.10 | 15565.45 | 8611.05 | 2.49x | 4.51x |
+| records: get $..price | 153188.84 | 34291.00 | 18104.75 | 4.47x | 8.46x |
+| records: filter price>499 | 17716.20 | 11312.00 | 3294.10 | 1.57x | 5.38x |
+| records: del key (free) | 27962.55 | 16809.35 | 18.90 | 1.66x | 1479.50x |
+| emb_full: set | 284.29 | 169.68 | 88.64 | 1.68x | 3.21x |
+| emb_full: get | 67.74 | 10.89 | 20.66 | 6.22x | 3.28x |
+| emb_full: get $[768] | 0.60 | 0.53 | 0.27 | 1.13x | 2.22x |
+| emb_short: set | 91.39 | 47.78 | 45.91 | 1.91x | 1.99x |
+| emb_short: get | 32.24 | 9.24 | 12.98 | 3.49x | 2.48x |
+| ints100k: set | 4034.36 | 2546.44 | 2667.04 | 1.58x | 1.51x |
+| ints100k: get | 2745.40 | 1473.56 | 1328.48 | 1.86x | 2.07x |
+| ints100k: get $[n] | 0.63 | 0.54 | 0.35 | 1.17x | 1.80x |
+| ints100k: numincrby $[n] | 1.28 | 0.63 | 0.46 | 2.03x | 2.78x |
+| str10k: set | 310.39 | 309.69 | 180.89 | 1.00x | 1.72x |
+| str10k: get | 83.30 | 83.65 | 69.01 | 1.00x | 1.21x |
+| core: GET string (596 B) | 0.25 | 0.25 | 0.25 | 1.00x | 1.00x |
+| core: SET string (596 B) | 0.25 | 0.25 | 0.25 | 1.00x | 1.00x |
+| core: HGET name | 0.36 | 0.36 | 0.36 | 1.00x | 1.00x |
+| core: HSET name | 0.49 | 0.49 | 0.47 | 1.00x | 1.04x |
+| core: HINCRBY age | 0.63 | 0.64 | 0.64 | 0.98x | 0.98x |
+| core: HGETALL (9 fields) | 0.90 | 0.85 | 0.89 | 1.06x | 1.01x |
+| core: STRLEN | 0.10 | 0.10 | 0.10 | 1.00x | 1.00x |
+tuned      vs module: median 1.63x  geomean 1.65x  min 1.00x  max 6.22x  faster on 68 of 69
+builtin    vs module: median 2.69x  geomean 3.06x  min 1.21x  max 1479.50x  faster on 69 of 69
+
+memory (bytes per key):
+  session               580         580         282
+  profile              1037        1037         505
+  order                1308        1308         541
+  records100k      17835056    17835056     5861024
+  emb_full            61488       61488       14408
+  emb_short           24624       24624        7192
+  ints100k          1835056     1835056      458776
+  str10k             163888      163888      163864
+  obj100               4182        4182         450
+  save_sec              2.493     2.433     1.930
+  load_sec              3.051     2.783     1.984
+  flushall_sync_sec     0.724     0.511     0.188

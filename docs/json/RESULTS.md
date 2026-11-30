@@ -213,6 +213,54 @@ Three public datasets on `Graviton host B` (idle), both servers built from `2170
 
 All 22 operations are faster: median 3.14 times, smallest 1.51 times (`JSON.SET $.text` on a tweet), largest 19.5 times (`JSON.GET $..id` on a tweet, 53.21 against 2.73 µs). With 50 clients and pipeline 16, throughput is 1.65 times the module's for `JSON.GET $.fare_amount`, 1.95 times for `JSON.NUMINCRBY $.tip_amount 1` and 2.24 times for `JSON.GET $.commit.record.text`. Script: `json-m0/bench/workload.py`. Raw results and the full table: `json-m0/bench/results/workload/`.
 
+### 3.12 Alternatives: the engine as a loadable module, and valkey-json tuned in place
+
+Two experiments ask whether the gains need the built-in at all. Both ran on `Graviton host B` (idle) with the isolation and measurement of section 3.1 and three interleaved rounds per side. The module baseline reproduced its earlier figures in both. Raw results, the summary scripts and their output are in `docs/json/alternatives/`.
+
+**The same engine, loaded as a module.** The built-in uses only the public module API, so its own object files link into a shared object with a five-line entry-point shim (`alternatives/loadable/shim.c`). That module was loaded into the `BUILD_JSON=no` server. It passes 1,114 of the JSON Tcl tests. The 3 failures test the built-in's `json-enabled` switch, which a loadable module does not have.
+
+| | valkey-json | Engine as a loadable module | Loadable, linked `-Bsymbolic` | Built-in |
+|---|---:|---:|---:|---:|
+| Median speed-up, 69 operations | 1 | 2.69 | 2.73 | 2.74 |
+| Time against the built-in, median | | 1.020 | 1.000 | 1 |
+| Median speed-up, 22 real-workload operations | 1 | 3.16 | 3.18 | 3.16 |
+| Memory per key, profile (bytes) | 1,037 | 505 | 505 | 505 |
+
+Memory is identical to the built-in on all nine shapes and all four datasets. The speed and memory come from the engine, not from being compiled into the server. Building it in adds packaging: JSON is present without a `loadmodule` line and is built, tested and released with the server.
+
+**valkey-json tuned in place.** Starting from the benchmarked commit (60cfc5c), the C++ module was profiled and tuned without changing how documents are stored. The code is the branch [`json-perf-explore`](https://github.com/sarthakaggarwal97/valkey-json/tree/json-perf-explore) of the valkey-json fork: one commit, 496 lines added and 82 removed in 15 files. Thread-safety and build flags are unchanged.
+
+| Area | Change |
+|---|---|
+| KeyTable (shared member names) | A spin lock replaces the pthread mutex. Clone and destroy reuse the stored hash instead of hashing the string again. The accessors are inlined and the hash reads eight bytes per step. |
+| Member lookup | A lookup no longer inserts the name into the KeyTable and removes it again. Objects of up to 16 members are scanned by name. |
+| Path evaluation | The JSON pointer string of each visited node is built only for writes, and without `std::ostringstream`. Plain dotted paths are walked directly. A single-value `JSON.SET` swaps the value in place. |
+| Serializer | The write position stays in a register. Before, the buffer pointer was reloaded and stored for every output character. The reply buffer is sized once. |
+| Parser | Numbers are read straight from the input. Before, every digit was copied to a side stack and doubles were copied twice more. |
+| Numbers | Integer fast paths for the `JSON.NUMINCRBY` argument and for formatting whole-number results. |
+| Allocation accounting | One block-size lookup per allocation instead of two, and a `thread_local` counter instead of a pthread key. |
+
+| | valkey-json | valkey-json tuned in place | Built-in |
+|---|---:|---:|---:|
+| Median speed-up, 69 operations | 1 | 1.63 | 2.69 |
+| Operations faster than valkey-json | | 68 of 69 | 69 of 69 |
+| Median speed-up, 22 real-workload operations | 1 | 1.74 | 3.15 |
+| Memory per key, profile (bytes) | 1,037 | 1,037 | 505 |
+| Memory per key, NYC taxi trip (bytes) | 752 | 752 | 233 |
+| `JSON.SET` profile, replace (µs) | 6.09 | 5.05 | 2.38 |
+| `JSON.GET` profile (µs) | 2.29 | 1.96 | 0.70 |
+| `JSON.GET $.address.city` (µs) | 1.56 | 0.76 | 0.39 |
+| `JSON.NUMINCRBY $.age 1` (µs) | 1.56 | 0.73 | 0.53 |
+| Embedding vector, 1,536 floats: `JSON.GET` (µs) | 67.7 | 10.9 | 20.7 |
+| 100,000 integers: `JSON.SET` (µs) | 4,034 | 2,546 | 2,667 |
+| Delete a 100,000-record document (µs) | 27,963 | 16,809 | 19 |
+| 50 clients, `JSON.GET $.fare_amount` (requests/s) | 427,655 | 570,233 | 705,052 |
+| Load 500,010 keys from RDB (s) | 3.05 | 2.78 | 1.98 |
+
+Tuning closes about half of the gap in speed and none of it in memory. Memory per key is identical to valkey-json on all nine shapes and all four datasets, because nodes stay 16 bytes, members 24 bytes, every container is its own allocation and doubles are kept as text (40 bytes per float in the embedding vector). Large arrays reach the built-in's speed. Small whole documents stay at about 1.2 times: after tuning, reads are dominated by cache misses on the document's separate allocations, and about 30% of a `JSON.SET` is KeyTable work per member name. Path reads stay at about 2 times against 4 for the built-in: the module's handler still costs 0.41 µs against 0.19 µs, spread over the selector object, temporary vectors and the reply buffer.
+
+The tuned module gives byte-identical replies to valkey-json on the differential command suite (3,354 steps, replication streams included) and on 316,000 random commands over four seeds with an RDB reload every 20,000 steps. Every sampled document read back equal on all sides. The module's own unit and integration tests were not run. This was one pass of profile-driven tuning: background free and fewer temporary allocations remain possible and are not measured.
+
 ## 4. What changed from the design
 
 `VALKEY_JSON_DESIGN.md` and `VALKEY_JSON_NARRATIVE.md` now describe the system as built. These are the differences from the design as it stood before implementation, all driven by measurements on the host.

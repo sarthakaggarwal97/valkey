@@ -1,0 +1,377 @@
+{
+ "name": "module-3",
+ "datasets": [
+  {
+   "dataset": "nyc_taxis",
+   "keys": 1000000,
+   "text_bytes_per_doc": 497.8,
+   "load_seconds": 8.219,
+   "load_docs_per_sec": 121673,
+   "load_set_usec": 3.96,
+   "memory_bytes": 752554168,
+   "memory_per_key": 752.6,
+   "roundtrip_checked": 1981,
+   "roundtrip_mismatches": 0,
+   "ops": [
+    {
+     "op": "GET whole trip",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.84,
+     "calls": 100000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 3.007,
+     "client_cmds_per_sec": 159370
+    },
+    {
+     "op": "GET $.fare_amount",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.41,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 1.003,
+     "p99": 2.007,
+     "p99.9": 3.007,
+     "client_cmds_per_sec": 161520
+    },
+    {
+     "op": "GET three fields",
+     "cmd": "JSON.GET",
+     "usec_per_call": 3.1,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 3.007,
+     "p99": 4.015,
+     "p99.9": 8.031,
+     "client_cmds_per_sec": 111639
+    },
+    {
+     "op": "GET $.pickup_location[1]",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.69,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 2.007,
+     "p99.9": 3.007,
+     "client_cmds_per_sec": 153771
+    },
+    {
+     "op": "NUMINCRBY $.tip_amount 1",
+     "cmd": "JSON.NUMINCRBY",
+     "usec_per_call": 2.31,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 4.015,
+     "client_cmds_per_sec": 130774
+    },
+    {
+     "op": "SET $.payment_type, same size",
+     "cmd": "JSON.SET",
+     "usec_per_call": 1.87,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 4.015,
+     "client_cmds_per_sec": 148788
+    },
+    {
+     "op": "SET $.store_and_fwd_flag, longer",
+     "cmd": "JSON.SET",
+     "usec_per_call": 2.14,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 4.015,
+     "client_cmds_per_sec": 142822
+    }
+   ],
+   "throughput": [
+    {
+     "op": "JSON.GET trip:__rand_int__ $.fare_amount",
+     "rps": 427655.03
+    },
+    {
+     "op": "JSON.NUMINCRBY trip:__rand_int__ $.tip_amount 1",
+     "rps": 292226.78
+    }
+   ],
+   "save_seconds": 3.862,
+   "rdb_bytes": 403278654,
+   "load_rdb_seconds": 6.795
+  },
+  {
+   "dataset": "bluesky_posts",
+   "keys": 86812,
+   "text_bytes_per_doc": 797.7,
+   "load_seconds": 1.635,
+   "load_docs_per_sec": 53105,
+   "load_set_usec": 4.61,
+   "memory_bytes": 108963432,
+   "memory_per_key": 1255.2,
+   "roundtrip_checked": 170,
+   "roundtrip_mismatches": 0,
+   "ops": [
+    {
+     "op": "GET whole post",
+     "cmd": "JSON.GET",
+     "usec_per_call": 2.57,
+     "calls": 100000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 5.023,
+     "p99.9": 9.023,
+     "client_cmds_per_sec": 138926
+    },
+    {
+     "op": "GET $.commit.record.text",
+     "cmd": "JSON.GET",
+     "usec_per_call": 2.35,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 6.015,
+     "client_cmds_per_sec": 137248
+    },
+    {
+     "op": "GET $..uri (recursive)",
+     "cmd": "JSON.GET",
+     "usec_per_call": 8.78,
+     "calls": 100000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 8.031,
+     "p99": 24.063,
+     "p99.9": 45.055,
+     "client_cmds_per_sec": 72580
+    },
+    {
+     "op": "SET $.commit.record.text",
+     "cmd": "JSON.SET",
+     "usec_per_call": 2.91,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 3.007,
+     "p99": 4.015,
+     "p99.9": 9.023,
+     "client_cmds_per_sec": 125649
+    },
+    {
+     "op": "ARRAPPEND $.commit.record.langs",
+     "cmd": "JSON.ARRAPPEND",
+     "usec_per_call": 2.63,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 3.007,
+     "p99": 4.015,
+     "p99.9": 8.031,
+     "client_cmds_per_sec": 112589
+    },
+    {
+     "op": "NUMINCRBY $.time_us 1",
+     "cmd": "JSON.NUMINCRBY",
+     "usec_per_call": 1.98,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 4.015,
+     "client_cmds_per_sec": 134690
+    }
+   ],
+   "throughput": [
+    {
+     "op": "JSON.GET post:__rand_int__ $.commit.record.text",
+     "rps": 315291.62
+    }
+   ],
+   "save_seconds": 0.607,
+   "rdb_bytes": 53425582,
+   "load_rdb_seconds": 0.768
+  },
+  {
+   "dataset": "bluesky_events",
+   "keys": 1000000,
+   "text_bytes_per_doc": 479.8,
+   "load_seconds": 7.197,
+   "load_docs_per_sec": 138942,
+   "load_set_usec": 2.96,
+   "memory_bytes": 779682024,
+   "memory_per_key": 779.7,
+   "roundtrip_checked": 1981,
+   "roundtrip_mismatches": 0,
+   "ops": [
+    {
+     "op": "GET whole event",
+     "cmd": "JSON.GET",
+     "usec_per_call": 2.19,
+     "calls": 100000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 4.015,
+     "p99.9": 7.007,
+     "client_cmds_per_sec": 149503
+    },
+    {
+     "op": "GET $.commit.collection",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.99,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 3.007,
+     "client_cmds_per_sec": 146259
+    }
+   ],
+   "throughput": [],
+   "save_seconds": 4.734,
+   "rdb_bytes": 443155142,
+   "load_rdb_seconds": 6.03
+  },
+  {
+   "dataset": "twitter_tweets",
+   "keys": 100000,
+   "text_bytes_per_doc": 4664.6,
+   "load_seconds": 2.739,
+   "load_docs_per_sec": 36507,
+   "load_set_usec": 21.66,
+   "memory_bytes": 567600352,
+   "memory_per_key": 5676.0,
+   "roundtrip_checked": 199,
+   "roundtrip_mismatches": 0,
+   "ops": [
+    {
+     "op": "GET whole tweet",
+     "cmd": "JSON.GET",
+     "usec_per_call": 8.13,
+     "calls": 100000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 9.023,
+     "p99": 12.031,
+     "p99.9": 18.047,
+     "client_cmds_per_sec": 71521
+    },
+    {
+     "op": "GET $.text",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.55,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 3.007,
+     "client_cmds_per_sec": 153914
+    },
+    {
+     "op": "GET $.user.screen_name",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.86,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 3.007,
+     "client_cmds_per_sec": 148969
+    },
+    {
+     "op": "GET $.entities.hashtags[*].text",
+     "cmd": "JSON.GET",
+     "usec_per_call": 1.87,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 4.015,
+     "client_cmds_per_sec": 148461
+    },
+    {
+     "op": "GET $..id (recursive)",
+     "cmd": "JSON.GET",
+     "usec_per_call": 53.12,
+     "calls": 100000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 59.135,
+     "p99": 88.063,
+     "p99.9": 90.111,
+     "client_cmds_per_sec": 17136
+    },
+    {
+     "op": "NUMINCRBY $.retweet_count 1",
+     "cmd": "JSON.NUMINCRBY",
+     "usec_per_call": 1.94,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 4.015,
+     "client_cmds_per_sec": 137536
+    },
+    {
+     "op": "SET $.text",
+     "cmd": "JSON.SET",
+     "usec_per_call": 1.66,
+     "calls": 200000,
+     "failed": 0,
+     "errors": 0,
+     "error_sample": null,
+     "p50": 2.007,
+     "p99": 3.007,
+     "p99.9": 5.023,
+     "client_cmds_per_sec": 152668
+    }
+   ],
+   "throughput": [],
+   "save_seconds": 2.163,
+   "rdb_bytes": 195380048,
+   "load_rdb_seconds": 3.701
+  }
+ ]
+}
