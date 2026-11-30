@@ -261,6 +261,47 @@ Tuning closes about half of the gap in speed and none of it in memory. Memory pe
 
 The tuned module gives byte-identical replies to valkey-json on the differential command suite (3,354 steps, replication streams included) and on 316,000 random commands over four seeds with an RDB reload every 20,000 steps. Every sampled document read back equal on all sides. The module's own unit and integration tests were not run. This was one pass of profile-driven tuning: background free and fewer temporary allocations remain possible and are not measured.
 
+### 3.13 A second harness: x86-64, large public files
+
+A separate harness, written and run independently of sections 3.1 to 3.12, on a 48-vCPU Intel Xeon Platinum 8275CL host (x86-64). It loads 18 public JSON files, from 309 bytes to 3.3 MB (`twitter`, `canada`, `citm_catalog` and others), and runs 29 kinds of command on each: 531 operations, three rounds, medians. The server is pinned to two cores and the client to a third, over a unix socket, and times are server-side microseconds per call. The host was shared, with a load average near 1.5 during one of the runs. Raw results are in `docs/json/x86-public-files/`, where `summary.py` recomputes every figure below.
+
+| Build | Median speed against the built-in, 531 operations | Faster than the built-in on |
+|---|---:|---:|
+| valkey-json at 60cfc5c | 0.21 | 12 |
+| valkey-json tuned in place (section 3.12) | 0.45 | 22 |
+| Rust port of the built-in's storage design | 0.84 | 70 |
+| An earlier Rust module with its own design | 0.34 | 5 |
+
+The built-in is 4.80 times faster than valkey-json at the median and faster on 515 of the 531 operations. The tuned module is 2.01 times faster than valkey-json, faster on 506. In that run the two modules were loaded into a libc-malloc server and the built-in ran in its own jemalloc server. With all three on one jemalloc server binary, on 6 of the files (179 operations), the built-in is 4.51 times faster than valkey-json and the tuned module is at 0.46 of the built-in, so the server binary does not explain the gap.
+
+| File | JSON text | valkey-json | Tuned | Built-in | Built-in / valkey-json |
+|---|---:|---:|---:|---:|---:|
+| `twitter` | 631,515 B | 552,456 B | 552,168 B | 264,136 B | 48% |
+| `canada` | 2,251,051 B | 5,936,752 B | 5,947,696 B | 1,694,440 B | 29% |
+| `citm_catalog` | 1,727,204 B | 925,496 B | 924,792 B | 226,160 B | 24% |
+
+Memory is `MEMORY USAGE` of one key. Over the 18 files the built-in uses a median of 34% of valkey-json's memory (6% to 94%). The tuned module is within 2% of valkey-json on every file.
+
+| Operation (µs) | valkey-json | Tuned | Built-in |
+|---|---:|---:|---:|
+| `twitter`: read one field | 2.77 | 0.90 | 0.31 |
+| `twitter`: `JSON.GET $..id` | 8,098 | 540 | 283 |
+| `twitter`: `JSON.SET` whole document | 3,498 | 2,858 | 1,502 |
+| `twitter`: delete the key | 1,374 | 707 | 0.52 |
+| `canada`: read one field | 2.03 | 0.80 | 0.33 |
+| `canada`: `JSON.GET $..type` | 24,233 | 5,571 | 3,022 |
+| `canada`: `JSON.SET` whole document | 30,081 | 19,853 | 7,864 |
+| `canada`: delete the key | 15,689 | 15,882 | 0.76 |
+| Load 1,800 keys (421 MB of RDB) | 18.91 s | 15.91 s | 11.64 s |
+
+The tuned module reaches the built-in only on large numeric arrays: it is at 0.8 of the built-in or better on 14 of the 513 JSON operations, for example a whole `JSON.GET` of `canada`, where it is 1.76 times faster than the built-in.
+
+The Rust port copies the built-in's node formats and reaches 0.84 of its speed with memory within 4% (254,160 B on `twitter`). The earlier Rust module, with its own storage design, is at 0.34 and uses 1,022,157 B on `twitter`. The storage design accounts for most of the gain, and the language for little.
+
+This agrees with the Graviton results in direction and differs in size. The built-in's lead over valkey-json is larger here (4.80 against 2.69 at the median) and so is the tuned module's gain (2.01 against 1.63): the documents are larger and more of the operations are path reads, which is where valkey-json spent the most avoidable time. On both, tuning leaves memory unchanged.
+
+On the fast-descent branch (section 3.14) the 15 recursive reads of this harness are 2.04 times faster at the median, for example `canada` `$..type` from 3,021 to 829 µs, and the median over all 531 operations is 1.01.
+
 ## 4. What changed from the design
 
 `VALKEY_JSON_DESIGN.md` and `VALKEY_JSON_NARRATIVE.md` now describe the system as built. These are the differences from the design as it stood before implementation, all driven by measurements on the host.
