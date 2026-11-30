@@ -2693,7 +2693,7 @@ static inline void pushDescent(evalState *E, const branch *b, uint32_t next, uin
 
 typedef struct descCtx {
     evalState *E;
-    uint32_t tail;   /* The step after the first selector. */
+    uint32_t tail; /* The step after the first selector. */
     uint32_t pextra;
 } descCtx;
 
@@ -2744,7 +2744,8 @@ static int descentFast(evalState *E, const pathStep *s, const branch *b, jsonPat
     }
     descCtx c = {E, sel->next, b->pextra};
     jsonDescent D = {0};
-    D.sel = sel->kind == ST_MEMBER ? JSON_DESC_MEMBER : sel->kind == ST_INDEX ? JSON_DESC_INDEX : JSON_DESC_WILD;
+    D.sel = sel->kind == ST_MEMBER ? JSON_DESC_MEMBER : sel->kind == ST_INDEX ? JSON_DESC_INDEX
+                                                                              : JSON_DESC_WILD;
     D.keyid = sel->kind == ST_MEMBER ? P->names[sel->u.name].keyid : 0;
     D.index = sel->kind == ST_INDEX ? sel->u.index : 0;
     D.loc = &E->loc;
