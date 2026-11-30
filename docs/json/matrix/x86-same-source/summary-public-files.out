@@ -1,0 +1,30 @@
+rounds: {'cpp-base': 3, 'cpp-tuned': 3, 'engine-so': 3, 'engine-so-sym': 3, 'rust-v3': 3, 'builtin': 3, 'fast': 3}
+| Build | Median speed-up over cpp-base | Faster / slower | Recursive reads, median | Memory against cpp-base, median over files |
+|---|---:|---:|---:|---:|
+| cpp-base | 1.00x | 0 / 0 of 531 | 1.00x (15 ops) | 100% |
+| cpp-tuned | 2.09x | 509 / 20 of 531 | 6.63x (15 ops) | 100% |
+| engine-so | 4.54x | 514 / 17 of 531 | 18.05x (15 ops) | 35% |
+| engine-so-sym | 4.59x | 519 / 10 of 531 | 18.69x (15 ops) | 35% |
+| rust-v3 | 3.86x | 517 / 13 of 531 | 37.34x (15 ops) | 38% |
+| builtin | 4.56x | 518 / 12 of 531 | 18.57x (15 ops) | 35% |
+| fast | 4.54x | 513 / 16 of 531 | 42.07x (15 ops) | 35% |
+cpp-tuned against engine-so: median 0.493x of its speed (531 ops)
+cpp-tuned against engine-so-sym: median 0.492x of its speed (531 ops)
+cpp-tuned against rust-v3: median 0.555x of its speed (531 ops)
+cpp-tuned against fast: median 0.480x of its speed (531 ops)
+engine-so against engine-so-sym: median 0.993x of its speed (531 ops)
+engine-so against rust-v3: median 1.129x of its speed (531 ops)
+engine-so against fast: median 0.983x of its speed (531 ops)
+engine-so-sym against rust-v3: median 1.129x of its speed (531 ops)
+engine-so-sym against fast: median 0.989x of its speed (531 ops)
+builtin against cpp-tuned: median 2.046x of its speed (531 ops)
+builtin against engine-so: median 1.007x of its speed (531 ops)
+builtin against engine-so-sym: median 1.001x of its speed (531 ops)
+builtin against rust-v3: median 1.133x of its speed (531 ops)
+builtin against fast: median 0.992x of its speed (531 ops)
+fast against rust-v3: median 1.154x of its speed (531 ops)
+
+memory of one key (bytes):
+  twitter       cpp-base 560616  cpp-tuned 560616  engine-so 264136  engine-so-sym 264136  rust-v3 267208  builtin 264136  fast 264136
+  canada        cpp-base 5376400  cpp-tuned 5376400  engine-so 1694440  engine-so-sym 1694440  rust-v3 1694440  builtin 1694440  fast 1694440
+  citm_catalog  cpp-base 844944  cpp-tuned 844944  engine-so 226160  engine-so-sym 226160  rust-v3 227256  builtin 226160  fast 226160

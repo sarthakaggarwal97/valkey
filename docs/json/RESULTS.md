@@ -259,7 +259,7 @@ Memory is identical to the built-in on all nine shapes and all four datasets. Th
 
 Tuning closes about half of the gap in speed and none of it in memory. Memory per key is identical to valkey-json on all nine shapes and all four datasets, because nodes stay 16 bytes, members 24 bytes, every container is its own allocation and doubles are kept as text (40 bytes per float in the embedding vector). Large arrays reach the built-in's speed. Small whole documents stay at about 1.2 times: after tuning, reads are dominated by cache misses on the document's separate allocations, and about 30% of a `JSON.SET` is KeyTable work per member name. Path reads stay at about 2 times against 4 for the built-in: the module's handler still costs 0.41 µs against 0.19 µs, spread over the selector object, temporary vectors and the reply buffer.
 
-The tuned module gives byte-identical replies to valkey-json on the differential command suite (3,354 steps, replication streams included) and on 316,000 random commands over four seeds with an RDB reload every 20,000 steps. Every sampled document read back equal on all sides. The module's own unit and integration tests were not run. This was one pass of profile-driven tuning: background free and fewer temporary allocations remain possible and are not measured.
+The tuned module gives byte-identical replies to valkey-json on the differential command suite (3,354 steps, replication streams included) and on 316,000 random commands over four seeds with an RDB reload every 20,000 steps. Every sampled document read back equal on all sides. The module's own unit and integration tests pass on the tuned commit (section 3.15). This was one pass of profile-driven tuning: background free and fewer temporary allocations remain possible and are not measured.
 
 ### 3.13 A second harness: x86-64, large public files
 
@@ -316,6 +316,43 @@ On the fast-descent branch (section 3.14) the 15 recursive reads of this harness
 The median over all 69 synthetic operations and over the 22 real-workload operations is 1.00: nothing else changes. One operation that does not use the walker, `JSON.GET $[*].id` on the records document, measured 10% slower on the median with rounds from 7,901 to 9,482 µs (20 calls per round), which is within its noise. Against the module's figures from the run of section 3.12 on the same host (12.59, 153,189, 8.78 and 53.13 µs), the four operations are now 12, 15, 12 and 38 times faster.
 
 The walker recurses natively where the general machine keeps its frames on the heap. It uses 144 bytes of stack per level and stops at the same 4,096-level limit, about 0.6 MB. Documents nested up to 12,000 levels give the same replies and the same limit error before and after. The differential command suite (3,354 steps) gives identical logs before and after, and the path unit tests show 0 differences over 36,205 paths.
+
+### 3.15 Every approach on both harnesses and both architectures
+
+Sections 3.12 and 3.13 left gaps: the engine as a loadable module had not run on x86-64, the second harness had not run on Graviton, and on x86-64 the modules had been loaded into a different server binary from the built-in. This run closes them. On each host every module is loaded into a server built without JSON from the same source as the built-in (`a3598f662`, jemalloc), with three interleaved rounds per build. Harness 1 is the 69 synthetic operations of section 3.3 and harness 2 is the 531 operations on 18 public files of section 3.13. No command returned an error in any run. Raw results and the summary scripts are in `docs/json/matrix/`.
+
+Median speed-up over valkey-json at 60cfc5c:
+
+| Approach | Graviton, harness 1 | Graviton, harness 2 | x86-64, harness 1 | x86-64, harness 2 | Memory per key, harness 2 |
+|---|---:|---:|---:|---:|---:|
+| valkey-json tuned in place | 1.63 | 1.72 | 1.83 | 2.09 | 100% |
+| The engine as a loadable module | 2.73 | 3.70 | 2.78 | 4.59 | 35% |
+| Rust port of the engine's design | Not run | Not run | Not run | 3.86 | 38% |
+| Built-in | 2.74 | 3.72 | 2.82 | 4.54 | 35% |
+
+The Graviton host has no Rust toolchain, so the Rust port ran on x86-64 only. The earlier Rust module with its own design is in section 3.13 only (1.79 there). The Graviton harness 1 column is from the two runs of section 3.12, measured before the descent walker of section 3.14, which leaves that median unchanged. The built-in measured 2.74 in the run with the loadable module and 2.69 in the run with the tuned module. The other built-in figures include it. Memory is the median over the 18 files of `MEMORY USAGE` against valkey-json.
+
+- The ordering is the same in all four columns, and the tuned module stays at about half the built-in's speed-up with no change in memory.
+- The engine as a loadable module is within 2% of the built-in everywhere, and within 1% on harness 2, with identical memory.
+- The Rust port is at 0.88 of the built-in's speed on the one host where it ran, with memory 3 points higher.
+- Harness 2 gives larger ratios than harness 1 on both hosts (3.72 against 2.74 on Graviton, 4.54 against 2.82 on x86-64), so most of the difference between sections 3.3 and 3.13 came from the documents and operations, not the architecture.
+- Recursive reads on harness 2 are 13.5 times faster than valkey-json before the descent walker and 25.9 times after it on Graviton, and 18.6 and 42.1 times on x86-64.
+
+**What a client sees.** The figures above are server-side time per command. With 50 connections from `valkey-benchmark` (8 threads) on `Graviton host B`, 22 JSON workloads on small, 3 KB and 370 KB documents, three rounds per side:
+
+| | valkey-json | Tuned | Built-in |
+|---|---:|---:|---:|
+| Requests per second, pipeline 16, median ratio | 1 | 1.32 | 1.96 |
+| Requests per second, pipeline 1, median ratio | 1 | 1.13 | 1.33 |
+| `JSON.GET $.address.city`, pipeline 16 (req/s) | 380,228 | 570,288 | 799,041 |
+| `JSON.SET` small document, pipeline 16 (req/s) | 142,542 | 169,866 | 295,770 |
+| `JSON.GET $..price` on a 3 KB document, pipeline 16 (req/s) | 15,057 | 53,220 | 159,617 |
+| p99 latency, `JSON.SET` small document, pipeline 16 (ms) | 10.07 | 8.56 | 4.69 |
+| p99 latency, `JSON.GET $..price` on a 370 KB document, pipeline 1 (ms) | 580 | 129 | 29 |
+
+The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5 times at pipeline 16, 1.08 to 12.5 times at pipeline 1). Without pipelining the gains are smaller because network and system-call time dominate. At pipeline 16 the built-in's fastest reads reach the same 799,000 requests per second as a plain string `GET`, which is the client's ceiling in this setup, so those ratios understate the server-side gain. The largest spread between rounds is 8%.
+
+**valkey-json's own tests on the tuned commit.** On the valkey-json fork's CI, with the workflow's Python version raised from 3.9 (no longer on the runner) to 3.12, the tuned commit and its parent give the same result on server versions unstable, 8.0, 8.1 and 9.0: the build with `-Wall -Wextra -Werror` passes, the 195 unit tests pass and the 127 integration tests pass. The ASan job does not compile on either commit (a `maybe-uninitialized` warning in `keytable.h` treated as an error), so the ASan tests ran on neither.
 
 ## 4. What changed from the design
 
