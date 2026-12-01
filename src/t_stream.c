@@ -1470,9 +1470,12 @@ void streamReplyWithCGLag(client *c, stream *s, streamCG *cg) {
         /* No fragmentation ahead means that the group's logical reads counter
          * is valid for performing the lag calculation. */
         if (!s->length || streamCompareID(&cg->last_id, &s->first_id) < 0) {
-            /* The group is positioned before the first entry, so entries it
-             * hasn't read may have been trimmed (XTRIM doesn't update
-             * max_deleted_entry_id). Everything left in the stream is unread. */
+            /* Trimming doesn't update max_deleted_entry_id, so entries_added -
+             * entries_read would still count unread entries that were trimmed.
+             * When the group is before the first entry, everything left in the
+             * stream is unread. The length check is not redundant: an emptied
+             * stream has first_id reset to 0-0, which no last_id precedes, so
+             * the ID comparison alone would miss it. */
             lag = (long long)s->length;
         } else {
             lag = (long long)s->entries_added - cg->entries_read;
