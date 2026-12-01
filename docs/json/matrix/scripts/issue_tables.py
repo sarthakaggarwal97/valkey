@@ -43,19 +43,21 @@ GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 byte
           ("ints100k: ", "An array of 100,000 integers (1 MB)"),
           ("str10k: ", "An array of 10,000 short strings (135 KB)")]
 names = [n for n in MOD if not n.startswith("core: ")]
+BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust module free the memory afterwards on a background thread"
 RENAME = {"del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
-          "records: del key (free)": "del key (frees 8.1 MB)", "records: filter price>499": "get $[?(@.price>499)]"}
+          "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]"}
 print("<details>\n<summary>All %d operations we measured</summary>\n" % len(names))
-print("Time the server spends on one command, in microseconds (µs) or, for the largest documents, milliseconds (ms). Measured on Graviton3. Every figure on this page is the median of three runs. Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. "
+print("Time the server spends on one command, in microseconds (µs) or, for the largest documents, milliseconds (ms). Measured on Graviton3. Every time and memory figure in these tables is the median of three runs. Sizes in the headings are the size of the JSON text. Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. "
       "Paths under `$.items` are on the order document. Optimised valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-member object. "
-      "The Rust version does not implement every command.\n")
+      "The Rust module does not implement every command. valkey-json is at commit `60cfc5c`, and times are `usec_per_call` from `INFO commandstats`.\n")
 for prefix, title in GROUPS:
     rows = [n for n in names if (n.startswith(prefix) if prefix else ": " not in n)]
     print("**%s**\n" % title)
     print("| Operation | valkey-json | valkey-json, optimised | Same design in Rust | Built-in JSON | Built-in JSON against valkey-json |")
     print("|---|---:|---:|---:|---:|---:|")
     for n in rows:
-        print("| `%s` | %s | %s | %s | %s | %s× faster |" % (RENAME.get(n, n[len(prefix):]), t(MOD[n]), t(TUNED[n]), t(RUST.get(n)), t(BI[n]), x(MOD[n] / BI[n])))
+        last = BACKGROUND if n == "records: del key (free)" else "%s× faster" % x(MOD[n] / BI[n])
+        print("| `%s` | %s | %s | %s | %s | %s |" % (RENAME.get(n, n[len(prefix):]), t(MOD[n]), t(TUNED[n]), t(RUST.get(n)), t(BI[n]), last))
     print()
 print("</details>\n")
 
@@ -63,17 +65,25 @@ SHAPES = {"session": "Session record", "profile": "User profile", "order": "Orde
           "obj100": "Object with 100 integer members", "records100k": "Array of 100,000 records",
           "emb_full": "1,536 floating-point numbers at full precision", "emb_short": "1,536 numbers with six decimals",
           "ints100k": "Array of 100,000 integers", "str10k": "Array of 10,000 short strings"}
-mm = {m["shape"]: m for m in RS_MOD[0]["memory"]}
-mb = {m["shape"]: m for m in RS_BI[0]["memory"]}
-mt = {m["shape"]: m for m in RS_TUNED[0]["memory"]}
-mr = {m["shape"]: m for m in RS_RUST[0]["memory"]}
+def less(a, b):
+    p = round(100 * (a - b) / a)
+    return "%d%% less" % p if p else "No change"
+
+
+def mem(rs):
+    """Per shape, the median over the runs of each memory figure."""
+    return {s: {k: st.median(m[k] for r in rs for m in r["memory"] if m["shape"] == s)
+                for k in ("text_bytes_avg", "used_memory_per_key")} for s in SHAPES}
+
+
+mm, mb, mt, mr = mem(RS_MOD), mem(RS_BI), mem(RS_TUNED), mem(RS_RUST)
 print("<details>\n<summary>Memory for each kind of document</summary>\n")
-print("Server memory per key in bytes, including the key name. The array of short strings is the one kind that does not shrink.\n")
-print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimised (bytes) | Same design in Rust (bytes) | Built-in JSON (bytes) | Built-in JSON as a share of valkey-json |")
+print("Server memory per key in bytes, including the key name and its entry in the keyspace. The array of short strings is the one kind that does not shrink.\n")
+print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimised (bytes) | Same design in Rust (bytes) | Built-in JSON (bytes) | Change |")
 print("|---|---:|---:|---:|---:|---:|---:|")
 for s, title in SHAPES.items():
     a, b = mm[s]["used_memory_per_key"], mb[s]["used_memory_per_key"]
-    print("| %s | %s | %s | %s | %s | %s | %d%% |" % (title, *("{:,}".format(round(v)) for v in (mm[s]["text_bytes_avg"], a, mt[s]["used_memory_per_key"], mr[s]["used_memory_per_key"], b)), round(100 * b / a)))
+    print("| %s | %s | %s | %s | %s | %s | %s |" % (title, *("{:,}".format(round(v)) for v in (mm[s]["text_bytes_avg"], a, mt[s]["used_memory_per_key"], mr[s]["used_memory_per_key"], b)), less(a, b)))
 print("\n</details>\n")
 
 
