@@ -82,7 +82,8 @@ tags {"benchmark network external:skip logreqres:skip"} {
 
             # ping total calls are 2*issued commands per test due to PING_INLINE and PING_MBULK
             assert_match  {*calls=200,*} [cmdstat ping]
-            assert_match  {*calls=100,*} [cmdstat set]
+            # set total calls are 2*issued commands per test due to SET and SET IFEQ
+            assert_match  {*calls=200,*} [cmdstat set]
             assert_match  {*calls=100,*} [cmdstat get]
             assert_match  {*calls=100,*} [cmdstat incr]
             # lpush total calls are 2*issued commands per test due to the lrange tests
@@ -99,6 +100,46 @@ tags {"benchmark network external:skip logreqres:skip"} {
             assert_match  {*calls=100,*} [cmdstat mset]
             # assert one of the non benchmarked commands is not present
             assert_match {} [cmdstat rpoplpush]
+        }
+
+        test {benchmark: setifeq} {
+            set rd [valkey_deferring_client]
+            test_defer [list $rd close]
+            $rd monitor
+            $rd read ;# Discard the OK
+
+            set cmd [valkeybenchmark $master_host $master_port "-c 5 -n 10 -d 8 -t setifeq"]
+            set output [common_bench_setup $cmd]
+            assert_match {*SET IFEQ*} $output
+            assert_match {*calls=10,*} [cmdstat set]
+            # assert one of the non benchmarked commands is not present
+            assert_match {} [cmdstat get]
+
+            # Collect the SET requests the server saw, up to a marker sent after
+            # the benchmark exited. MONITOR quotes each argument, so the part
+            # after the client address reads as a Tcl list.
+            r echo benchmark-done
+            set requests {}
+            while 1 {
+                set line [$rd read]
+                if {[string match {*"benchmark-done"} $line]} break
+                regexp {\] (.*)$} $line -> argv
+                if {[string equal -nocase set [lindex $argv 0]]} {
+                    lappend requests $argv
+                }
+            }
+            assert_equal 10 [llength $requests]
+
+            # Every request is SET key:__rand_int__ <data> IFEQ <data>, where
+            # <data> is the -d payload.
+            foreach argv $requests {
+                assert_equal 5 [llength $argv] $argv
+                lassign $argv name key value option comparison
+                assert_equal key:__rand_int__ $key $argv
+                assert_equal 8 [string length $value] $argv
+                assert_equal IFEQ [string toupper $option] $argv
+                assert_equal $comparison $value $argv
+            }
         }
 
         test {benchmark: multi-thread set,get} {

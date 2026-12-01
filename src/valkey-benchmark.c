@@ -2740,6 +2740,22 @@ int main(int argc, char **argv) {
             free(cmd);
         }
 
+        if (test_is_selected("setifeq")) {
+            /* The comparison value is the payload the SET test writes, so the
+             * condition holds for the keys that test has populated. */
+            const char *cmd_argv[5];
+            sds key_placeholder = sdscatprintf(sdsnew(""), "key%s:__rand_int__", tag);
+            cmd_argv[0] = "SET";
+            cmd_argv[1] = key_placeholder;
+            cmd_argv[2] = data;
+            cmd_argv[3] = "IFEQ";
+            cmd_argv[4] = data;
+            len = valkeyFormatCommandArgv(&cmd, 5, cmd_argv, NULL);
+            benchmark("SET IFEQ", cmd, len);
+            free(cmd);
+            sdsfree(key_placeholder);
+        }
+
         if (test_is_selected("get")) {
             len = valkeyFormatCommand(&cmd, "GET key%s:__rand_int__", tag);
             benchmark("GET", cmd, len);
