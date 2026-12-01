@@ -283,29 +283,93 @@ start_server {tags {"info" "external:skip" "debug_defrag:skip"}} {
             }
             # Validate that custom LUA errors are tracked in `ERRORSTATS_OVERFLOW` when errors
             # has 128 entries.
-            assert_equal "count=972" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=972(EVAL=972)" [errorstat ERRORSTATS_OVERFLOW]
             # Validate that non LUA errors continue to be tracked even when we have >=128 entries.
             assert_error {ERR syntax error} {r set a b c d e f g}
-            assert_equal "count=1" [errorstat ERR]
+            assert_equal "count=1(SET=1)" [errorstat ERR]
             # Validate that custom errors that were already tracked continue to increment when past 128 entries.
-            assert_equal "count=1" [errorstat 1]
+            assert_equal "count=1(EVAL=1)" [errorstat 1]
             assert_error "1 my error message" {
                 r eval {return server.error_reply(string.format('1 my error message', ARGV[1]))} 0
             }
-            assert_equal "count=2" [errorstat 1]
+            assert_equal "count=2(EVAL=2)" [errorstat 1]
             # Test LUA error variants.
             assert_error "My error message" {r eval {return server.error_reply('My error message')} 0}
             assert_error "My error message" {r eval {return {err = 'My error message'}} 0}
-            assert_equal "count=974" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=974(EVAL=974)" [errorstat ERRORSTATS_OVERFLOW]
             # Function calls that contain custom error messages should call be included in overflow counter
             r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('customerrorfn', function() return server.error_reply('My error message') end)"]
             assert_error "My error message" {r fcall customerrorfn 0}
-            assert_equal "count=975" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=975(EVAL=974,FCALL=1)" [errorstat ERRORSTATS_OVERFLOW]
             # Function calls that contain non lua errors should continue to be tracked normally (in a separate counter).
             r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('invalidgetcmd', function() return server.call('get', 'x', 'x', 'x') end)"]
             assert_error "ERR Wrong number of args*" {r fcall invalidgetcmd 0}
-            assert_equal "count=975" [errorstat ERRORSTATS_OVERFLOW]
-            assert_equal "count=2" [errorstat ERR]
+            assert_equal "count=975(EVAL=974,FCALL=1)" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=2(GET=1,SET=1)" [errorstat ERR]
+        }
+
+        test {errorstats: error line lists the commands that returned the error} {
+            r config resetstat
+            assert_match {} [errorstat WRONGTYPE]
+            r set strkey v
+            assert_error {WRONGTYPE*} {r zdiff 1 strkey}
+            assert_equal [errorstat WRONGTYPE] {count=1(ZDIFF=1)}
+
+            # A second command returning the same error is listed too, and the
+            # per-command counts add up to the total.
+            assert_error {WRONGTYPE*} {r zdiff 1 strkey}
+            assert_error {WRONGTYPE*} {r llen strkey}
+            set line [errorstat WRONGTYPE]
+            assert_match {count=3(*)} $line
+            # The order of the commands within the parentheses is not fixed.
+            regexp {\((.*)\)$} $line -> cmds
+            assert_equal [lsort [split $cmds ,]] {LLEN=1 ZDIFF=2}
+        }
+
+        test {errorstats: CONFIG RESETSTAT clears the per-command counts} {
+            r config resetstat
+            r set strkey v
+            assert_error {WRONGTYPE*} {r zdiff 1 strkey}
+            assert_error {WRONGTYPE*} {r zdiff 1 strkey}
+            r config resetstat
+            assert_match {} [errorstat WRONGTYPE]
+            # Only the command that failed after the reset is listed.
+            assert_error {WRONGTYPE*} {r llen strkey}
+            assert_equal [errorstat WRONGTYPE] {count=1(LLEN=1)}
+        }
+
+        test {errorstats: an error not returned by a command is counted but not listed} {
+            r config resetstat
+            assert_error {ERR unknown command*} {r asdf}
+            assert_equal [errorstat ERR] {count=1}
+            assert_error {ERR wrong number of arguments*} {r set k}
+            assert_equal [errorstat ERR] {count=2(SET=1)}
+        }
+
+        test {errorstats: a subcommand is listed with its parent command} {
+            r config resetstat
+            r del mystream
+            r XADD mystream * f v
+            assert_error {NOGROUP*} {r XGROUP CREATECONSUMER mystream mygroup consumer}
+            assert_equal [errorstat NOGROUP] {count=1(XGROUP|CREATECONSUMER=1)}
+        }
+
+        test {errorstats: an unknown command called from a script is listed under EVAL} {
+            r config resetstat
+            assert_error {*Unknown command called from script*} {r eval {return redis.call('nosuchcommand')} 0}
+            assert_equal [s total_error_replies] 1
+            assert_match {*calls=1,*,rejected_calls=0,failed_calls=1} [cmdstat eval]
+            # EVAL is the command that returned the error to the client, so it
+            # is listed and the per-command counts add up to the total.
+            assert_equal [errorstat ERR] {count=1(EVAL=1)}
+        }
+
+        test {errorstats: an unknown subcommand called from a function is listed under FCALL} {
+            r config resetstat
+            r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('unknownsubcmdfn', function() return server.call('xgroup', 'nosuchsubcommand') end)"]
+            assert_error {*unknown subcommand 'nosuchsubcommand'*} {r fcall unknownsubcmdfn 0}
+            assert_equal [s total_error_replies] 1
+            assert_equal [errorstat ERR] {count=1(FCALL=1)}
         }
 
         test {stats: eventloop metrics} {

@@ -2944,7 +2944,9 @@ struct serverCommand {
 };
 
 struct serverError {
-    long long count;
+    long long count; /* Number of times the error was returned. */
+    rax *commands;   /* Number of times each command returned the error. The key is the
+                      * command's fullname and the value is a long long pointer. */
 };
 
 struct serverFunctionSym {
@@ -3773,7 +3775,8 @@ void populateCommandTable(void);
 void resetCommandTableStats(hashtable *commands);
 void resetErrorTableStats(void);
 void adjustOpenFilesLimit(void);
-void incrementErrorCount(const char *fullerr, size_t namelen);
+void incrementErrorCount(const char *fullerr, size_t namelen, struct serverCommand *cmd);
+void freeServerError(void *error);
 void closeListeningSockets(int unlink_unix_socket);
 void updateCachedTime(int update_daylight_info);
 void bytesToHuman(char *s, size_t size, unsigned long long n);

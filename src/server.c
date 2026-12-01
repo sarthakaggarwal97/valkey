@@ -5096,16 +5096,39 @@ int processCommand(client *c) {
 
 /* ====================== Error lookup and execution ===================== */
 
-void incrementErrorCount(const char *fullerr, size_t namelen) {
+/* Count an error reply in the error stats. 'cmd' is the command that returned
+ * the error, or NULL when the error was not returned by a command, in which
+ * case only the total of the error is incremented. */
+void incrementErrorCount(const char *fullerr, size_t namelen, struct serverCommand *cmd) {
     void *result;
+    struct serverError *error;
     if (!raxFind(server.errors, (unsigned char *)fullerr, namelen, &result)) {
-        struct serverError *error = zmalloc(sizeof(*error));
-        error->count = 1;
+        error = zmalloc(sizeof(*error));
+        error->count = 0;
+        error->commands = raxNew();
         raxInsert(server.errors, (unsigned char *)fullerr, namelen, error, NULL);
     } else {
-        struct serverError *error = result;
-        error->count++;
+        error = result;
     }
+    error->count++;
+    if (cmd == NULL) return;
+
+    /* The count is kept by command name and not by command pointer, since a
+     * module command can be unregistered while the error stats remain. */
+    if (!raxFind(error->commands, (unsigned char *)cmd->fullname, sdslen(cmd->fullname), &result)) {
+        long long *count = zmalloc(sizeof(*count));
+        *count = 1;
+        raxInsert(error->commands, (unsigned char *)cmd->fullname, sdslen(cmd->fullname), count, NULL);
+    } else {
+        long long *count = result;
+        (*count)++;
+    }
+}
+
+/* Free a serverError, the value of an entry of server.errors. */
+void freeServerError(void *error) {
+    raxFreeWithCallback(((struct serverError *)error)->commands, zfree);
+    zfree(error);
 }
 
 /*================================== Shutdown =============================== */
@@ -6382,6 +6405,29 @@ sds genValkeyInfoStringLatencyStats(sds info, hashtable *commands) {
     return info;
 }
 
+/* Writes to the info the commands that returned an error and the number of
+ * times each of them did, as "(CMD1=count,CMD2=count)". Nothing is written
+ * when no command returned the error. */
+static sds genValkeyInfoStringErrorCommands(sds info, rax *commands) {
+    if (raxSize(commands) == 0) return info;
+    const char *sep = "(";
+    raxIterator ri;
+    raxStart(&ri, commands);
+    raxSeek(&ri, "^", NULL, 0);
+    while (raxNext(&ri)) {
+        char *tmpsafe;
+        long long *count = ri.data;
+        sds name = sdsnewlen(ri.key, ri.key_len);
+        sdstoupper(name);
+        info = sdscatprintf(info, "%s%s=%lld", sep, getSafeInfoString(name, sdslen(name), &tmpsafe), *count);
+        if (tmpsafe != NULL) zfree(tmpsafe);
+        sdsfree(name);
+        sep = ",";
+    }
+    raxStop(&ri);
+    return sdscat(info, ")");
+}
+
 /* Takes a null terminated sections list, and adds them to the dict. */
 void addInfoSectionsToDict(dict *section_dict, char **sections) {
     while (*sections) {
@@ -7189,9 +7235,11 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
         while (raxNext(&ri)) {
             char *tmpsafe;
             e = (struct serverError *)ri.data;
-            info = sdscatprintf(info, "errorstat_%.*s:count=%lld\r\n", (int)ri.key_len,
+            info = sdscatprintf(info, "errorstat_%.*s:count=%lld", (int)ri.key_len,
                                 getSafeInfoString((char *)ri.key, ri.key_len, &tmpsafe), e->count);
             if (tmpsafe != NULL) zfree(tmpsafe);
+            info = genValkeyInfoStringErrorCommands(info, e->commands);
+            info = sdscat(info, "\r\n");
         }
         raxStop(&ri);
     }

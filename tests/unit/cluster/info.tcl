@@ -40,6 +40,31 @@ test "errorstats: rejected call due to MOVED Redirection" {
     assert_match {*calls=0,*,rejected_calls=1,failed_calls=0} [cmdstat $perr set]
 }
 
+test "errorstats: MOVED and CROSSSLOT list the rejected commands" {
+    $primary1 config resetstat
+    $primary2 config resetstat
+    # we know that one will have a MOVED reply and one will succeed
+    catch {$primary1 set key b} replyP1
+    catch {$primary2 set key b} replyP2
+    if {$replyP1 eq {OK}} {
+        assert_match {MOVED*} $replyP2
+        set perr $primary2
+    } else {
+        assert_match {MOVED*} $replyP1
+        set perr $primary1
+    }
+    assert_equal [errorstat $perr MOVED] {count=1(SET=1)}
+
+    # foo and bar hash to different slots, so any node rejects these.
+    assert_error {CROSSSLOT*} {$perr zdiff 2 foo bar}
+    assert_error {CROSSSLOT*} {$perr smove foo bar member}
+    set line [errorstat $perr CROSSSLOT]
+    assert_match {count=2(*)} $line
+    # The order of the commands within the parentheses is not fixed.
+    regexp {\((.*)\)$} $line -> cmds
+    assert_equal [lsort [split $cmds ,]] {SMOVE=1 ZDIFF=1}
+}
+
 } ;# start_cluster
 
 start_cluster 3 0 {tags {external:skip cluster} overrides {cluster-node-timeout 1000}} {
