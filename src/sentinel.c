@@ -1869,6 +1869,19 @@ loaderr:
     exit(1);
 }
 
+/* Parse an epoch as Sentinel formats it, with "%llu". Returns true and stores
+ * the epoch in '*epoch', or returns false if 's' is not a decimal number that
+ * fits in 64 bits. */
+static bool sentinelParseEpoch(const char *s, uint64_t *epoch) {
+    unsigned long long value;
+
+    /* string2ull() can fall back to strtoull(), which skips leading spaces and
+     * wraps a negative number: only pass it a string that starts with a digit. */
+    if (s[0] < '0' || s[0] > '9' || !string2ull(s, strlen(s), &value)) return false;
+    *epoch = value;
+    return true;
+}
+
 const char *sentinelHandleConfiguration(char **argv, int argc) {
     sentinelValkeyInstance *ri;
 
@@ -1924,7 +1937,8 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         ri->auth_user = sdsnew(argv[2]);
     } else if (!strcasecmp(argv[0], "current-epoch") && argc == 2) {
         /* current-epoch <epoch> */
-        unsigned long long current_epoch = strtoull(argv[1], NULL, 10);
+        uint64_t current_epoch;
+        if (!sentinelParseEpoch(argv[1], &current_epoch)) return "Invalid epoch in current-epoch option.";
         if (current_epoch > sentinel.current_epoch) sentinel.current_epoch = current_epoch;
     } else if (!strcasecmp(argv[0], "myid") && argc == 2) {
         if (strlen(argv[1]) != CONFIG_RUN_ID_SIZE) return "Malformed Sentinel id in myid option.";
@@ -1933,7 +1947,7 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         /* config-epoch <name> <epoch> */
         ri = sentinelGetPrimaryByName(argv[1]);
         if (!ri) return "No such master with specified name.";
-        ri->config_epoch = strtoull(argv[2], NULL, 10);
+        if (!sentinelParseEpoch(argv[2], &ri->config_epoch)) return "Invalid epoch in config-epoch option.";
         /* The following update of current_epoch is not really useful as
          * now the current epoch is persisted on the config file, but
          * we leave this check here for redundancy. */
@@ -1942,7 +1956,7 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         /* leader-epoch <name> <epoch> */
         ri = sentinelGetPrimaryByName(argv[1]);
         if (!ri) return "No such master with specified name.";
-        ri->leader_epoch = strtoull(argv[2], NULL, 10);
+        if (!sentinelParseEpoch(argv[2], &ri->leader_epoch)) return "Invalid epoch in leader-epoch option.";
     } else if ((!strcasecmp(argv[0], "known-slave") || !strcasecmp(argv[0], "known-replica")) && argc == 4) {
         sentinelValkeyInstance *replica;
 
@@ -2804,8 +2818,8 @@ void sentinelPublishReplyCallback(valkeyAsyncContext *c, void *reply, void *priv
 /* Process a hello message received via Pub/Sub in primary or replica instance,
  * or sent directly to this sentinel via the (fake) PUBLISH command of Sentinel.
  *
- * If the primary name specified in the message is not known, the message is
- * discarded. */
+ * If the primary name specified in the message is not known, or an epoch in
+ * the message is not a valid number, the message is discarded. */
 void sentinelProcessHelloMessage(char *hello, int hello_len) {
     /* Format is composed of 8 tokens:
      * 0=ip,1=port,2=runid,3=current_epoch,4=primary_name,
@@ -2820,12 +2834,15 @@ void sentinelProcessHelloMessage(char *hello, int hello_len) {
         primary = sentinelGetPrimaryByName(token[4]);
         if (!primary) goto cleanup; /* Unknown primary, skip the message. */
 
+        /* Sentinels never send an invalid epoch, skip the message. */
+        if (!sentinelParseEpoch(token[3], &current_epoch) ||
+            !sentinelParseEpoch(token[7], &primary_config_epoch))
+            goto cleanup;
+
         /* First, try to see if we already have this sentinel. */
         port = atoi(token[1]);
         primary_port = atoi(token[6]);
         si = getSentinelValkeyInstanceByAddrAndRunID(primary->sentinels, token[0], port, token[2]);
-        current_epoch = strtoull(token[3], NULL, 10);
-        primary_config_epoch = strtoull(token[7], NULL, 10);
 
         if (!si) {
             /* If not, remove all the sentinels that have the same runid
