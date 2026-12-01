@@ -357,16 +357,17 @@ The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5
 
 ### 3.16 Why the Rust module is slower than the built-in
 
-The Rust module of section 3.15 copies the storage design but not all of the C code's tuning. Each gap that was looked into traces to a simplification in the port. Times are server-side microseconds per call on `Graviton host A`.
+The Rust module of section 3.15 copies the storage design but not all of the C code's tuning, and its largest gaps trace to that. Times are server-side microseconds per call on `Graviton host A`, the Rust module first and the built-in second.
 
-| In the Rust port | Measured effect |
+| What the Rust module does differently | Measured |
 |---|---|
-| The cache of compiled paths searches all 256 entries on a miss, and allocates | One element of a 100,000-integer array, same path every call: 0.29 µs, built-in 0.26 µs. A new path every call: 1.21 µs, built-in 0.34 µs. This is the whole gap on the benchmark's `$[n]` operations, which use a random index |
-| A packed node is spliced only when the new value is a scalar. Replacing a value with a container, or adding a member, re-emits the node | `JSON.SET` of a string field 1.06 µs against 0.77 µs. `JSON.SET` of an object field 3.04 µs against 0.94 µs. Adding a member 2.75 µs against 0.75 µs |
-| No key-order prediction while parsing and no tape pooling (both listed as left out in the module's design note) | Allocator functions take 23% of the server's samples in `JSON.NUMINCRBY` against 15% in the built-in |
-| A reply is built in a buffer and then copied | `memcpy` takes 9% of the samples in `JSON.GET` of the profile record against 3% |
+| On a miss, its cache of compiled paths searches all 256 entries and allocates. The built-in reuses a pooled entry | One element of a 100,000-integer array, same path every call: 0.29 µs against 0.26 µs. A new path every call: 1.21 µs against 0.34 µs. The benchmark's `$[n]` operations use a random index, so all of them are the second case |
+| A packed node is spliced only when the new value is a scalar. Replacing a value with a container, or adding a member, re-emits the node | `JSON.SET` of a string field 1.05 µs against 0.77 µs. `JSON.SET` of an object field 3.04 µs against 0.94 µs. Adding a member 2.76 µs against 0.75 µs |
+| No tape pooling (listed as left out in the module's design note): a tape is allocated per command | Allocator functions take 23% of the server's `perf` samples in `JSON.NUMINCRBY` against 15%, about 0.10 µs of the 0.24 µs gap |
 
-Compiler settings are not the cause. The module is built with `opt-level = 3`, fat LTO and one codegen unit. The default aarch64 build calls an out-of-line helper for every atomic operation, which showed as 6% to 14% of the samples on writes, but rebuilding with inline LSE atomics changed the median over 62 operations by 1.00×: the cost is the atomic operation itself, which the C code performs too. No tuned Rust version was built, so how close one would get is not known.
+Compiler settings are not the cause. The module is built with `opt-level = 3`, fat LTO, one codegen unit and `panic = "abort"`, and both sides use the server's allocator. The default aarch64 build calls an out-of-line helper for every atomic operation, which showed as 6% to 14% of the samples on writes, but rebuilding with inline LSE atomics left the median over 62 operations at 1.00×: the cost is the atomic operation itself, which the C code performs too.
+
+Not explained: `JSON.GET` of a whole array of doubles (52.68 µs against 20.99 µs), the rest of the 1.1× to 1.5× on small reads and writes (the design note also lists the missing key-order prediction while parsing, which was not measured), and why the Rust module is twice as fast on `get $[*].id`. No tuned Rust module was built, so how close one would get is not known.
 
 Source, raw data, profiles and the script are in [`alternatives/rust-same-design/`](alternatives/rust-same-design).
 

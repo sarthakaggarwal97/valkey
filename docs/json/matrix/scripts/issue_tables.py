@@ -45,10 +45,10 @@ GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 byte
 names = [n for n in MOD if not n.startswith("core: ")]
 BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust module free the memory afterwards on a background thread"
 RENAME = {"del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
-          "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]"}
+          "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]", "records: get $[50000].name": "get $[n].name"}
 print("<details>\n<summary>All %d operations we measured</summary>\n" % len(names))
 print("Time the server spends on one command, in microseconds (µs) or, for the largest documents, milliseconds (ms). Measured on Graviton3. Every time and memory figure in these tables is the median of three runs. Sizes in the headings are the size of the JSON text. Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. "
-      "Paths under `$.items` are on the order document. Optimised valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-member object. "
+      "Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call. Optimised valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-member object. "
       "The Rust module does not implement every command. valkey-json is at commit `60cfc5c`, and times are `usec_per_call` from `INFO commandstats`.\n")
 for prefix, title in GROUPS:
     rows = [n for n in names if (n.startswith(prefix) if prefix else ": " not in n)]
