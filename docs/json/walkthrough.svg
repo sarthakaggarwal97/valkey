@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 876" width="920" height="876" role="img" aria-label="One JSON document followed through a store, a read and an update">
+<style>
+  .bg{fill:#fcfcfb;stroke:#e4e3df}
+  .t{fill:#0b0b0b;font:600 18px system-ui,-apple-system,Segoe UI,sans-serif}
+  .h{fill:#0b0b0b;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif}
+  .s{fill:#52514e;font:13px system-ui,-apple-system,Segoe UI,sans-serif}
+  .xs{fill:#6b6a66;font:11px system-ui,-apple-system,Segoe UI,sans-serif}
+  .m{fill:#0b0b0b;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+  .c{fill:#0b0b0b;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+  .tk{fill:#c2410c}
+  .tv{fill:#1c5cab}
+  .big{fill:#0b0b0b;font:600 26px system-ui,-apple-system,Segoe UI,sans-serif}
+  .val{fill:#cde2fb;stroke:#2a78d6;stroke-width:1}
+  .key{fill:#fde3d6;stroke:#eb6834;stroke-width:1}
+  .hdr{fill:#e9e8e4;stroke:#8a8984;stroke-width:1}
+  .kn{fill:#c2410c;font:600 11px system-ui,-apple-system,Segoe UI,sans-serif}
+  .ln{stroke:#8a8984;stroke-width:1.5;fill:none}
+  .hop{stroke:#eb6834;stroke-width:2;fill:none}
+  .hi{fill:none;stroke:#eb6834;stroke-width:3}
+  .badge{fill:#2a78d6}
+  .bn{fill:#ffffff;font:600 13px system-ui,-apple-system,Segoe UI,sans-serif}
+  .sep{stroke:#e4e3df;stroke-width:1}
+  .dim{opacity:.38}
+  .reply{fill:#0b0b0b;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#1a1a19;stroke:#383835}
+    .t,.h,.m,.c,.big,.reply{fill:#f0efec}
+    .s{fill:#c3c2b7}
+    .xs{fill:#a3a29b}
+    .tk,.kn{fill:#f4a37f}
+    .tv{fill:#86b6ef}
+    .val{fill:#184f95;stroke:#6da7ec}
+    .key{fill:#6b2a12;stroke:#d95926}
+    .hdr{fill:#383835;stroke:#8a8984}
+    .ln{stroke:#a3a29b}
+    .sep{stroke:#383835}
+    .badge{fill:#3987e5}
+  }
+</style>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a8984"/></marker><marker id="ho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#eb6834"/></marker></defs>
+<rect class="bg" x=".5" y=".5" width="919" height="875" rx="8"/>
+<text class="t" x="20" y="34">One document, followed through a store, a read and an update</text>
+<g>
+<line class="sep" x1="20" y1="58" x2="900" y2="58"/>
+<circle class="badge" cx="32" cy="80" r="12"/><text class="bn" x="32" y="85" text-anchor="middle">1</text>
+<text class="h" x="54" y="85">A client stores a 46-byte document</text>
+<text class="m" x="54" y="116">JSON.SET user:1 $ '{<tspan class="tk">"name"</tspan>:<tspan class="tv">"Ada"</tspan>,<tspan class="tk">"age"</tspan>:<tspan class="tv">36</tspan>,<tspan class="tk">"tags"</tspan>:[<tspan class="tv">"admin"</tspan>,<tspan class="tv">"dev"</tspan>]}'</text>
+</g>
+<g>
+<line class="sep" x1="20" y1="144" x2="900" y2="144"/>
+<circle class="badge" cx="32" cy="166" r="12"/><text class="bn" x="32" y="171" text-anchor="middle">2</text>
+<text class="h" x="54" y="171">valkey-json today keeps it as a tree of nodes joined by pointers</text>
+<rect class="hdr" x="54" y="200" width="92" height="34" rx="3"/><text class="c" x="100" y="221" text-anchor="middle">object</text>
+<text class="xs" x="100" y="250" text-anchor="middle">16-byte node</text>
+<path class="ln" marker-end="url(#ar)" d="M146,217 L184,217"/>
+<rect class="key" x="186" y="200" width="52" height="34" rx="3"/><text class="kn" x="212" y="221" text-anchor="middle">name</text>
+<rect class="val" x="238" y="200" width="88" height="34" rx="3"/><text class="c" x="282" y="221" text-anchor="middle">"Ada"</text>
+<rect class="key" x="326" y="200" width="52" height="34" rx="3"/><text class="kn" x="352" y="221" text-anchor="middle">age</text>
+<rect class="val" x="378" y="200" width="88" height="34" rx="3"/><text class="c" x="422" y="221" text-anchor="middle">36</text>
+<rect class="key" x="466" y="200" width="52" height="34" rx="3"/><text class="kn" x="492" y="221" text-anchor="middle">tags</text>
+<rect class="val" x="518" y="200" width="88" height="34" rx="3"/><text class="c" x="562" y="221" text-anchor="middle"></text>
+<text class="xs" x="396" y="250" text-anchor="middle">three members, 24 bytes each: an 8-byte name reference and a 16-byte node</text>
+<circle cx="562" cy="217" r="3.5" fill="#8a8984"/>
+<path class="ln" marker-end="url(#ar)" d="M562,217 L648,217"/>
+<rect class="val" x="650" y="200" width="88" height="34" rx="3"/><text class="c" x="694" y="221" text-anchor="middle">"admin"</text>
+<rect class="val" x="738" y="200" width="88" height="34" rx="3"/><text class="c" x="782" y="221" text-anchor="middle">"dev"</text>
+<text class="xs" x="738" y="250" text-anchor="middle">two 16-byte nodes</text>
+<text class="big" x="54" y="292">136 bytes</text><text class="s" x="184" y="290">in separate pieces. Reading a field means following the pointers between them.</text>
+</g>
+<g>
+<line class="sep" x1="20" y1="318" x2="900" y2="318"/>
+<circle class="badge" cx="32" cy="340" r="12"/><text class="bn" x="32" y="345" text-anchor="middle">3</text>
+<text class="h" x="54" y="345">The new engine keeps it as one block, with the values side by side</text>
+<g><rect class="hdr" x="40" y="384" width="78" height="34" rx="3"/>
+<text class="c" x="79.0" y="405" text-anchor="middle">object</text>
+<text class="xs" x="79.0" y="378" text-anchor="middle">3 B</text>
+</g>
+<g><rect class="key" x="118" y="384" width="26" height="34" rx="3"/>
+<text class="kn" x="131.0" y="432" text-anchor="middle">name</text>
+<text class="xs" x="131.0" y="378" text-anchor="middle">1 B</text>
+</g>
+<g><rect class="val" x="144" y="384" width="104" height="34" rx="3"/>
+<text class="c" x="196.0" y="405" text-anchor="middle">"Ada"</text>
+<text class="xs" x="196.0" y="378" text-anchor="middle">4 B</text>
+</g>
+<g><rect class="key" x="248" y="384" width="26" height="34" rx="3"/>
+<text class="kn" x="261.0" y="432" text-anchor="middle">age</text>
+<text class="xs" x="261.0" y="378" text-anchor="middle">1 B</text>
+</g>
+<g><rect class="val" x="274" y="384" width="52" height="34" rx="3"/>
+<text class="c" x="300.0" y="405" text-anchor="middle">36</text>
+<text class="xs" x="300.0" y="378" text-anchor="middle">2 B</text>
+</g>
+<g><rect class="key" x="326" y="384" width="26" height="34" rx="3"/>
+<text class="kn" x="339.0" y="432" text-anchor="middle">tags</text>
+<text class="xs" x="339.0" y="378" text-anchor="middle">1 B</text>
+</g>
+<g><rect class="hdr" x="352" y="384" width="78" height="34" rx="3"/>
+<text class="c" x="391.0" y="405" text-anchor="middle">array</text>
+<text class="xs" x="391.0" y="378" text-anchor="middle">3 B</text>
+</g>
+<g><rect class="val" x="430" y="384" width="156" height="34" rx="3"/>
+<text class="c" x="508.0" y="405" text-anchor="middle">"admin"</text>
+<text class="xs" x="508.0" y="378" text-anchor="middle">6 B</text>
+</g>
+<g><rect class="val" x="586" y="384" width="104" height="34" rx="3"/>
+<text class="c" x="638.0" y="405" text-anchor="middle">"dev"</text>
+<text class="xs" x="638.0" y="378" text-anchor="middle">4 B</text>
+</g>
+<rect class="hdr" x="716" y="376" width="12" height="12" rx="2"/><text class="xs" x="734" y="386">container: type, size, count</text>
+<rect class="key" x="716" y="394" width="12" height="12" rx="2"/><text class="xs" x="734" y="404">member name, as a 1-byte ID</text>
+<rect class="val" x="716" y="412" width="12" height="12" rx="2"/><text class="xs" x="734" y="422">value</text>
+<text class="big" x="54" y="472">40 bytes</text><text class="s" x="170" y="470">25 bytes of data in one block, with no pointers inside. Names live once in a table shared by all keys.</text>
+</g>
+<g>
+<line class="sep" x1="20" y1="498" x2="900" y2="498"/>
+<circle class="badge" cx="32" cy="520" r="12"/><text class="bn" x="32" y="525" text-anchor="middle">4</text>
+<text class="h" x="54" y="525">A read hops straight to the value</text>
+<text class="m" x="54" y="552">JSON.GET user:1 $.tags[1]</text>
+<g><rect class="hdr" x="40" y="600" width="78" height="34" rx="3"/>
+<text class="c" x="79.0" y="621" text-anchor="middle">object</text>
+</g>
+<g><rect class="key" x="118" y="600" width="26" height="34" rx="3"/>
+<text class="kn" x="131.0" y="648" text-anchor="middle">name</text>
+</g>
+<g class="dim"><rect class="val" x="144" y="600" width="104" height="34" rx="3"/>
+<text class="c" x="196.0" y="621" text-anchor="middle">"Ada"</text>
+</g>
+<g><rect class="key" x="248" y="600" width="26" height="34" rx="3"/>
+<text class="kn" x="261.0" y="648" text-anchor="middle">age</text>
+</g>
+<g class="dim"><rect class="val" x="274" y="600" width="52" height="34" rx="3"/>
+<text class="c" x="300.0" y="621" text-anchor="middle">36</text>
+</g>
+<g><rect class="key" x="326" y="600" width="26" height="34" rx="3"/>
+<text class="kn" x="339.0" y="648" text-anchor="middle">tags</text>
+</g>
+<g><rect class="hdr" x="352" y="600" width="78" height="34" rx="3"/>
+<text class="c" x="391.0" y="621" text-anchor="middle">array</text>
+</g>
+<g class="dim"><rect class="val" x="430" y="600" width="156" height="34" rx="3"/>
+<text class="c" x="508.0" y="621" text-anchor="middle">"admin"</text>
+</g>
+<g><rect class="val" x="586" y="600" width="104" height="34" rx="3"/>
+<text class="c" x="638.0" y="621" text-anchor="middle">"dev"</text>
+</g>
+</g>
+<path class="hop" marker-end="url(#ho)" d="M131.0,600 C139.0,574 253.0,574 261.0,598"/>
+<path class="hop" marker-end="url(#ho)" d="M261.0,600 C269.0,574 331.0,574 339.0,598"/>
+<path class="hop" marker-end="url(#ho)" d="M436.0,600 C444.0,574 592.0,574 600.0,598"/>
+<g><rect class="hi" x="586" y="600" width="104" height="34" rx="3"/>
+<text class="reply" x="704" y="622">→  ["dev"]</text></g>
+<g><text class="s" x="54" y="674">Each value records its own length, so the read steps over name and age, enters tags, steps over "admin" and stops at "dev".</text></g>
+<g>
+<line class="sep" x1="20" y1="694" x2="900" y2="694"/>
+<circle class="badge" cx="32" cy="716" r="12"/><text class="bn" x="32" y="721" text-anchor="middle">5</text>
+<text class="h" x="54" y="721">An update changes the bytes where they are</text>
+<text class="m" x="54" y="748">JSON.NUMINCRBY user:1 $.age 1</text>
+<g class="dim"><rect class="hdr" x="40" y="778" width="78" height="34" rx="3"/>
+<text class="c" x="79.0" y="799" text-anchor="middle">object</text>
+</g>
+<g class="dim"><rect class="key" x="118" y="778" width="26" height="34" rx="3"/>
+<text class="kn" x="131.0" y="826" text-anchor="middle">name</text>
+</g>
+<g class="dim"><rect class="val" x="144" y="778" width="104" height="34" rx="3"/>
+<text class="c" x="196.0" y="799" text-anchor="middle">"Ada"</text>
+</g>
+<g><rect class="key" x="248" y="778" width="26" height="34" rx="3"/>
+<text class="kn" x="261.0" y="826" text-anchor="middle">age</text>
+</g>
+<g><rect class="val" x="274" y="778" width="52" height="34" rx="3"/>
+<text class="c" x="300.0" y="799" text-anchor="middle">37</text>
+</g>
+<g class="dim"><rect class="key" x="326" y="778" width="26" height="34" rx="3"/>
+<text class="kn" x="339.0" y="826" text-anchor="middle">tags</text>
+</g>
+<g class="dim"><rect class="hdr" x="352" y="778" width="78" height="34" rx="3"/>
+<text class="c" x="391.0" y="799" text-anchor="middle">array</text>
+</g>
+<g class="dim"><rect class="val" x="430" y="778" width="156" height="34" rx="3"/>
+<text class="c" x="508.0" y="799" text-anchor="middle">"admin"</text>
+</g>
+<g class="dim"><rect class="val" x="586" y="778" width="104" height="34" rx="3"/>
+<text class="c" x="638.0" y="799" text-anchor="middle">"dev"</text>
+</g>
+</g>
+<g><rect class="hi" x="274" y="778" width="52" height="34" rx="3"/>
+<text class="reply" x="704" y="800">→  [37]</text></g>
+<g><text class="s" x="54" y="852">37 fits in the same two bytes as 36, so they are overwritten in place. Nothing else moves and nothing is allocated.</text></g>
+</svg>
