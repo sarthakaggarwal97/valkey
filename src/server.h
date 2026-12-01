@@ -973,6 +973,13 @@ typedef struct replBufBlock {
     char buf[];
 } replBufBlock;
 
+/* The number of keys of each data type in a part of the keyspace. */
+typedef struct keyTypeCount {
+    unsigned long long builtin[OBJ_TYPE_MAX]; /* Indexed by object type */
+    dict *module;                             /* Number of keys of each module type, by moduleType.
+                                               * NULL until a key of a module type is counted. */
+} keyTypeCount;
+
 /* Database representation. There are multiple databases identified
  * by integers from 0 (the default database) up to the max configured
  * database. The database number is the 'id' field in the structure. */
@@ -991,6 +998,10 @@ typedef struct serverDb {
         long long avg_ttl;    /* Average TTL, just for stats */
         unsigned long cursor; /* Cursor of the active expire cycle. */
     } expiry[ACTIVE_EXPIRY_TYPE_COUNT];
+    keyTypeCount type_count;    /* Number of keys of each data type. The keys of slots
+                                 * being imported are left out. */
+    dict *importing_type_count; /* Slot -> keyTypeCount of the keys of a slot being
+                                 * imported. NULL until such a key is added. */
 } serverDb;
 
 /* forward declaration for functions ctx */
@@ -4078,6 +4089,10 @@ typedef int(emptyDataHashtableFilter)(int didx);
 long long emptyData(int dbnum, int flags, void(callback)(hashtable *));
 long long emptyDbStructure(serverDb **dbarray, int dbnum, int async, void(callback)(hashtable *));
 void resetDbExpiryState(serverDb *db);
+void resetDbKeyTypeCount(serverDb *db);
+void dbCountKeysOfImportedSlot(serverDb *db, int slot);
+unsigned long long dbTotalServerKeyCountOfModuleType(moduleType *mt);
+sds genKeystatsInfoString(sds info);
 int parseFlushCommandFlags(client *c, int *flags);
 int parseFlushCommandFlagsOrReply(client *c, int *flags);
 void flushAllDataAndResetRDB(int flags);
@@ -4587,6 +4602,7 @@ dict *genInfoSectionDict(robj **argv, int argc, char **defaults, int *out_all, i
 void releaseInfoSectionDict(dict *sec);
 sds genValkeyInfoString(dict *section_dict, int all_sections, int everything);
 sds genModulesInfoString(sds info);
+sds genModuleTypesKeyCountInfoString(sds info);
 void applyWatchdogPeriod(void);
 void watchdogScheduleSignal(int period);
 void serverLogHexDump(int level, char *descr, void *value, size_t len);

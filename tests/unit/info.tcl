@@ -604,6 +604,192 @@ start_server {tags {"info" "external:skip"}} {
         assert_equal [dict get $mem_stats dataset.bytes] 0
         assert_equal [dict get $mem_stats keys.bytes-per-key] 0
     }
+
+    test {keystats: number of keys of each data type} {
+        r flushall
+        # A different number of keys for each type name that SCAN's TYPE option accepts.
+        set expected {string 6 list 5 set 4 zset 3 hash 2 stream 1}
+        dict for {type count} $expected {
+            for {set i 0} {$i < $count} {incr i} {
+                switch $type {
+                    string {r set $type:$i v}
+                    list {r rpush $type:$i v}
+                    set {r sadd $type:$i v}
+                    zset {r zadd $type:$i 1 v}
+                    hash {r hset $type:$i f v}
+                    stream {r xadd $type:$i * f v}
+                }
+            }
+        }
+        set info [r info keystats]
+        dict for {type count} $expected {
+            assert_equal [getInfoProperty $info ${type}_count] $count "${type}_count"
+        }
+    }
+
+    test {keystats: counts follow key deletion and type change} {
+        r flushall
+        foreach key {str1 str2 str3} {r set $key v}
+        foreach key {list1 list2 list3} {r rpush $key v}
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 3
+        assert_equal [getInfoProperty $info list_count] 3
+
+        r del str1
+        r del str2
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 1
+        assert_equal [getInfoProperty $info list_count] 3
+
+        # SET replaces the list with a string.
+        r set list1 v
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 2
+        assert_equal [getInfoProperty $info list_count] 2
+
+        # Popping the last element deletes the list.
+        r lpop list2
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 2
+        assert_equal [getInfoProperty $info list_count] 1
+    }
+
+    # Needs a second database.
+    test {keystats: counts cover all databases and follow MOVE, SWAPDB and FLUSHDB} {
+        r flushall
+        r set str v
+        foreach key {list1 list2} {r rpush $key v}
+
+        # The lists go to another database.
+        r move list1 10
+        r move list2 10
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 1
+        assert_equal [getInfoProperty $info list_count] 2
+
+        # The current database gets the lists and gives the string away.
+        r swapdb 9 10
+        assert_equal [r dbsize] 2
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 1
+        assert_equal [getInfoProperty $info list_count] 2
+
+        # FLUSHDB removes the keys of the current database only.
+        r flushdb
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 1
+        assert_equal [getInfoProperty $info list_count] 0
+
+        r flushall
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 0
+        assert_equal [getInfoProperty $info list_count] 0
+    } {} {singledb:skip}
+
+    test {keystats: counts follow a reload of the dataset} {
+        r flushall
+        r set str v
+        r rpush list v
+        r sadd set v
+        r debug reload
+        set info [r info keystats]
+        assert_equal [getInfoProperty $info string_count] 1
+        assert_equal [getInfoProperty $info list_count] 1
+        assert_equal [getInfoProperty $info set_count] 1
+        assert_equal [getInfoProperty $info hash_count] 0
+    } {} {needs:debug}
+
+    test {keystats: section is in INFO ALL and EVERYTHING, not in the default INFO} {
+        assert_no_match "*# Keystats*" [r info]
+        assert_no_match "*# Keystats*" [r info default]
+        assert_match "*# Keystats*" [r info all]
+        assert_match "*# Keystats*" [r info everything]
+    }
+}
+
+start_cluster 3 0 {tags {"info" "external:skip" "cluster" "logreqres:skip"}} {
+    test {keystats: counts leave out the keys of a slot until its import completes} {
+        # The last primary owns the slot of this hash tag.
+        set tag "{6ZJ}"
+        set slot [R 2 cluster keyslot $tag]
+        for {set i 0} {$i < 10} {incr i} {
+            R 2 set $tag:str$i v
+        }
+        R 2 rpush $tag:list v
+        set info [R 2 info keystats]
+        assert_equal [getInfoProperty $info string_count] 10
+        assert_equal [getInfoProperty $info list_count] 1
+
+        # The source is kept from pausing, so the target holds every key of the
+        # slot while the import stays in progress.
+        R 2 debug slotmigration prevent-pause 1
+        assert_equal [R 2 cluster migrateslots slotsrange $slot $slot node [R 0 cluster myid]] OK
+        wait_for_condition 100 100 {
+            [R 0 cluster countkeysinslot $slot] == 11
+        } else {
+            fail "The target holds [R 0 cluster countkeysinslot $slot] of the 11 keys of slot $slot"
+        }
+
+        # The keys of an importing slot are not in the keyspace yet: DBSIZE and
+        # SCAN leave them out.
+        assert_equal [R 0 dbsize] 0
+        assert_equal [lindex [R 0 scan 0 type string] 1] {}
+        set info [R 0 info keystats]
+        assert_equal [getInfoProperty $info string_count] 0
+        assert_equal [getInfoProperty $info list_count] 0
+
+        # The import completes and the keys change owner.
+        R 2 debug slotmigration prevent-pause 0
+        wait_for_condition 100 100 {
+            [R 0 dbsize] == 11 && [R 2 dbsize] == 0
+        } else {
+            fail "The import did not complete: dbsize is [R 0 dbsize] on the target and [R 2 dbsize] on the source"
+        }
+        set info [R 0 info keystats]
+        assert_equal [getInfoProperty $info string_count] 10
+        assert_equal [getInfoProperty $info list_count] 1
+        set info [R 2 info keystats]
+        assert_equal [getInfoProperty $info string_count] 0
+        assert_equal [getInfoProperty $info list_count] 0
+    } {} {needs:debug}
+
+    test {keystats: counts leave out the keys of a slot whose import fails} {
+        # The first primary owns the slot of this hash tag.
+        set tag "{06S}"
+        set slot [R 0 cluster keyslot $tag]
+        for {set i 0} {$i < 5} {incr i} {
+            R 0 hset $tag:hash$i f v
+        }
+        R 0 sadd $tag:set v
+
+        # The source is kept from pausing, so the target holds every key of the
+        # slot while the import stays in progress.
+        R 0 debug slotmigration prevent-pause 1
+        assert_equal [R 0 cluster migrateslots slotsrange $slot $slot node [R 1 cluster myid]] OK
+        wait_for_condition 100 100 {
+            [R 1 cluster countkeysinslot $slot] == 6
+        } else {
+            fail "The target holds [R 1 cluster countkeysinslot $slot] of the 6 keys of slot $slot"
+        }
+        set info [R 1 info keystats]
+        assert_equal [getInfoProperty $info hash_count] 0
+        assert_equal [getInfoProperty $info set_count] 0
+
+        # The target deletes the keys it received when the import fails.
+        assert_equal [R 0 cluster cancelslotmigrations] OK
+        wait_for_condition 100 100 {
+            [R 1 cluster countkeysinslot $slot] == 0
+        } else {
+            fail "The target still holds [R 1 cluster countkeysinslot $slot] keys of slot $slot"
+        }
+        R 0 debug slotmigration prevent-pause 0
+        set info [R 1 info keystats]
+        assert_equal [getInfoProperty $info hash_count] 0
+        assert_equal [getInfoProperty $info set_count] 0
+        set info [R 0 info keystats]
+        assert_equal [getInfoProperty $info hash_count] 5
+        assert_equal [getInfoProperty $info set_count] 1
+    } {} {needs:debug}
 }
 
 start_server {tags {"info" "external:skip"} overrides {save "" forkless-infrastructure-enabled yes}} {

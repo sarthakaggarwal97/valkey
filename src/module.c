@@ -14370,6 +14370,30 @@ sds genModulesInfoString(sds info) {
     return info;
 }
 
+/* Helper function for the INFO command: adds to info's output the number of
+ * keys of each module data type in all the databases.
+ *
+ * After the call, the passed sds info string is no longer valid and all the
+ * references must be substituted with the new pointer returned by the call. */
+sds genModuleTypesKeyCountInfoString(sds info) {
+    listIter li;
+    listNode *ln;
+
+    listRewind(modules, &li);
+    while ((ln = listNext(&li)) != NULL) {
+        struct ValkeyModule *module = listNodeValue(ln);
+        listIter types_li;
+        listNode *types_ln;
+
+        listRewind(module->types, &types_li);
+        while ((types_ln = listNext(&types_li)) != NULL) {
+            moduleType *mt = listNodeValue(types_ln);
+            info = sdscatprintf(info, "%s_count:%llu\r\n", mt->name, dbTotalServerKeyCountOfModuleType(mt));
+        }
+    }
+    return info;
+}
+
 /* --------------------------------------------------------------------------
  * Module Configurations API internals
  * -------------------------------------------------------------------------- */

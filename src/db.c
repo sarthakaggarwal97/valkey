@@ -195,6 +195,67 @@ void dbUpdateObjectWithVolatileItemsTracking(serverDb *db, robj *o) {
     }
 }
 
+/* keyTypeCount.module: the keys are moduleType pointers, the values are key
+ * counts. */
+static dictType moduleTypeCountDictType = {
+    .entryGetKey = dictEntryGetKey,
+    .entryDestructor = zfree,
+};
+
+static void freeImportingTypeCountEntry(void *entry) {
+    keyTypeCount *count = dictGetVal(entry);
+    if (count->module) dictRelease(count->module);
+    zfree(count);
+    zfree(entry);
+}
+
+/* serverDb.importing_type_count: the keys are slots, the values are
+ * keyTypeCount pointers. */
+static dictType importingTypeCountDictType = {
+    .entryGetKey = dictEntryGetKey,
+    .entryDestructor = freeImportingTypeCountEntry,
+};
+
+/* Add 'delta' to the number of keys of the module type 'mt' in 'count'. */
+static void keyTypeCountAddModuleType(keyTypeCount *count, moduleType *mt, long long delta) {
+    if (count->module == NULL) count->module = dictCreate(&moduleTypeCountDictType);
+    dictEntry *existing = NULL;
+    dictEntry *de = dictAddRaw(count->module, mt, &existing);
+    if (de == NULL) {
+        de = existing;
+    } else {
+        dictSetUnsignedIntegerVal(de, 0);
+    }
+    dictIncrUnsignedIntegerVal(de, delta);
+}
+
+/* Add 'delta' to the number of keys of the type of 'o' in the database, where
+ * 'dict_index' is the kvstore index of the key. Must be called for every value
+ * that enters or leaves the keyspace.
+ *
+ * The keys of a slot being imported are not in the keyspace yet. They are
+ * counted apart, by slot, until dbCountKeysOfImportedSlot() adds them. */
+static void dbUpdateKeyTypeCount(serverDb *db, int dict_index, robj *o, long long delta) {
+    keyTypeCount *count = &db->type_count;
+    if (kvstoreIsImporting(db->keys, dict_index)) {
+        if (db->importing_type_count == NULL) db->importing_type_count = dictCreate(&importingTypeCountDictType);
+        dictEntry *existing = NULL;
+        dictEntry *de = dictAddRaw(db->importing_type_count, (void *)(intptr_t)dict_index, &existing);
+        if (de == NULL) {
+            de = existing;
+        } else {
+            dictSetVal(db->importing_type_count, de, zcalloc(sizeof(keyTypeCount)));
+        }
+        count = dictGetVal(de);
+    }
+
+    count->builtin[objectGetType(o)] += delta;
+    if (objectGetType(o) == OBJ_MODULE) {
+        moduleValue *mv = objectGetVal(o);
+        keyTypeCountAddModuleType(count, mv->type, delta);
+    }
+}
+
 /* Add a key-value entry to the DB.
  *
  * A copy of 'key' is stored in the database. The caller must ensure the
@@ -232,6 +293,7 @@ static void dbAddInternal(serverDb *db, robj *key, robj **valref, int update_if_
     dbTrackKeyWithVolatileItems(db, val);
     initObjectLRUOrLFU(val);
     kvstoreHashtableAdd(db->keys, dict_index, val);
+    dbUpdateKeyTypeCount(db, dict_index, val, 1);
     signalKeyAsReady(db, key, val->type);
     notifyKeyspaceEvent(NOTIFY_NEW, "new", key, db->id);
     *valref = val;
@@ -304,6 +366,7 @@ int dbAddRDBLoad(serverDb *db, sds key, robj **valref) {
     robj *val = *valref;
     val = objectSetKeyAndExpire(val, key, -1);
     kvstoreHashtableInsertAtPosition(db->keys, dict_index, val, &pos);
+    dbUpdateKeyTypeCount(db, dict_index, val, 1);
     initObjectLRUOrLFU(val);
 
     /* Track hash objects containing volatile items, created by rdbLoadObject (which lacks DB context). */
@@ -359,6 +422,14 @@ static void dbSetValue(serverDb *db, robj *key, robj **valref, int overwrite, vo
         decrRefCount(old);
         /* Because of VM_StringDMA, old may be changed, so we need get old again */
         old = *oldref;
+    }
+
+    /* The types are read here, before the two objects may swap their content.
+     * Two values of the same built-in type leave the counts as they are. */
+    if (old->type != val->type || old->type == OBJ_MODULE) {
+        int dict_index = getKVStoreIndexUsingCachedSlot(objectGetVal(key));
+        dbUpdateKeyTypeCount(db, dict_index, old, -1);
+        dbUpdateKeyTypeCount(db, dict_index, val, 1);
     }
 
     if ((old->refcount == 1 && old->encoding != OBJ_ENCODING_EMBSTR) &&
@@ -517,6 +588,7 @@ int dbGenericDeleteWithDictIndex(serverDb *db, robj *key, int async, int flags, 
         /* Delete from keys and expires tables. This will not free the object.
          * (The expires table has no destructor callback.) */
         kvstoreHashtableTwoPhasePopDelete(db->keys, dict_index, &pos);
+        dbUpdateKeyTypeCount(db, dict_index, val, -1);
         if (objectGetExpire(val) != -1) {
             bool deleted = kvstoreHashtableDelete(db->expires, dict_index, objectGetVal(key));
             serverAssert(deleted);
@@ -633,6 +705,36 @@ void resetDbExpiryState(serverDb *db) {
     memset(db->expiry, 0, sizeof(db->expiry));
 }
 
+/* Reset the number of keys of each data type of a database.
+ *
+ * Should be called whenever the database is emptied or reinitialized. */
+void resetDbKeyTypeCount(serverDb *db) {
+    memset(db->type_count.builtin, 0, sizeof(db->type_count.builtin));
+    if (db->type_count.module) dictEmpty(db->type_count.module, NULL);
+    if (db->importing_type_count) dictEmpty(db->importing_type_count, NULL);
+}
+
+/* Add the keys of 'slot', counted apart while the slot was being imported, to
+ * the number of keys of each data type of the database. Should be called
+ * whenever a slot stops being imported. */
+void dbCountKeysOfImportedSlot(serverDb *db, int slot) {
+    if (db->importing_type_count == NULL) return;
+    dictEntry *de = dictUnlink(db->importing_type_count, (void *)(intptr_t)slot);
+    if (de == NULL) return;
+
+    keyTypeCount *imported = dictGetVal(de);
+    for (int type = 0; type < OBJ_TYPE_MAX; type++) db->type_count.builtin[type] += imported->builtin[type];
+    if (imported->module) {
+        dictIterator *di = dictGetIterator(imported->module);
+        dictEntry *module_de;
+        while ((module_de = dictNext(di)) != NULL) {
+            keyTypeCountAddModuleType(&db->type_count, dictGetKey(module_de), dictGetUnsignedIntegerVal(module_de));
+        }
+        dictReleaseIterator(di);
+    }
+    dictFreeUnlinkedEntry(db->importing_type_count, de);
+}
+
 /* Remove all keys from the database(s) structure. The dbarray argument
  * may not be the server main DBs (could be a temporary DB).
  *
@@ -663,6 +765,7 @@ long long emptyDbStructure(serverDb **dbarray, int dbnum, int async, void(callba
         }
         /* Because all keys of database are removed, reset average ttl. */
         resetDbExpiryState(dbarray[j]);
+        resetDbKeyTypeCount(dbarray[j]);
     }
 
     return removed;
@@ -757,6 +860,8 @@ void discardTempDb(serverDb **tempDb) {
             dictRelease(tempDb[i]->blocking_keys_unblock_on_nokey);
             dictRelease(tempDb[i]->ready_keys);
             dictRelease(tempDb[i]->watched_keys);
+            if (tempDb[i]->type_count.module) dictRelease(tempDb[i]->type_count.module);
+            if (tempDb[i]->importing_type_count) dictRelease(tempDb[i]->importing_type_count);
             zfree(tempDb[i]);
             tempDb[i] = NULL;
         }
@@ -775,6 +880,17 @@ long long dbTotalServerKeyCount(void) {
     serverDb *db;
     forEachCreatedDb(db) {
         total += kvstoreSize(db->keys);
+    }
+    return total;
+}
+
+/* Return the number of keys of the module type 'mt' in all the databases. */
+unsigned long long dbTotalServerKeyCountOfModuleType(moduleType *mt) {
+    unsigned long long total = 0;
+    serverDb *db;
+    forEachCreatedDb(db) {
+        dictEntry *de = db->type_count.module ? dictFind(db->type_count.module, mt) : NULL;
+        if (de) total += dictGetUnsignedIntegerVal(de);
     }
     return total;
 }
@@ -1196,6 +1312,23 @@ char *getObjectTypeName(robj *o) {
     } else {
         return obj_type_name[o->type];
     }
+}
+
+/* Append the fields of the INFO keystats section to 'info': the number of keys
+ * of each data type in all the databases. A field is named after its type as
+ * the TYPE option of SCAN names it. */
+sds genKeystatsInfoString(sds info) {
+    unsigned long long count[OBJ_TYPE_MAX] = {0};
+    serverDb *db;
+    forEachCreatedDb(db) {
+        for (int type = 0; type < OBJ_TYPE_MAX; type++) count[type] += db->type_count.builtin[type];
+    }
+    for (int type = 0; type < OBJ_TYPE_MAX; type++) {
+        /* Module keys are reported for each module type. */
+        if (type == OBJ_MODULE) continue;
+        info = sdscatprintf(info, "%s_count:%llu\r\n", obj_type_name[type], count[type]);
+    }
+    return genModuleTypesKeyCountInfoString(info);
 }
 
 /* Parse options for SCAN, HSCAN, SSCAN, ZSCAN and CLUSTERSCAN commands,
@@ -1829,6 +1962,14 @@ static void copyDbExpiry(serverDb *target, const serverDb *source) {
     memcpy(target->expiry, source->expiry, sizeof(target->expiry));
 }
 
+/* Copy the number of keys of each data type from one DB to another. The
+ * target takes over the dicts of the source, as it does with the keyspace of
+ * the source. */
+static void copyDbKeyTypeCount(serverDb *target, const serverDb *source) {
+    target->type_count = source->type_count;
+    target->importing_type_count = source->importing_type_count;
+}
+
 /* Swap two databases at runtime so that all clients will magically see
  * the new database even if already connected. Note that the client
  * structure c->db points to a given DB, so we need to be smarter and
@@ -1861,12 +2002,14 @@ int dbSwapDatabases(int id1, int id2) {
     db1->expires = db2->expires;
     db1->keys_with_volatile_items = db2->keys_with_volatile_items;
     copyDbExpiry(db1, db2);
+    copyDbKeyTypeCount(db1, db2);
 
 
     db2->keys = aux.keys;
     db2->expires = aux.expires;
     db2->keys_with_volatile_items = aux.keys_with_volatile_items;
     copyDbExpiry(db2, &aux);
+    copyDbKeyTypeCount(db2, &aux);
 
     /* Now we need to handle clients blocked on lists: as an effect
      * of swapping the two DBs, a client that was waiting for list
@@ -1912,11 +2055,13 @@ void swapMainDbWithTempDb(serverDb **tempDb) {
         activedb->expires = newdb->expires;
         activedb->keys_with_volatile_items = newdb->keys_with_volatile_items;
         copyDbExpiry(activedb, newdb);
+        copyDbKeyTypeCount(activedb, newdb);
 
         newdb->keys = aux.keys;
         newdb->expires = aux.expires;
         newdb->keys_with_volatile_items = aux.keys_with_volatile_items;
         copyDbExpiry(newdb, &aux);
+        copyDbKeyTypeCount(newdb, &aux);
 
         /* Now we need to handle clients blocked on lists: as an effect
          * of swapping the two DBs, a client that was waiting for list
