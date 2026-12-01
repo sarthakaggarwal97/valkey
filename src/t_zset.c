@@ -2195,13 +2195,15 @@ static void zunionInterDiffGenericCommand(client *c, robj *dstkey, int numkeysIn
                      * iterating, so explicitly check for equal object. */
                     if (src[j].subject == src[0].subject) {
                         value = zval.score * src[j].weight;
-                        zunionInterAggregate(&score, value, aggregate);
                     } else if (zuiFind(&src[j], &zval, &value)) {
                         value *= src[j].weight;
-                        zunionInterAggregate(&score, value, aggregate);
                     } else {
                         break;
                     }
+                    /* A NaN weighted score (0 * inf) counts as 0 for every
+                     * input, so the result does not depend on the input order. */
+                    if (isnan(value)) value = 0;
+                    zunionInterAggregate(&score, value, aggregate);
                 }
 
                 /* Only continue when present in every input. */
