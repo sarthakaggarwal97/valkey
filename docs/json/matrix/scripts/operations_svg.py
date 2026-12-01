@@ -1,6 +1,6 @@
 # Server time per command in microseconds on Graviton3, median of three rounds.
 # Order of values: valkey-json, valkey-json optimised, same layout in Rust, built-in.
-SERIES = [("valkey-json today", "b0"), ("valkey-json, optimised", "b1"), ("New layout in Rust", "b2"), ("New layout in C, built in", "b3")]
+SERIES = [("valkey-json", "b0"), ("valkey-json, optimised", "b1"), ("Same design in Rust", "b2"), ("Built-in JSON (proposed)", "b3")]
 OPS = [
     ("JSON.SET", "the whole document", [6.09, 5.05, 3.16, 2.35]),
     ("JSON.GET", "the whole document", [2.29, 1.96, 0.95, 0.70]),
@@ -56,7 +56,7 @@ x = LX
 for name, cls in SERIES:
     a('<rect class="%s" x="%d" y="50" width="12" height="12" rx="2"/><text class="s" x="%d" y="61">%s</text>' % (cls, x, x + 18, name))
     x += 18 + len(name) * 7.1 + 26
-a('<text class="h" x="%d" y="94">Server time per command, microseconds (shorter is better)</text>' % SX)
+a('<text class="h" x="%d" y="94">Time in the server per command, in microseconds</text>' % SX)
 a('<text class="h" x="%d" y="94">Memory per key, bytes</text>' % MX)
 for v in range(0, 8):
     gx = SX + SW * v / SMAX
@@ -78,8 +78,8 @@ for j, v in enumerate(MEM):
     a('<rect class="%s g" x="%d" y="%d" width="%.1f" height="%d" rx="2.5"/><text class="%s f" x="%.1f" y="%d">%s</text>' % (SERIES[j][1], MX, by, w, BH, "nb" if j == 3 else "n", MX + w + 6, by + 11, "{:,}".format(v)))
 ny = my + GH + 54
 for k, line in enumerate(("Optimising valkey-json speeds it up", "but cannot shrink it: the memory is", "in the layout, which stays the same.", "",
-                          "The same new layout in Rust gets the", "memory saving and most of the speed.")):
+                          "The same design in Rust gets the", "memory saving, and most of the", "speed on these five operations.")):
     a('<text class="s" x="%d" y="%d">%s</text>' % (MX, ny + k * 18, line))
-a('<text class="xs" x="%d" y="%d">Graviton3 (c7g.16xlarge), server pinned to two cores, median of three rounds. The new engine loaded as a module measures the same as built in.</text>' % (LX, bot + 46))
+a('<text class="xs" x="%d" y="%d">Measured on an AWS Graviton3 server. The same code loaded as a module measures the same as Built-in JSON, so it is not drawn.</text>' % (LX, bot + 46))
 a('</svg>')
 open("operations.svg", "w").write("\n".join(o) + "\n")

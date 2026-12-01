@@ -32,11 +32,11 @@
 </style>
 <rect class="bg" x=".5" y=".5" width="919" height="566" rx="8"/>
 <text class="t" x="20" y="32">Five everyday operations on a 596-byte user profile</text>
-<rect class="b0" x="20" y="50" width="12" height="12" rx="2"/><text class="s" x="38" y="61">valkey-json today</text>
-<rect class="b1" x="184" y="50" width="12" height="12" rx="2"/><text class="s" x="202" y="61">valkey-json, optimised</text>
-<rect class="b2" x="384" y="50" width="12" height="12" rx="2"/><text class="s" x="402" y="61">New layout in Rust</text>
-<rect class="b3" x="556" y="50" width="12" height="12" rx="2"/><text class="s" x="574" y="61">New layout in C, built in</text>
-<text class="h" x="190" y="94">Server time per command, microseconds (shorter is better)</text>
+<rect class="b0" x="20" y="50" width="12" height="12" rx="2"/><text class="s" x="38" y="61">valkey-json</text>
+<rect class="b1" x="142" y="50" width="12" height="12" rx="2"/><text class="s" x="160" y="61">valkey-json, optimised</text>
+<rect class="b2" x="342" y="50" width="12" height="12" rx="2"/><text class="s" x="360" y="61">Same design in Rust</text>
+<rect class="b3" x="521" y="50" width="12" height="12" rx="2"/><text class="s" x="539" y="61">Built-in JSON (proposed)</text>
+<text class="h" x="190" y="94">Time in the server per command, in microseconds</text>
 <text class="h" x="664" y="94">Memory per key, bytes</text>
 <line class="grid" x1="190.0" y1="106" x2="190.0" y2="509"/><text class="xs" x="190.0" y="525" text-anchor="middle">0</text>
 <line class="grid" x1="242.9" y1="106" x2="242.9" y2="509"/><text class="xs" x="242.9" y="525" text-anchor="middle">1</text>
@@ -82,7 +82,8 @@
 <text class="s" x="664" y="245">but cannot shrink it: the memory is</text>
 <text class="s" x="664" y="263">in the layout, which stays the same.</text>
 <text class="s" x="664" y="281"></text>
-<text class="s" x="664" y="299">The same new layout in Rust gets the</text>
-<text class="s" x="664" y="317">memory saving and most of the speed.</text>
-<text class="xs" x="20" y="551">Graviton3 (c7g.16xlarge), server pinned to two cores, median of three rounds. The new engine loaded as a module measures the same as built in.</text>
+<text class="s" x="664" y="299">The same design in Rust gets the</text>
+<text class="s" x="664" y="317">memory saving, and most of the</text>
+<text class="s" x="664" y="335">speed on these five operations.</text>
+<text class="xs" x="20" y="551">Measured on an AWS Graviton3 server. The same code loaded as a module measures the same as Built-in JSON, so it is not drawn.</text>
 </svg>

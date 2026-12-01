@@ -1,5 +1,5 @@
 import sys
-W, H = 920, 876
+W, H = 920, 924
 B = 26          # pixels per byte in the block
 X0 = 40
 LOOP = 30.0     # seconds per loop of the animated version
@@ -60,7 +60,7 @@ class Doc:
         css = CSS + ''.join('  %s\n' % v for v in self.kf.values())
         if self.animated:
             css += '  @media (prefers-reduced-motion: reduce){*{animation:none !important}}\n'
-        head = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" '
+        head = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" style="max-width:100%%;height:auto" role="img" '
                 'aria-label="One JSON document followed through a store, a read and an update">\n<style>%s</style>\n'
                 '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
                 '<path d="M0,0 L10,5 L0,10 z" fill="#8a8984"/></marker>'
@@ -118,39 +118,40 @@ def build(animated):
     step(d, 2, y, 'valkey-json today keeps it as a tree of nodes joined by pointers', 3.0)
     ty = y + 34
     d.a('<rect class="hdr" x="54" y="%d" width="92" height="34" rx="3"/><text class="c" x="100" y="%d" text-anchor="middle">object</text>' % (ty, ty + 21))
-    d.a('<text class="xs" x="100" y="%d" text-anchor="middle">16-byte node</text>' % (ty + 50))
+    d.a('<text class="xs" x="100" y="%d" text-anchor="middle">24 bytes</text>' % (ty + 50))
     d.a('<path class="ln" marker-end="url(#ar)" d="M146,%d L184,%d"/>' % (ty + 17, ty + 17))
     mx = 186
     for i, (k, v) in enumerate((('name', '"Ada"'), ('age', '36'), ('tags', ''))):
         x = mx + i * 140
         d.a('<rect class="key" x="%d" y="%d" width="52" height="34" rx="3"/><text class="kn" x="%d" y="%d" text-anchor="middle">%s</text>' % (x, ty, x + 26, ty + 21, k))
         d.a('<rect class="val" x="%d" y="%d" width="88" height="34" rx="3"/><text class="c" x="%d" y="%d" text-anchor="middle">%s</text>' % (x + 52, ty, x + 96, ty + 21, v))
-    d.a('<text class="xs" x="%d" y="%d" text-anchor="middle">three members, 24 bytes each: an 8-byte name reference and a 16-byte node</text>' % (mx + 210, ty + 50))
+    d.a('<text class="xs" x="%d" y="%d" text-anchor="middle">3 members of 24 bytes each, in an 80-byte allocation</text>' % (mx + 210, ty + 50))
     ax = mx + 420 + 44
     d.a('<circle cx="%d" cy="%d" r="3.5" fill="#8a8984"/>' % (mx + 280 + 96, ty + 17))
     d.a('<path class="ln" marker-end="url(#ar)" d="M%d,%d L%d,%d"/>' % (mx + 280 + 96, ty + 17, ax - 2, ty + 17))
     for i, v in enumerate(('"admin"', '"dev"')):
         x = ax + i * 88
         d.a('<rect class="val" x="%d" y="%d" width="88" height="34" rx="3"/><text class="c" x="%d" y="%d" text-anchor="middle">%s</text>' % (x, ty, x + 44, ty + 21, v))
-    d.a('<text class="xs" x="%d" y="%d" text-anchor="middle">two 16-byte nodes</text>' % (ax + 88, ty + 50))
-    d.a('<text class="big" x="54" y="%d">136 bytes</text><text class="s" x="184" y="%d">in separate pieces. Reading a field means following the pointers between them.</text>' % (ty + 92, ty + 90))
+    d.a('<text class="xs" x="%d" y="%d" text-anchor="middle">2 values of 16 bytes each</text>' % (ax + 88, ty + 50))
+    d.a('<text class="big" x="54" y="%d">136 bytes</text><text class="s" x="184" y="%d">in three allocations (24 + 80 + 32). Reading a field means following the pointers between them.</text>' % (ty + 92, ty + 90))
     d.a('</g>')
 
     # 3. the new engine: one block
     y = 340
-    step(d, 3, y, 'The new engine keeps it as one block, with the values side by side', 8.0)
+    step(d, 3, y, 'Built-in JSON keeps it as one block, with the values side by side', 8.0)
     by = y + 44
     block(d, by)
     lx, ly = 716, by - 8
     for i, (cls, txt) in enumerate((('hdr', 'container: type, size, count'), ('key', 'member name, as a 1-byte ID'), ('val', 'value'))):
         d.a('<rect class="%s" x="%d" y="%d" width="12" height="12" rx="2"/><text class="xs" x="%d" y="%d">%s</text>' % (cls, lx, ly + i * 18, lx + 18, ly + i * 18 + 10, txt))
-    d.a('<text class="big" x="54" y="%d">40 bytes</text><text class="s" x="170" y="%d">25 bytes of data in one block, with no pointers inside. '
-        'Names live once in a table shared by all keys.</text>' % (by + 88, by + 86))
+    d.a('<text class="big" x="54" y="%d">40 bytes</text><text class="s" x="170" y="%d">in one allocation: the 25 bytes shown and a small header, rounded up. '
+        'No pointers inside.</text>' % (by + 88, by + 86))
+    d.a('<text class="s" x="54" y="%d">Both designs keep member names in a table shared by all keys. Using a name costs 1 byte here and 8 bytes in valkey-json.</text>' % (by + 116))
     d.a('</g>')
 
     # 4. a read
-    y = 520
-    step(d, 4, y, 'A read hops straight to the value', 13.5)
+    y = 548
+    step(d, 4, y, 'A read skips what it does not need', 13.5)
     d.a('<text class="m" x="54" y="%d">JSON.GET user:1 $.tags[1]</text>' % (y + 32))
     by = y + 80
     block(d, by, dim=(2, 4, 7), sizes=False)
@@ -164,7 +165,7 @@ def build(animated):
         'steps over "admin" and stops at "dev".</text></g>' % (d.at(13.5), by + 74))
 
     # 5. an update
-    y = 716
+    y = 744
     step(d, 5, y, 'An update changes the bytes where they are', 21.0)
     d.a('<text class="m" x="54" y="%d">JSON.NUMINCRBY user:1 $.age 1</text>' % (y + 32))
     by = y + 62
@@ -173,7 +174,8 @@ def build(animated):
     d.a('<g%s><rect class="hi" x="%d" y="%d" width="%d" height="34" rx="3"/>' % (d.at(22.5), cell_x(4), by, 2 * B))
     d.a('<text class="reply" x="%d" y="%d">→  [37]</text></g>' % (cell_x(8) + 4 * B + 14, by + 22))
     d.a('<g%s><text class="s" x="54" y="%d">37 fits in the same two bytes as 36, so they are overwritten in place. '
-        'Nothing else moves and nothing is allocated.</text></g>' % (d.at(21.0), by + 74))
+        'Nothing else moves and nothing is allocated.</text>'
+        '<text class="s" x="54" y="%d">A value that needs more room shifts the bytes after it.</text></g>' % (d.at(21.0), by + 74, by + 94))
     return d.out()
 
 open('walkthrough.svg', 'w').write(build(False))
