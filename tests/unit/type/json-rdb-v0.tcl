@@ -108,6 +108,13 @@ proc json_v0_num_documents {} {
 # A version 0 payload that the server must refuse: RESTORE fails with an
 # error, creates no key and leaves the server serving.
 proc json_v0_assert_refused {body what {encver 0}} {
+    # A document freed by an earlier DEL or FLUSHALL leaves the count when the
+    # lazy-free thread gets to it, so let that finish before taking the count.
+    wait_for_condition 100 50 {
+        [s lazyfree_pending_objects] == 0
+    } else {
+        fail "lazy free did not finish"
+    }
     set docs [json_v0_num_documents]
     assert_error "*Bad data format*" {json_v0_restore bad $body $encver} $what
     assert_equal 0 [r exists bad] $what
