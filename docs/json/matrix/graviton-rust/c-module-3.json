@@ -1,0 +1,445 @@
+{
+ "name": "module",
+ "server": "/dev/shm/jw/ref/src/valkey-server",
+ "module": "/dev/shm/jw/vj/libjson-stock.so",
+ "rows": [
+  {
+   "workload": "string-get",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 799041.12,
+   "p50_ms": 0.791,
+   "p99_ms": 1.583,
+   "error_replies": 0
+  },
+  {
+   "workload": "string-get",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 181752.09,
+   "p50_ms": 0.223,
+   "p99_ms": 0.455,
+   "error_replies": 0
+  },
+  {
+   "workload": "string-set",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 726216.44,
+   "p50_ms": 0.855,
+   "p99_ms": 1.743,
+   "error_replies": 0
+  },
+  {
+   "workload": "string-set",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 166555.62,
+   "p50_ms": 0.239,
+   "p99_ms": 0.487,
+   "error_replies": 0
+  },
+  {
+   "workload": "set-root-small",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 142551.67,
+   "p50_ms": 5.031,
+   "p99_ms": 10.159,
+   "error_replies": 0
+  },
+  {
+   "workload": "set-root-small",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 83263.95,
+   "p50_ms": 0.519,
+   "p99_ms": 1.055,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-small",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 319335.78,
+   "p50_ms": 2.239,
+   "p99_ms": 4.479,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-small",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 124906.33,
+   "p50_ms": 0.335,
+   "p99_ms": 0.671,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-path",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 380228.12,
+   "p50_ms": 1.791,
+   "p99_ms": 3.599,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-path",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 142775.55,
+   "p50_ms": 0.303,
+   "p99_ms": 0.615,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-path-legacy",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 380372.78,
+   "p50_ms": 1.783,
+   "p99_ms": 3.591,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-path-legacy",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 142775.55,
+   "p50_ms": 0.303,
+   "p99_ms": 0.615,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-3-paths",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 249438.78,
+   "p50_ms": 2.839,
+   "p99_ms": 5.703,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-3-paths",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 117564.08,
+   "p50_ms": 0.375,
+   "p99_ms": 0.759,
+   "error_replies": 0
+  },
+  {
+   "workload": "set-path",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 319284.81,
+   "p50_ms": 2.207,
+   "p99_ms": 4.447,
+   "error_replies": 0
+  },
+  {
+   "workload": "set-path",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 124937.54,
+   "p50_ms": 0.335,
+   "p99_ms": 0.679,
+   "error_replies": 0
+  },
+  {
+   "workload": "numincrby-int",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 380300.44,
+   "p50_ms": 1.815,
+   "p99_ms": 3.655,
+   "error_replies": 0
+  },
+  {
+   "workload": "numincrby-int",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 133262.25,
+   "p50_ms": 0.311,
+   "p99_ms": 0.623,
+   "error_replies": 0
+  },
+  {
+   "workload": "numincrby-float",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 257532.84,
+   "p50_ms": 2.727,
+   "p99_ms": 5.511,
+   "error_replies": 0
+  },
+  {
+   "workload": "numincrby-float",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 117564.08,
+   "p50_ms": 0.367,
+   "p99_ms": 0.743,
+   "error_replies": 0
+  },
+  {
+   "workload": "toggle",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 469483.53,
+   "p50_ms": 1.351,
+   "p99_ms": 2.743,
+   "error_replies": 0
+  },
+  {
+   "workload": "toggle",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 153751.53,
+   "p50_ms": 0.279,
+   "p99_ms": 0.559,
+   "error_replies": 0
+  },
+  {
+   "workload": "arrlen",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 499375.78,
+   "p50_ms": 1.263,
+   "p99_ms": 2.575,
+   "error_replies": 0
+  },
+  {
+   "workload": "arrlen",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 153751.53,
+   "p50_ms": 0.271,
+   "p99_ms": 0.551,
+   "error_replies": 0
+  },
+  {
+   "workload": "arrappend",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 380372.78,
+   "p50_ms": 1.727,
+   "p99_ms": 3.551,
+   "error_replies": 0
+  },
+  {
+   "workload": "arrappend",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 133226.75,
+   "p50_ms": 0.311,
+   "p99_ms": 0.631,
+   "error_replies": 0
+  },
+  {
+   "workload": "arrpop",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 420079.81,
+   "p50_ms": 1.519,
+   "p99_ms": 3.087,
+   "error_replies": 0
+  },
+  {
+   "workload": "arrpop",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 142775.55,
+   "p50_ms": 0.295,
+   "p99_ms": 0.599,
+   "error_replies": 0
+  },
+  {
+   "workload": "merge",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 228076.17,
+   "p50_ms": 3.071,
+   "p99_ms": 6.207,
+   "error_replies": 0
+  },
+  {
+   "workload": "merge",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 111012.43,
+   "p50_ms": 0.391,
+   "p99_ms": 0.791,
+   "error_replies": 0
+  },
+  {
+   "workload": "mget-10",
+   "pipeline": 16,
+   "requests": 600000,
+   "rps": 85494.44,
+   "p50_ms": 8.879,
+   "p99_ms": 9.655,
+   "error_replies": 0
+  },
+  {
+   "workload": "mget-10",
+   "pipeline": 1,
+   "requests": 150000,
+   "rps": 54446.46,
+   "p50_ms": 0.735,
+   "p99_ms": 1.479,
+   "error_replies": 0
+  },
+  {
+   "workload": "mset-3-keys",
+   "pipeline": 16,
+   "requests": 600000,
+   "rps": 125997.48,
+   "p50_ms": 5.343,
+   "p99_ms": 10.783,
+   "error_replies": 0
+  },
+  {
+   "workload": "mset-3-keys",
+   "pipeline": 1,
+   "requests": 150000,
+   "rps": 74887.66,
+   "p50_ms": 0.551,
+   "p99_ms": 1.111,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium",
+   "pipeline": 16,
+   "requests": 400000,
+   "rps": 122812.41,
+   "p50_ms": 5.439,
+   "p99_ms": 10.871,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium",
+   "pipeline": 1,
+   "requests": 100000,
+   "rps": 66577.9,
+   "p50_ms": 0.527,
+   "p99_ms": 1.055,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium-index",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 499002.0,
+   "p50_ms": 1.343,
+   "p99_ms": 2.711,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium-index",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 153798.83,
+   "p50_ms": 0.271,
+   "p99_ms": 0.543,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium-filter",
+   "pipeline": 16,
+   "requests": 200000,
+   "rps": 72568.94,
+   "p50_ms": 8.655,
+   "p99_ms": 17.359,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium-filter",
+   "pipeline": 1,
+   "requests": 50000,
+   "rps": 39968.02,
+   "p50_ms": 0.735,
+   "p99_ms": 1.479,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium-descent",
+   "pipeline": 16,
+   "requests": 200000,
+   "rps": 15064.78,
+   "p50_ms": 48.031,
+   "p99_ms": 96.255,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-medium-descent",
+   "pipeline": 1,
+   "requests": 50000,
+   "rps": 13308.49,
+   "p50_ms": 3.231,
+   "p99_ms": 6.511,
+   "error_replies": 0
+  },
+  {
+   "workload": "set-medium-element",
+   "pipeline": 16,
+   "requests": 2000000,
+   "rps": 399281.31,
+   "p50_ms": 1.719,
+   "p99_ms": 3.463,
+   "error_replies": 0
+  },
+  {
+   "workload": "set-medium-element",
+   "pipeline": 1,
+   "requests": 500000,
+   "rps": 142775.55,
+   "p50_ms": 0.295,
+   "p99_ms": 0.591,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-large",
+   "pipeline": 16,
+   "requests": 4000,
+   "rps": 1451.38,
+   "p50_ms": 282.111,
+   "p99_ms": 444.415,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-large",
+   "pipeline": 1,
+   "requests": 2000,
+   "rps": 1329.79,
+   "p50_ms": 22.015,
+   "p99_ms": 43.263,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-large-descent",
+   "pipeline": 16,
+   "requests": 4000,
+   "rps": 161.41,
+   "p50_ms": 4583.423,
+   "p99_ms": 4874.239,
+   "error_replies": 0
+  },
+  {
+   "workload": "get-large-descent",
+   "pipeline": 1,
+   "requests": 2000,
+   "rps": 159.57,
+   "p50_ms": 286.975,
+   "p99_ms": 573.951,
+   "error_replies": 0
+  }
+ ],
+ "text_bytes": {
+  "small": 474,
+  "medium": 2779,
+  "large": 292857
+ },
+ "errorstats": {}
+}

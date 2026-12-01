@@ -6,10 +6,11 @@ d, S = sys.argv[1], sys.argv[2:]
 R = {s: [json.load(open(p)) for p in sorted(glob.glob(os.path.join(d, "c-%s-*.json" % s)))] for s in S}
 print("rounds:", {s: len(R[s]) for s in S}, " command errors:", {s: sum(len(r.get("errorstats", {})) for r in R[s]) for s in S})
 def med(s, w, p, f):
-    return st.median([next(x for x in r["rows"] if x["workload"] == w and x["pipeline"] == p)[f] for r in R[s]])
+    v = [next(x for x in r["rows"] if x["workload"] == w and x["pipeline"] == p)[f] for r in R[s]]
+    return None if any(x is None for x in v) else st.median(v)
 def spread(s, w, p):
     v = [next(x for x in r["rows"] if x["workload"] == w and x["pipeline"] == p)["rps"] for r in R[s]]
-    return 100 * (max(v) - min(v)) / st.median(v)
+    return 0 if any(x is None for x in v) else 100 * (max(v) - min(v)) / st.median(v)
 W = []
 for x in R[S[0]][0]["rows"]:
     if x["workload"] not in W:
@@ -25,9 +26,12 @@ for p in (16, 1):
         worst = max([worst] + [spread(s, w, p) for s in S])
         if not w.startswith("string"):
             for s, x in zip(S[1:], v[1:]):
-                ratios[s].append(x / v[0])
-        print("| %s | %s | %s | %s |" % (w, " | ".join(format(round(x), ",") for x in v), " | ".join("%.2fx" % (x / v[0]) for x in v[1:]),
-                                       " / ".join("%.2f" % med(s, w, p, "p99_ms") for s in S)))
+                if x is not None:
+                    ratios[s].append(x / v[0])
+        fmt = lambda x, f: "n/a" if x is None else f(x)
+        print("| %s | %s | %s | %s |" % (w, " | ".join(fmt(x, lambda y: format(round(y), ",")) for x in v),
+                                       " | ".join(fmt(x, lambda y: "%.2fx" % (y / v[0])) for x in v[1:]),
+                                       " / ".join(fmt(med(s, w, p, "p99_ms"), lambda y: "%.2f" % y) for s in S)))
     for s in S[1:]:
         r = ratios[s]
         print("%s over %s, %d JSON workloads at pipeline %d: median %.2fx  min %.2fx  max %.2fx" % (s, S[0], len(r), p, st.median(r), min(r), max(r)))

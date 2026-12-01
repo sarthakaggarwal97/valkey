@@ -83,6 +83,7 @@ def main():
             ("get-large", 10, slow, ["JSON.GET", L]),
             ("get-large-descent", 10, slow, ["JSON.GET", L, "$..price"]),
         ]
+        errs_before = int(bench.info(c, "stats").get("total_error_replies", 0))
         for name, space, n16, cmd in W:
             for pipe in (16, 1):
                 n = max(1000, int((n16 if pipe == 16 else max(n16 // 4, 2000)) * a.scale))
@@ -90,13 +91,22 @@ def main():
                                       "--threads", "8", "-n", str(n), "-r", str(space), "--csv"] + cmd,
                                      capture_output=True, text=True).stdout
                 lines = [l for l in out.splitlines() if l.strip()]
+                errs = int(bench.info(c, "stats").get("total_error_replies", 0))
                 if len(lines) < 2:
-                    raise RuntimeError("no result for %s: %r" % (name, out[:300]))
-                # The first column is the command itself, which may hold commas: take the seven numbers
-                # from the right (rps, avg, min, p50, p95, p99, max).
-                nums = [float(x.strip('"')) for x in lines[-1].rsplit(",", 7)[1:]]
-                row = {"workload": name, "pipeline": pipe, "requests": n, "rps": nums[0], "p50_ms": nums[3],
-                       "p99_ms": nums[5]}
+                    # valkey-benchmark stops on an error reply: the build does not support this command.
+                    row = {"workload": name, "pipeline": pipe, "requests": n, "rps": None, "p50_ms": None, "p99_ms": None,
+                           "error_replies": errs - errs_before}
+                    errs_before = errs
+                    res["rows"].append(row)
+                    print("%-20s P%-2d not supported (%d error replies)" % (name, pipe, row["error_replies"]), flush=True)
+                    continue
+                # The first column is the command itself, which may hold commas: take the numeric columns
+                # from the right and name them from the header.
+                head = [h.strip('"') for h in lines[0].split(",")][1:]
+                nums = dict(zip(head, [float(x.strip('"')) for x in lines[-1].rsplit(",", len(head))[1:]]))
+                row = {"workload": name, "pipeline": pipe, "requests": n, "rps": nums["rps"], "p50_ms": nums["p50_latency_ms"],
+                       "p99_ms": nums["p99_latency_ms"], "error_replies": errs - errs_before}
+                errs_before = errs
                 res["rows"].append(row)
                 print("%-20s P%-2d %10.0f req/s  p50 %7.3f ms  p99 %7.3f ms" % (name, pipe, row["rps"], row["p50_ms"],
                                                                               row["p99_ms"]), flush=True)

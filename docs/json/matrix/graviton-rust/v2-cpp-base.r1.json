@@ -1,0 +1,5002 @@
+{
+ "label": "cpp-base",
+ "server": "/dev/shm/jw/ref/src/valkey-server",
+ "module": "/dev/shm/jw/vj/libjson-stock.so",
+ "cores": {
+  "server": "62,63",
+  "client": 60
+ },
+ "rounds": 1,
+ "version": "7.2.4",
+ "datasets": {
+  "apache_builds": {
+   "bytes": 127275,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <127275 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      627.285
+     ],
+     "usec": 627.285,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      75.535
+     ],
+     "usec": 75.535,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.3965
+     ],
+     "usec": 0.3965,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.29
+     ],
+     "usec": 0.29,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.1
+     ],
+     "usec": 0.1,
+     "error": null
+    },
+    "JSON.GET scalar0 $.jobs[0].name": {
+     "argv": "JSON.GET {KEY} $.jobs[0].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.2825
+     ],
+     "usec": 1.2825,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.jobs[0].name": {
+     "argv": "JSON.TYPE {KEY} $.jobs[0].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.206
+     ],
+     "usec": 1.206,
+     "error": null
+    },
+    "JSON.GET scalar1 $.jobs[0].url": {
+     "argv": "JSON.GET {KEY} $.jobs[0].url",
+     "n": 2000,
+     "usec_rounds": [
+      1.2935
+     ],
+     "usec": 1.2935,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.jobs[0].url": {
+     "argv": "JSON.TYPE {KEY} $.jobs[0].url",
+     "n": 2000,
+     "usec_rounds": [
+      1.196
+     ],
+     "usec": 1.196,
+     "error": null
+    },
+    "JSON.GET scalar2 $.jobs[0].color": {
+     "argv": "JSON.GET {KEY} $.jobs[0].color",
+     "n": 2000,
+     "usec_rounds": [
+      1.3265
+     ],
+     "usec": 1.3265,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.jobs[0].color": {
+     "argv": "JSON.TYPE {KEY} $.jobs[0].color",
+     "n": 2000,
+     "usec_rounds": [
+      1.245
+     ],
+     "usec": 1.245,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.numExecutors": {
+     "argv": "JSON.NUMINCRBY {KEY} $.numExecutors 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.58
+     ],
+     "usec": 1.58,
+     "error": null
+    },
+    "JSON.STRAPPEND $.jobs[0].name": {
+     "argv": "JSON.STRAPPEND {KEY} $.jobs[0].name \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.7595
+     ],
+     "usec": 1.7595,
+     "error": null
+    },
+    "JSON.STRLEN $.jobs[0].name": {
+     "argv": "JSON.STRLEN {KEY} $.jobs[0].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.18
+     ],
+     "usec": 1.18,
+     "error": null
+    },
+    "JSON.GET array $.jobs": {
+     "argv": "JSON.GET {KEY} $.jobs",
+     "n": 2000,
+     "usec_rounds": [
+      64.7315
+     ],
+     "usec": 64.7315,
+     "error": null
+    },
+    "JSON.TYPE array $.jobs": {
+     "argv": "JSON.TYPE {KEY} $.jobs",
+     "n": 2000,
+     "usec_rounds": [
+      0.8225
+     ],
+     "usec": 0.8225,
+     "error": null
+    },
+    "JSON.ARRLEN $.jobs": {
+     "argv": "JSON.ARRLEN {KEY} $.jobs",
+     "n": 2000,
+     "usec_rounds": [
+      0.787
+     ],
+     "usec": 0.787,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.jobs 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.jobs 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.2335
+     ],
+     "usec": 1.2335,
+     "error": null
+    },
+    "JSON.ARRPOP $.jobs": {
+     "argv": "JSON.ARRPOP {KEY} $.jobs",
+     "n": 2000,
+     "usec_rounds": [
+      1.086
+     ],
+     "usec": 1.086,
+     "error": null
+    },
+    "JSON.GET $.jobs[*]": {
+     "argv": "JSON.GET {KEY} $.jobs[*]",
+     "n": 2000,
+     "usec_rounds": [
+      150.9665
+     ],
+     "usec": 150.9665,
+     "error": null
+    },
+    "JSON.GET $.jobs[-1]": {
+     "argv": "JSON.GET {KEY} $.jobs[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.0525
+     ],
+     "usec": 1.0525,
+     "error": null
+    },
+    "JSON.GET object $.jobs[0]": {
+     "argv": "JSON.GET {KEY} $.jobs[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.0355
+     ],
+     "usec": 1.0355,
+     "error": null
+    },
+    "JSON.TYPE object $.jobs[0]": {
+     "argv": "JSON.TYPE {KEY} $.jobs[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.8795
+     ],
+     "usec": 0.8795,
+     "error": null
+    },
+    "JSON.OBJLEN $.jobs[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.jobs[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.865
+     ],
+     "usec": 0.865,
+     "error": null
+    },
+    "JSON.OBJKEYS $.jobs[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.jobs[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.0785
+     ],
+     "usec": 1.0785,
+     "error": null
+    },
+    "JSON.GET $..name": {
+     "argv": "JSON.GET {KEY} $..name",
+     "n": 200,
+     "usec_rounds": [
+      912.665
+     ],
+     "usec": 912.665,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.jobs[0].name $.jobs[0].url $.jobs[0].color",
+     "n": 2000,
+     "usec_rounds": [
+      3.339
+     ],
+     "usec": 3.339,
+     "error": null
+    },
+    "JSON.MGET x10 $.jobs[0].name": {
+     "argv": "JSON.MGET {MKEYS} $.jobs[0].name",
+     "n": 200,
+     "usec_rounds": [
+      11.795
+     ],
+     "usec": 11.795,
+     "error": null
+    },
+    "JSON.SET $.jobs[0].name (same type)": {
+     "argv": "JSON.SET {KEY} $.jobs[0].name \"Abdera-trunk\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.8265
+     ],
+     "usec": 1.8265,
+     "error": null
+    },
+    "JSON.DEL $.jobs[0].name (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.jobs[0].name",
+     "n": 527,
+     "usec_rounds": [
+      2.206831119544592
+     ],
+     "usec": 2.206831119544592,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      1032.92
+     ],
+     "usec": 1032.92,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 152368,
+    "used_memory_delta_1": 288176,
+    "used_memory_delta_per_copy_100": 154000.96,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "canada": {
+   "bytes": 2251051,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <2251051 bytes>",
+     "n": 39,
+     "usec_rounds": [
+      23244.94871794872
+     ],
+     "usec": 23244.94871794872,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      5142.285
+     ],
+     "usec": 5142.285,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4105
+     ],
+     "usec": 0.4105,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.225
+     ],
+     "usec": 0.225,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.125
+     ],
+     "usec": 0.125,
+     "error": null
+    },
+    "JSON.GET scalar0 $.features[0].type": {
+     "argv": "JSON.GET {KEY} $.features[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      1.4055
+     ],
+     "usec": 1.4055,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.features[0].type": {
+     "argv": "JSON.TYPE {KEY} $.features[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      1.31
+     ],
+     "usec": 1.31,
+     "error": null
+    },
+    "JSON.GET scalar1 $.features[0].properties.name": {
+     "argv": "JSON.GET {KEY} $.features[0].properties.name",
+     "n": 2000,
+     "usec_rounds": [
+      1.838
+     ],
+     "usec": 1.838,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.features[0].properties.name": {
+     "argv": "JSON.TYPE {KEY} $.features[0].properties.name",
+     "n": 2000,
+     "usec_rounds": [
+      1.7265
+     ],
+     "usec": 1.7265,
+     "error": null
+    },
+    "JSON.GET scalar2 $.features[0].geometry.type": {
+     "argv": "JSON.GET {KEY} $.features[0].geometry.type",
+     "n": 2000,
+     "usec_rounds": [
+      1.77
+     ],
+     "usec": 1.77,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.features[0].geometry.type": {
+     "argv": "JSON.TYPE {KEY} $.features[0].geometry.type",
+     "n": 2000,
+     "usec_rounds": [
+      1.6685
+     ],
+     "usec": 1.6685,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.features[0].geometry.coordinates[0][0][0]": {
+     "argv": "JSON.NUMINCRBY {KEY} $.features[0].geometry.coordinates[0][0][0] 1",
+     "n": 2000,
+     "usec_rounds": [
+      3.757
+     ],
+     "usec": 3.757,
+     "error": null
+    },
+    "JSON.STRAPPEND $.features[0].type": {
+     "argv": "JSON.STRAPPEND {KEY} $.features[0].type \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.8815
+     ],
+     "usec": 1.8815,
+     "error": null
+    },
+    "JSON.STRLEN $.features[0].type": {
+     "argv": "JSON.STRLEN {KEY} $.features[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      1.286
+     ],
+     "usec": 1.286,
+     "error": null
+    },
+    "JSON.GET array $.features[0].geometry.coordinates": {
+     "argv": "JSON.GET {KEY} $.features[0].geometry.coordinates",
+     "n": 2000,
+     "usec_rounds": [
+      5039.213
+     ],
+     "usec": 5039.213,
+     "error": null
+    },
+    "JSON.TYPE array $.features[0].geometry.coordinates": {
+     "argv": "JSON.TYPE {KEY} $.features[0].geometry.coordinates",
+     "n": 2000,
+     "usec_rounds": [
+      1.8575
+     ],
+     "usec": 1.8575,
+     "error": null
+    },
+    "JSON.ARRLEN $.features[0].geometry.coordinates": {
+     "argv": "JSON.ARRLEN {KEY} $.features[0].geometry.coordinates",
+     "n": 2000,
+     "usec_rounds": [
+      1.8505
+     ],
+     "usec": 1.8505,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.features[0].geometry.coordinates 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.features[0].geometry.coordinates 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.3195
+     ],
+     "usec": 2.3195,
+     "error": null
+    },
+    "JSON.ARRPOP $.features[0].geometry.coordinates": {
+     "argv": "JSON.ARRPOP {KEY} $.features[0].geometry.coordinates",
+     "n": 2000,
+     "usec_rounds": [
+      6.9065
+     ],
+     "usec": 6.9065,
+     "error": null
+    },
+    "JSON.GET $.features[0].geometry.coordinates[*]": {
+     "argv": "JSON.GET {KEY} $.features[0].geometry.coordinates[*]",
+     "n": 2000,
+     "usec_rounds": [
+      5115.5945
+     ],
+     "usec": 5115.5945,
+     "error": null
+    },
+    "JSON.GET $.features[0].geometry.coordinates[-1]": {
+     "argv": "JSON.GET {KEY} $.features[0].geometry.coordinates[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      455.3005
+     ],
+     "usec": 455.3005,
+     "error": null
+    },
+    "JSON.GET object $.features[0]": {
+     "argv": "JSON.GET {KEY} $.features[0]",
+     "n": 2000,
+     "usec_rounds": [
+      5038.2995
+     ],
+     "usec": 5038.2995,
+     "error": null
+    },
+    "JSON.TYPE object $.features[0]": {
+     "argv": "JSON.TYPE {KEY} $.features[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.936
+     ],
+     "usec": 0.936,
+     "error": null
+    },
+    "JSON.OBJLEN $.features[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.features[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.914
+     ],
+     "usec": 0.914,
+     "error": null
+    },
+    "JSON.OBJKEYS $.features[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.features[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.1445
+     ],
+     "usec": 1.1445,
+     "error": null
+    },
+    "JSON.GET $..type": {
+     "argv": "JSON.GET {KEY} $..type",
+     "n": 200,
+     "usec_rounds": [
+      11530.86
+     ],
+     "usec": 11530.86,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.features[0].type $.features[0].properties.name $.features[0].geometry.type",
+     "n": 2000,
+     "usec_rounds": [
+      4.4915
+     ],
+     "usec": 4.4915,
+     "error": null
+    },
+    "JSON.MGET x10 $.features[0].type": {
+     "argv": "JSON.MGET {MKEYS} $.features[0].type",
+     "n": 200,
+     "usec_rounds": [
+      12.675
+     ],
+     "usec": 12.675,
+     "error": null
+    },
+    "JSON.SET $.features[0].type (same type)": {
+     "argv": "JSON.SET {KEY} $.features[0].type \"Feature\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.8475
+     ],
+     "usec": 2.8475,
+     "error": null
+    },
+    "JSON.DEL $.features[0].type (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.features[0].type",
+     "n": 29,
+     "usec_rounds": [
+      2.0344827586206895
+     ],
+     "usec": 2.0344827586206895,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 29,
+     "usec_rounds": [
+      6683.9655172413795
+     ],
+     "usec": 6683.9655172413795,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 5376400,
+    "used_memory_delta_1": -5588184,
+    "used_memory_delta_per_copy_100": 5249246.64,
+    "rss_delta_per_copy_100": 4663109.818181818
+   }
+  },
+  "citm_catalog": {
+   "bytes": 1727204,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <1727030 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      5456.285
+     ],
+     "usec": 5456.285,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      857.025
+     ],
+     "usec": 857.025,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.3965
+     ],
+     "usec": 0.3965,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.32
+     ],
+     "usec": 0.32,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.08
+     ],
+     "usec": 0.08,
+     "error": null
+    },
+    "JSON.GET scalar0 $.areaNames['205705993']": {
+     "argv": "JSON.GET {KEY} $.areaNames['205705993']",
+     "n": 2000,
+     "usec_rounds": [
+      1.5845
+     ],
+     "usec": 1.5845,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.areaNames['205705993']": {
+     "argv": "JSON.TYPE {KEY} $.areaNames['205705993']",
+     "n": 2000,
+     "usec_rounds": [
+      1.4875
+     ],
+     "usec": 1.4875,
+     "error": null
+    },
+    "JSON.GET scalar1 $.areaNames['205705994']": {
+     "argv": "JSON.GET {KEY} $.areaNames['205705994']",
+     "n": 2000,
+     "usec_rounds": [
+      1.574
+     ],
+     "usec": 1.574,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.areaNames['205705994']": {
+     "argv": "JSON.TYPE {KEY} $.areaNames['205705994']",
+     "n": 2000,
+     "usec_rounds": [
+      1.4875
+     ],
+     "usec": 1.4875,
+     "error": null
+    },
+    "JSON.GET scalar2 $.areaNames['205705995']": {
+     "argv": "JSON.GET {KEY} $.areaNames['205705995']",
+     "n": 2000,
+     "usec_rounds": [
+      1.5835
+     ],
+     "usec": 1.5835,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.areaNames['205705995']": {
+     "argv": "JSON.TYPE {KEY} $.areaNames['205705995']",
+     "n": 2000,
+     "usec_rounds": [
+      1.5
+     ],
+     "usec": 1.5,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.events['138586341'].id": {
+     "argv": "JSON.NUMINCRBY {KEY} $.events['138586341'].id 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.6505
+     ],
+     "usec": 2.6505,
+     "error": null
+    },
+    "JSON.STRAPPEND $.areaNames['205705993']": {
+     "argv": "JSON.STRAPPEND {KEY} $.areaNames['205705993'] \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.0915
+     ],
+     "usec": 2.0915,
+     "error": null
+    },
+    "JSON.STRLEN $.areaNames['205705993']": {
+     "argv": "JSON.STRLEN {KEY} $.areaNames['205705993']",
+     "n": 2000,
+     "usec_rounds": [
+      1.47
+     ],
+     "usec": 1.47,
+     "error": null
+    },
+    "JSON.GET array $.events['138586341'].subTopicIds": {
+     "argv": "JSON.GET {KEY} $.events['138586341'].subTopicIds",
+     "n": 2000,
+     "usec_rounds": [
+      2.0895
+     ],
+     "usec": 2.0895,
+     "error": null
+    },
+    "JSON.TYPE array $.events['138586341'].subTopicIds": {
+     "argv": "JSON.TYPE {KEY} $.events['138586341'].subTopicIds",
+     "n": 2000,
+     "usec_rounds": [
+      1.9315
+     ],
+     "usec": 1.9315,
+     "error": null
+    },
+    "JSON.ARRLEN $.events['138586341'].subTopicIds": {
+     "argv": "JSON.ARRLEN {KEY} $.events['138586341'].subTopicIds",
+     "n": 2000,
+     "usec_rounds": [
+      1.918
+     ],
+     "usec": 1.918,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.events['138586341'].subTopicIds 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.events['138586341'].subTopicIds 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.415
+     ],
+     "usec": 2.415,
+     "error": null
+    },
+    "JSON.ARRPOP $.events['138586341'].subTopicIds": {
+     "argv": "JSON.ARRPOP {KEY} $.events['138586341'].subTopicIds",
+     "n": 2000,
+     "usec_rounds": [
+      2.045
+     ],
+     "usec": 2.045,
+     "error": null
+    },
+    "JSON.GET $.events['138586341'].subTopicIds[*]": {
+     "argv": "JSON.GET {KEY} $.events['138586341'].subTopicIds[*]",
+     "n": 2000,
+     "usec_rounds": [
+      2.401
+     ],
+     "usec": 2.401,
+     "error": null
+    },
+    "JSON.GET $.events['138586341'].subTopicIds[-1]": {
+     "argv": "JSON.GET {KEY} $.events['138586341'].subTopicIds[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      2.145
+     ],
+     "usec": 2.145,
+     "error": null
+    },
+    "JSON.GET object $.areaNames": {
+     "argv": "JSON.GET {KEY} $.areaNames",
+     "n": 2000,
+     "usec_rounds": [
+      1.595
+     ],
+     "usec": 1.595,
+     "error": null
+    },
+    "JSON.TYPE object $.areaNames": {
+     "argv": "JSON.TYPE {KEY} $.areaNames",
+     "n": 2000,
+     "usec_rounds": [
+      0.8775
+     ],
+     "usec": 0.8775,
+     "error": null
+    },
+    "JSON.OBJLEN $.areaNames": {
+     "argv": "JSON.OBJLEN {KEY} $.areaNames",
+     "n": 2000,
+     "usec_rounds": [
+      0.8605
+     ],
+     "usec": 0.8605,
+     "error": null
+    },
+    "JSON.OBJKEYS $.areaNames": {
+     "argv": "JSON.OBJKEYS {KEY} $.areaNames",
+     "n": 2000,
+     "usec_rounds": [
+      1.8065
+     ],
+     "usec": 1.8065,
+     "error": null
+    },
+    "JSON.GET $..areaId": {
+     "argv": "JSON.GET {KEY} $..areaId",
+     "n": 200,
+     "usec_rounds": [
+      14755.35
+     ],
+     "usec": 14755.35,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.areaNames['205705993'] $.areaNames['205705994'] $.areaNames['205705995']",
+     "n": 2000,
+     "usec_rounds": [
+      4.212
+     ],
+     "usec": 4.212,
+     "error": null
+    },
+    "JSON.MGET x10 $.areaNames['205705993']": {
+     "argv": "JSON.MGET {MKEYS} $.areaNames['205705993']",
+     "n": 200,
+     "usec_rounds": [
+      14.65
+     ],
+     "usec": 14.65,
+     "error": null
+    },
+    "JSON.SET $.areaNames['205705993'] (same type)": {
+     "argv": "JSON.SET {KEY} $.areaNames['205705993'] \"Arri\\u00e8re-sc\\u00e8ne central\"",
+     "n": 2000,
+     "usec_rounds": [
+      3.023
+     ],
+     "usec": 3.023,
+     "error": null
+    },
+    "JSON.DEL $.areaNames['205705993'] (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.areaNames['205705993']",
+     "n": 38,
+     "usec_rounds": [
+      2.473684210526316
+     ],
+     "usec": 2.473684210526316,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 38,
+     "usec_rounds": [
+      1767.4473684210527
+     ],
+     "usec": 1767.4473684210527,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 844944,
+    "used_memory_delta_1": -2382136,
+    "used_memory_delta_per_copy_100": -1401282.32,
+    "rss_delta_per_copy_100": -109930.0202020202
+   }
+  },
+  "github_events": {
+   "bytes": 65132,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <65130 bytes>",
+     "n": 2000,
+     "usec_rounds": [
+      273.365
+     ],
+     "usec": 273.365,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      46.6355
+     ],
+     "usec": 46.6355,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4095
+     ],
+     "usec": 0.4095,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.271
+     ],
+     "usec": 0.271,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.0965
+     ],
+     "usec": 0.0965,
+     "error": null
+    },
+    "JSON.GET scalar0 $[0].type": {
+     "argv": "JSON.GET {KEY} $[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      0.9615
+     ],
+     "usec": 0.9615,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $[0].type": {
+     "argv": "JSON.TYPE {KEY} $[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      0.8595
+     ],
+     "usec": 0.8595,
+     "error": null
+    },
+    "JSON.GET scalar1 $[0].created_at": {
+     "argv": "JSON.GET {KEY} $[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      1.066
+     ],
+     "usec": 1.066,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $[0].created_at": {
+     "argv": "JSON.TYPE {KEY} $[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      0.9785
+     ],
+     "usec": 0.9785,
+     "error": null
+    },
+    "JSON.GET scalar2 $[0].actor.gravatar_id": {
+     "argv": "JSON.GET {KEY} $[0].actor.gravatar_id",
+     "n": 2000,
+     "usec_rounds": [
+      1.475
+     ],
+     "usec": 1.475,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $[0].actor.gravatar_id": {
+     "argv": "JSON.TYPE {KEY} $[0].actor.gravatar_id",
+     "n": 2000,
+     "usec_rounds": [
+      1.3975
+     ],
+     "usec": 1.3975,
+     "error": null
+    },
+    "JSON.NUMINCRBY $[0].actor.id": {
+     "argv": "JSON.NUMINCRBY {KEY} $[0].actor.id 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.9225
+     ],
+     "usec": 1.9225,
+     "error": null
+    },
+    "JSON.STRAPPEND $[0].type": {
+     "argv": "JSON.STRAPPEND {KEY} $[0].type \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.458
+     ],
+     "usec": 1.458,
+     "error": null
+    },
+    "JSON.STRLEN $[0].type": {
+     "argv": "JSON.STRLEN {KEY} $[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      0.8525
+     ],
+     "usec": 0.8525,
+     "error": null
+    },
+    "JSON.GET array $[9].payload.commits": {
+     "argv": "JSON.GET {KEY} $[9].payload.commits",
+     "n": 2000,
+     "usec_rounds": [
+      2.018
+     ],
+     "usec": 2.018,
+     "error": null
+    },
+    "JSON.TYPE array $[9].payload.commits": {
+     "argv": "JSON.TYPE {KEY} $[9].payload.commits",
+     "n": 2000,
+     "usec_rounds": [
+      1.355
+     ],
+     "usec": 1.355,
+     "error": null
+    },
+    "JSON.ARRLEN $[9].payload.commits": {
+     "argv": "JSON.ARRLEN {KEY} $[9].payload.commits",
+     "n": 2000,
+     "usec_rounds": [
+      1.3245
+     ],
+     "usec": 1.3245,
+     "error": null
+    },
+    "JSON.ARRAPPEND $[9].payload.commits 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $[9].payload.commits 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.8135
+     ],
+     "usec": 1.8135,
+     "error": null
+    },
+    "JSON.ARRPOP $[9].payload.commits": {
+     "argv": "JSON.ARRPOP {KEY} $[9].payload.commits",
+     "n": 2000,
+     "usec_rounds": [
+      1.4465
+     ],
+     "usec": 1.4465,
+     "error": null
+    },
+    "JSON.GET $[9].payload.commits[*]": {
+     "argv": "JSON.GET {KEY} $[9].payload.commits[*]",
+     "n": 2000,
+     "usec_rounds": [
+      2.3475
+     ],
+     "usec": 2.3475,
+     "error": null
+    },
+    "JSON.GET $[9].payload.commits[-1]": {
+     "argv": "JSON.GET {KEY} $[9].payload.commits[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.7795
+     ],
+     "usec": 1.7795,
+     "error": null
+    },
+    "JSON.GET object $[0]": {
+     "argv": "JSON.GET {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.869
+     ],
+     "usec": 1.869,
+     "error": null
+    },
+    "JSON.TYPE object $[0]": {
+     "argv": "JSON.TYPE {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.4885
+     ],
+     "usec": 0.4885,
+     "error": null
+    },
+    "JSON.OBJLEN $[0]": {
+     "argv": "JSON.OBJLEN {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.4775
+     ],
+     "usec": 0.4775,
+     "error": null
+    },
+    "JSON.OBJKEYS $[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.854
+     ],
+     "usec": 0.854,
+     "error": null
+    },
+    "JSON.GET $..id": {
+     "argv": "JSON.GET {KEY} $..id",
+     "n": 2000,
+     "usec_rounds": [
+      342.7585
+     ],
+     "usec": 342.7585,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $[0].type $[0].created_at $[0].actor.gravatar_id",
+     "n": 2000,
+     "usec_rounds": [
+      3.0275
+     ],
+     "usec": 3.0275,
+     "error": null
+    },
+    "JSON.MGET x10 $[0].type": {
+     "argv": "JSON.MGET {MKEYS} $[0].type",
+     "n": 2000,
+     "usec_rounds": [
+      8.328
+     ],
+     "usec": 8.328,
+     "error": null
+    },
+    "JSON.SET $[0].type (same type)": {
+     "argv": "JSON.SET {KEY} $[0].type \"PushEvent\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.3785
+     ],
+     "usec": 1.3785,
+     "error": null
+    },
+    "JSON.DEL $[0].type (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $[0].type",
+     "n": 1030,
+     "usec_rounds": [
+      1.59126213592233
+     ],
+     "usec": 1.59126213592233,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 1030,
+     "usec_rounds": [
+      88.00194174757281
+     ],
+     "usec": 88.00194174757281,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 70976,
+    "used_memory_delta_1": -1996704,
+    "used_memory_delta_per_copy_100": -83565.84,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "gsoc-2018": {
+   "bytes": 3327831,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <3327831 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      9561.415
+     ],
+     "usec": 9561.415,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      5317.15
+     ],
+     "usec": 5317.15,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.404
+     ],
+     "usec": 0.404,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.225
+     ],
+     "usec": 0.225,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.16
+     ],
+     "usec": 0.16,
+     "error": null
+    },
+    "JSON.GET scalar0 $['0']['@context']": {
+     "argv": "JSON.GET {KEY} $['0']['@context']",
+     "n": 2000,
+     "usec_rounds": [
+      1.545
+     ],
+     "usec": 1.545,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $['0']['@context']": {
+     "argv": "JSON.TYPE {KEY} $['0']['@context']",
+     "n": 2000,
+     "usec_rounds": [
+      1.4735
+     ],
+     "usec": 1.4735,
+     "error": null
+    },
+    "JSON.GET scalar1 $['0']['@type']": {
+     "argv": "JSON.GET {KEY} $['0']['@type']",
+     "n": 2000,
+     "usec_rounds": [
+      1.4915
+     ],
+     "usec": 1.4915,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $['0']['@type']": {
+     "argv": "JSON.TYPE {KEY} $['0']['@type']",
+     "n": 2000,
+     "usec_rounds": [
+      1.409
+     ],
+     "usec": 1.409,
+     "error": null
+    },
+    "JSON.GET scalar2 $['0'].name": {
+     "argv": "JSON.GET {KEY} $['0'].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.3495
+     ],
+     "usec": 1.3495,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $['0'].name": {
+     "argv": "JSON.TYPE {KEY} $['0'].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.235
+     ],
+     "usec": 1.235,
+     "error": null
+    },
+    "JSON.STRAPPEND $['0']['@context']": {
+     "argv": "JSON.STRAPPEND {KEY} $['0']['@context'] \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.0425
+     ],
+     "usec": 2.0425,
+     "error": null
+    },
+    "JSON.STRLEN $['0']['@context']": {
+     "argv": "JSON.STRLEN {KEY} $['0']['@context']",
+     "n": 2000,
+     "usec_rounds": [
+      1.445
+     ],
+     "usec": 1.445,
+     "error": null
+    },
+    "JSON.GET object $['0']": {
+     "argv": "JSON.GET {KEY} $['0']",
+     "n": 2000,
+     "usec_rounds": [
+      6.0285
+     ],
+     "usec": 6.0285,
+     "error": null
+    },
+    "JSON.TYPE object $['0']": {
+     "argv": "JSON.TYPE {KEY} $['0']",
+     "n": 2000,
+     "usec_rounds": [
+      0.91
+     ],
+     "usec": 0.91,
+     "error": null
+    },
+    "JSON.OBJLEN $['0']": {
+     "argv": "JSON.OBJLEN {KEY} $['0']",
+     "n": 2000,
+     "usec_rounds": [
+      0.889
+     ],
+     "usec": 0.889,
+     "error": null
+    },
+    "JSON.OBJKEYS $['0']": {
+     "argv": "JSON.OBJKEYS {KEY} $['0']",
+     "n": 2000,
+     "usec_rounds": [
+      1.2245
+     ],
+     "usec": 1.2245,
+     "error": null
+    },
+    "JSON.GET $..['@type']": {
+     "argv": "JSON.GET {KEY} $..['@type']",
+     "n": 200,
+     "usec_rounds": [
+      7250.975
+     ],
+     "usec": 7250.975,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $['0']['@context'] $['0']['@type'] $['0'].name",
+     "n": 2000,
+     "usec_rounds": [
+      3.8605
+     ],
+     "usec": 3.8605,
+     "error": null
+    },
+    "JSON.MGET x10 $['0']['@context']": {
+     "argv": "JSON.MGET {MKEYS} $['0']['@context']",
+     "n": 200,
+     "usec_rounds": [
+      14.26
+     ],
+     "usec": 14.26,
+     "error": null
+    },
+    "JSON.SET $['0']['@context'] (same type)": {
+     "argv": "JSON.SET {KEY} $['0']['@context'] \"http://schema.org\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.5955
+     ],
+     "usec": 2.5955,
+     "error": null
+    },
+    "JSON.DEL $['0']['@context'] (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $['0']['@context']",
+     "n": 20,
+     "usec_rounds": [
+      2.75
+     ],
+     "usec": 2.75,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 20,
+     "usec_rounds": [
+      1565.15
+     ],
+     "usec": 1565.15,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 3562416,
+    "used_memory_delta_1": 110752,
+    "used_memory_delta_per_copy_100": -312420.48,
+    "rss_delta_per_copy_100": -356765.7373737374
+   }
+  },
+  "instruments": {
+   "bytes": 220346,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <220346 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      1177.365
+     ],
+     "usec": 1177.365,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      152.715
+     ],
+     "usec": 152.715,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.3955
+     ],
+     "usec": 0.3955,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.265
+     ],
+     "usec": 0.265,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.09
+     ],
+     "usec": 0.09,
+     "error": null
+    },
+    "JSON.GET scalar0 $.instruments[0].default_filter_cutoff": {
+     "argv": "JSON.GET {KEY} $.instruments[0].default_filter_cutoff",
+     "n": 2000,
+     "usec_rounds": [
+      1.8395
+     ],
+     "usec": 1.8395,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.instruments[0].default_filter_cutoff": {
+     "argv": "JSON.TYPE {KEY} $.instruments[0].default_filter_cutoff",
+     "n": 2000,
+     "usec_rounds": [
+      1.754
+     ],
+     "usec": 1.754,
+     "error": null
+    },
+    "JSON.GET scalar1 $.instruments[0].default_filter_cutoff_enabled": {
+     "argv": "JSON.GET {KEY} $.instruments[0].default_filter_cutoff_enabled",
+     "n": 2000,
+     "usec_rounds": [
+      1.946
+     ],
+     "usec": 1.946,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.instruments[0].default_filter_cutoff_enabled": {
+     "argv": "JSON.TYPE {KEY} $.instruments[0].default_filter_cutoff_enabled",
+     "n": 2000,
+     "usec_rounds": [
+      1.882
+     ],
+     "usec": 1.882,
+     "error": null
+    },
+    "JSON.GET scalar2 $.instruments[0].default_filter_mode": {
+     "argv": "JSON.GET {KEY} $.instruments[0].default_filter_mode",
+     "n": 2000,
+     "usec_rounds": [
+      1.7915
+     ],
+     "usec": 1.7915,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.instruments[0].default_filter_mode": {
+     "argv": "JSON.TYPE {KEY} $.instruments[0].default_filter_mode",
+     "n": 2000,
+     "usec_rounds": [
+      1.728
+     ],
+     "usec": 1.728,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.instruments[0].default_filter_cutoff": {
+     "argv": "JSON.NUMINCRBY {KEY} $.instruments[0].default_filter_cutoff 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.4345
+     ],
+     "usec": 2.4345,
+     "error": null
+    },
+    "JSON.STRAPPEND $.instruments[0].legacy_filename": {
+     "argv": "JSON.STRAPPEND {KEY} $.instruments[0].legacy_filename \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.149
+     ],
+     "usec": 2.149,
+     "error": null
+    },
+    "JSON.STRLEN $.instruments[0].legacy_filename": {
+     "argv": "JSON.STRLEN {KEY} $.instruments[0].legacy_filename",
+     "n": 2000,
+     "usec_rounds": [
+      1.5535
+     ],
+     "usec": 1.5535,
+     "error": null
+    },
+    "JSON.GET array $.instruments": {
+     "argv": "JSON.GET {KEY} $.instruments",
+     "n": 2000,
+     "usec_rounds": [
+      103.5115
+     ],
+     "usec": 103.5115,
+     "error": null
+    },
+    "JSON.TYPE array $.instruments": {
+     "argv": "JSON.TYPE {KEY} $.instruments",
+     "n": 2000,
+     "usec_rounds": [
+      0.9105
+     ],
+     "usec": 0.9105,
+     "error": null
+    },
+    "JSON.ARRLEN $.instruments": {
+     "argv": "JSON.ARRLEN {KEY} $.instruments",
+     "n": 2000,
+     "usec_rounds": [
+      0.8965
+     ],
+     "usec": 0.8965,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.instruments 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.instruments 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.3325
+     ],
+     "usec": 1.3325,
+     "error": null
+    },
+    "JSON.ARRPOP $.instruments": {
+     "argv": "JSON.ARRPOP {KEY} $.instruments",
+     "n": 2000,
+     "usec_rounds": [
+      1.1355
+     ],
+     "usec": 1.1355,
+     "error": null
+    },
+    "JSON.GET $.instruments[*]": {
+     "argv": "JSON.GET {KEY} $.instruments[*]",
+     "n": 2000,
+     "usec_rounds": [
+      109.4595
+     ],
+     "usec": 109.4595,
+     "error": null
+    },
+    "JSON.GET $.instruments[-1]": {
+     "argv": "JSON.GET {KEY} $.instruments[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      2.937
+     ],
+     "usec": 2.937,
+     "error": null
+    },
+    "JSON.GET object $.instruments[0]": {
+     "argv": "JSON.GET {KEY} $.instruments[0]",
+     "n": 2000,
+     "usec_rounds": [
+      2.8895
+     ],
+     "usec": 2.8895,
+     "error": null
+    },
+    "JSON.TYPE object $.instruments[0]": {
+     "argv": "JSON.TYPE {KEY} $.instruments[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.9905
+     ],
+     "usec": 0.9905,
+     "error": null
+    },
+    "JSON.OBJLEN $.instruments[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.instruments[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.98
+     ],
+     "usec": 0.98,
+     "error": null
+    },
+    "JSON.OBJKEYS $.instruments[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.instruments[0]",
+     "n": 2000,
+     "usec_rounds": [
+      3.992
+     ],
+     "usec": 3.992,
+     "error": null
+    },
+    "JSON.GET $..tick": {
+     "argv": "JSON.GET {KEY} $..tick",
+     "n": 200,
+     "usec_rounds": [
+      2384.095
+     ],
+     "usec": 2384.095,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.instruments[0].default_filter_cutoff $.instruments[0].default_filter_cutoff_enabled $.instruments[0].default_filter_mode",
+     "n": 2000,
+     "usec_rounds": [
+      5.2545
+     ],
+     "usec": 5.2545,
+     "error": null
+    },
+    "JSON.MGET x10 $.instruments[0].default_filter_cutoff": {
+     "argv": "JSON.MGET {MKEYS} $.instruments[0].default_filter_cutoff",
+     "n": 200,
+     "usec_rounds": [
+      16.965
+     ],
+     "usec": 16.965,
+     "error": null
+    },
+    "JSON.SET $.instruments[0].default_filter_cutoff (same type)": {
+     "argv": "JSON.SET {KEY} $.instruments[0].default_filter_cutoff 0",
+     "n": 2000,
+     "usec_rounds": [
+      2.564
+     ],
+     "usec": 2.564,
+     "error": null
+    },
+    "JSON.DEL $.instruments[0].default_filter_cutoff (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.instruments[0].default_filter_cutoff",
+     "n": 304,
+     "usec_rounds": [
+      2.9539473684210527
+     ],
+     "usec": 2.9539473684210527,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      336.715
+     ],
+     "usec": 336.715,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 180096,
+    "used_memory_delta_1": -5344848,
+    "used_memory_delta_per_copy_100": -1559499.36,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "marine_ik": {
+   "bytes": 2983466,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <2983466 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      16847.195
+     ],
+     "usec": 16847.195,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      4593.35
+     ],
+     "usec": 4593.35,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.399
+     ],
+     "usec": 0.399,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.28
+     ],
+     "usec": 0.28,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.13
+     ],
+     "usec": 0.13,
+     "error": null
+    },
+    "JSON.GET scalar0 $.images[0].url": {
+     "argv": "JSON.GET {KEY} $.images[0].url",
+     "n": 2000,
+     "usec_rounds": [
+      1.31
+     ],
+     "usec": 1.31,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.images[0].url": {
+     "argv": "JSON.TYPE {KEY} $.images[0].url",
+     "n": 2000,
+     "usec_rounds": [
+      1.207
+     ],
+     "usec": 1.207,
+     "error": null
+    },
+    "JSON.GET scalar1 $.images[0].uuid": {
+     "argv": "JSON.GET {KEY} $.images[0].uuid",
+     "n": 2000,
+     "usec_rounds": [
+      1.334
+     ],
+     "usec": 1.334,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.images[0].uuid": {
+     "argv": "JSON.TYPE {KEY} $.images[0].uuid",
+     "n": 2000,
+     "usec_rounds": [
+      1.2365
+     ],
+     "usec": 1.2365,
+     "error": null
+    },
+    "JSON.GET scalar2 $.images[0].name": {
+     "argv": "JSON.GET {KEY} $.images[0].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.323
+     ],
+     "usec": 1.323,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.images[0].name": {
+     "argv": "JSON.TYPE {KEY} $.images[0].name",
+     "n": 2000,
+     "usec_rounds": [
+      1.2245
+     ],
+     "usec": 1.2245,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.geometries[0].data.influencesPerVertex": {
+     "argv": "JSON.NUMINCRBY {KEY} $.geometries[0].data.influencesPerVertex 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.7425
+     ],
+     "usec": 2.7425,
+     "error": null
+    },
+    "JSON.STRAPPEND $.images[0].url": {
+     "argv": "JSON.STRAPPEND {KEY} $.images[0].url \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.8145
+     ],
+     "usec": 1.8145,
+     "error": null
+    },
+    "JSON.STRLEN $.images[0].url": {
+     "argv": "JSON.STRLEN {KEY} $.images[0].url",
+     "n": 2000,
+     "usec_rounds": [
+      1.204
+     ],
+     "usec": 1.204,
+     "error": null
+    },
+    "JSON.GET array $.geometries[0].data.animations": {
+     "argv": "JSON.GET {KEY} $.geometries[0].data.animations",
+     "n": 2000,
+     "usec_rounds": [
+      2236.424
+     ],
+     "usec": 2236.424,
+     "error": null
+    },
+    "JSON.TYPE array $.geometries[0].data.animations": {
+     "argv": "JSON.TYPE {KEY} $.geometries[0].data.animations",
+     "n": 2000,
+     "usec_rounds": [
+      1.777
+     ],
+     "usec": 1.777,
+     "error": null
+    },
+    "JSON.ARRLEN $.geometries[0].data.animations": {
+     "argv": "JSON.ARRLEN {KEY} $.geometries[0].data.animations",
+     "n": 2000,
+     "usec_rounds": [
+      1.714
+     ],
+     "usec": 1.714,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.geometries[0].data.animations 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.geometries[0].data.animations 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.2485
+     ],
+     "usec": 2.2485,
+     "error": null
+    },
+    "JSON.ARRPOP $.geometries[0].data.animations": {
+     "argv": "JSON.ARRPOP {KEY} $.geometries[0].data.animations",
+     "n": 2000,
+     "usec_rounds": [
+      1.8815
+     ],
+     "usec": 1.8815,
+     "error": null
+    },
+    "JSON.GET $.geometries[0].data.animations[*]": {
+     "argv": "JSON.GET {KEY} $.geometries[0].data.animations[*]",
+     "n": 2000,
+     "usec_rounds": [
+      2226.3925
+     ],
+     "usec": 2226.3925,
+     "error": null
+    },
+    "JSON.GET $.geometries[0].data.animations[-1]": {
+     "argv": "JSON.GET {KEY} $.geometries[0].data.animations[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      485.83
+     ],
+     "usec": 485.83,
+     "error": null
+    },
+    "JSON.GET object $.images[0]": {
+     "argv": "JSON.GET {KEY} $.images[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.067
+     ],
+     "usec": 1.067,
+     "error": null
+    },
+    "JSON.TYPE object $.images[0]": {
+     "argv": "JSON.TYPE {KEY} $.images[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.9085
+     ],
+     "usec": 0.9085,
+     "error": null
+    },
+    "JSON.OBJLEN $.images[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.images[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.8915
+     ],
+     "usec": 0.8915,
+     "error": null
+    },
+    "JSON.OBJKEYS $.images[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.images[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.125
+     ],
+     "usec": 1.125,
+     "error": null
+    },
+    "JSON.GET $..time": {
+     "argv": "JSON.GET {KEY} $..time",
+     "n": 39,
+     "usec_rounds": [
+      25248.4358974359
+     ],
+     "usec": 25248.4358974359,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.images[0].url $.images[0].uuid $.images[0].name",
+     "n": 2000,
+     "usec_rounds": [
+      3.4365
+     ],
+     "usec": 3.4365,
+     "error": null
+    },
+    "JSON.MGET x10 $.images[0].url": {
+     "argv": "JSON.MGET {MKEYS} $.images[0].url",
+     "n": 200,
+     "usec_rounds": [
+      11.965
+     ],
+     "usec": 11.965,
+     "error": null
+    },
+    "JSON.SET $.images[0].url (same type)": {
+     "argv": "JSON.SET {KEY} $.images[0].url \"MarineCv2_color.jpg\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.99
+     ],
+     "usec": 2.99,
+     "error": null
+    },
+    "JSON.DEL $.images[0].url (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.images[0].url",
+     "n": 22,
+     "usec_rounds": [
+      2.090909090909091
+     ],
+     "usec": 2.090909090909091,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 22,
+     "usec_rounds": [
+      3568.0
+     ],
+     "usec": 3568.0,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 5135216,
+    "used_memory_delta_1": -23103968,
+    "used_memory_delta_per_copy_100": 3134340.0,
+    "rss_delta_per_copy_100": 551346.4242424242
+   }
+  },
+  "mesh": {
+   "bytes": 723597,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <723597 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      5575.945
+     ],
+     "usec": 5575.945,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      1478.74
+     ],
+     "usec": 1478.74,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.398
+     ],
+     "usec": 0.398,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.215
+     ],
+     "usec": 0.215,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.1
+     ],
+     "usec": 0.1,
+     "error": null
+    },
+    "JSON.GET scalar0 $.batches[0].indexRange[0]": {
+     "argv": "JSON.GET {KEY} $.batches[0].indexRange[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.5455
+     ],
+     "usec": 1.5455,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.batches[0].indexRange[0]": {
+     "argv": "JSON.TYPE {KEY} $.batches[0].indexRange[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.4735
+     ],
+     "usec": 1.4735,
+     "error": null
+    },
+    "JSON.GET scalar1 $.batches[0].indexRange[1]": {
+     "argv": "JSON.GET {KEY} $.batches[0].indexRange[1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.5695
+     ],
+     "usec": 1.5695,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.batches[0].indexRange[1]": {
+     "argv": "JSON.TYPE {KEY} $.batches[0].indexRange[1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.4745
+     ],
+     "usec": 1.4745,
+     "error": null
+    },
+    "JSON.GET scalar2 $.batches[0].vertexRange[0]": {
+     "argv": "JSON.GET {KEY} $.batches[0].vertexRange[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.577
+     ],
+     "usec": 1.577,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.batches[0].vertexRange[0]": {
+     "argv": "JSON.TYPE {KEY} $.batches[0].vertexRange[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.4865
+     ],
+     "usec": 1.4865,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.batches[0].indexRange[0]": {
+     "argv": "JSON.NUMINCRBY {KEY} $.batches[0].indexRange[0] 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.1785
+     ],
+     "usec": 2.1785,
+     "error": null
+    },
+    "JSON.GET array $.batches[0].indexRange": {
+     "argv": "JSON.GET {KEY} $.batches[0].indexRange",
+     "n": 2000,
+     "usec_rounds": [
+      1.509
+     ],
+     "usec": 1.509,
+     "error": null
+    },
+    "JSON.TYPE array $.batches[0].indexRange": {
+     "argv": "JSON.TYPE {KEY} $.batches[0].indexRange",
+     "n": 2000,
+     "usec_rounds": [
+      1.387
+     ],
+     "usec": 1.387,
+     "error": null
+    },
+    "JSON.ARRLEN $.batches[0].indexRange": {
+     "argv": "JSON.ARRLEN {KEY} $.batches[0].indexRange",
+     "n": 2000,
+     "usec_rounds": [
+      1.3755
+     ],
+     "usec": 1.3755,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.batches[0].indexRange 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.batches[0].indexRange 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.829
+     ],
+     "usec": 1.829,
+     "error": null
+    },
+    "JSON.ARRPOP $.batches[0].indexRange": {
+     "argv": "JSON.ARRPOP {KEY} $.batches[0].indexRange",
+     "n": 2000,
+     "usec_rounds": [
+      1.495
+     ],
+     "usec": 1.495,
+     "error": null
+    },
+    "JSON.GET $.batches[0].indexRange[*]": {
+     "argv": "JSON.GET {KEY} $.batches[0].indexRange[*]",
+     "n": 2000,
+     "usec_rounds": [
+      1.8515
+     ],
+     "usec": 1.8515,
+     "error": null
+    },
+    "JSON.GET $.batches[0].indexRange[-1]": {
+     "argv": "JSON.GET {KEY} $.batches[0].indexRange[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.5545
+     ],
+     "usec": 1.5545,
+     "error": null
+    },
+    "JSON.GET object $.batches[0]": {
+     "argv": "JSON.GET {KEY} $.batches[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.1345
+     ],
+     "usec": 1.1345,
+     "error": null
+    },
+    "JSON.TYPE object $.batches[0]": {
+     "argv": "JSON.TYPE {KEY} $.batches[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.931
+     ],
+     "usec": 0.931,
+     "error": null
+    },
+    "JSON.OBJLEN $.batches[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.batches[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.903
+     ],
+     "usec": 0.903,
+     "error": null
+    },
+    "JSON.OBJKEYS $.batches[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.batches[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.147
+     ],
+     "usec": 1.147,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.batches[0].indexRange[0] $.batches[0].indexRange[1] $.batches[0].vertexRange[0]",
+     "n": 2000,
+     "usec_rounds": [
+      4.1845
+     ],
+     "usec": 4.1845,
+     "error": null
+    },
+    "JSON.MGET x10 $.batches[0].indexRange[0]": {
+     "argv": "JSON.MGET {MKEYS} $.batches[0].indexRange[0]",
+     "n": 200,
+     "usec_rounds": [
+      14.52
+     ],
+     "usec": 14.52,
+     "error": null
+    },
+    "JSON.SET $.batches[0].indexRange[0] (same type)": {
+     "argv": "JSON.SET {KEY} $.batches[0].indexRange[0] 0",
+     "n": 2000,
+     "usec_rounds": [
+      2.4355
+     ],
+     "usec": 2.4355,
+     "error": null
+    },
+    "JSON.DEL $.batches[0].indexRange[0] (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.batches[0].indexRange[0]",
+     "n": 92,
+     "usec_rounds": [
+      2.4456521739130435
+     ],
+     "usec": 2.4456521739130435,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 92,
+     "usec_rounds": [
+      1121.0978260869565
+     ],
+     "usec": 1121.0978260869565,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 1793224,
+    "used_memory_delta_1": -6535688,
+    "used_memory_delta_per_copy_100": -3363503.92,
+    "rss_delta_per_copy_100": -467688.7272727273
+   }
+  },
+  "numbers": {
+   "bytes": 150124,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <150124 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      1423.735
+     ],
+     "usec": 1423.735,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      315.965
+     ],
+     "usec": 315.965,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4005
+     ],
+     "usec": 0.4005,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.26
+     ],
+     "usec": 0.26,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.06
+     ],
+     "usec": 0.06,
+     "error": null
+    },
+    "JSON.GET scalar0 $[0]": {
+     "argv": "JSON.GET {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.5655
+     ],
+     "usec": 0.5655,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $[0]": {
+     "argv": "JSON.TYPE {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.489
+     ],
+     "usec": 0.489,
+     "error": null
+    },
+    "JSON.GET scalar1 $[1]": {
+     "argv": "JSON.GET {KEY} $[1]",
+     "n": 2000,
+     "usec_rounds": [
+      0.566
+     ],
+     "usec": 0.566,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $[1]": {
+     "argv": "JSON.TYPE {KEY} $[1]",
+     "n": 2000,
+     "usec_rounds": [
+      0.4905
+     ],
+     "usec": 0.4905,
+     "error": null
+    },
+    "JSON.GET scalar2 $[2]": {
+     "argv": "JSON.GET {KEY} $[2]",
+     "n": 2000,
+     "usec_rounds": [
+      0.5815
+     ],
+     "usec": 0.5815,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $[2]": {
+     "argv": "JSON.TYPE {KEY} $[2]",
+     "n": 2000,
+     "usec_rounds": [
+      0.4985
+     ],
+     "usec": 0.4985,
+     "error": null
+    },
+    "JSON.NUMINCRBY $[0]": {
+     "argv": "JSON.NUMINCRBY {KEY} $[0] 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.2935
+     ],
+     "usec": 2.2935,
+     "error": null
+    },
+    "JSON.GET array $": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      316.6785
+     ],
+     "usec": 316.6785,
+     "error": null
+    },
+    "JSON.TYPE array $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.3975
+     ],
+     "usec": 0.3975,
+     "error": null
+    },
+    "JSON.ARRLEN $": {
+     "argv": "JSON.ARRLEN {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.395
+     ],
+     "usec": 0.395,
+     "error": null
+    },
+    "JSON.ARRAPPEND $ 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $ 1",
+     "n": 2000,
+     "usec_rounds": [
+      0.761
+     ],
+     "usec": 0.761,
+     "error": null
+    },
+    "JSON.ARRPOP $": {
+     "argv": "JSON.ARRPOP {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.651
+     ],
+     "usec": 0.651,
+     "error": null
+    },
+    "JSON.GET $[*]": {
+     "argv": "JSON.GET {KEY} $[*]",
+     "n": 2000,
+     "usec_rounds": [
+      995.0475
+     ],
+     "usec": 995.0475,
+     "error": null
+    },
+    "JSON.GET $[-1]": {
+     "argv": "JSON.GET {KEY} $[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      0.5985
+     ],
+     "usec": 0.5985,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $[0] $[1] $[2]",
+     "n": 2000,
+     "usec_rounds": [
+      1.2715
+     ],
+     "usec": 1.2715,
+     "error": null
+    },
+    "JSON.MGET x10 $[0]": {
+     "argv": "JSON.MGET {MKEYS} $[0]",
+     "n": 200,
+     "usec_rounds": [
+      4.765
+     ],
+     "usec": 4.765,
+     "error": null
+    },
+    "JSON.SET $[0] (same type)": {
+     "argv": "JSON.SET {KEY} $[0] 0.696468466152",
+     "n": 2000,
+     "usec_rounds": [
+      1.0435
+     ],
+     "usec": 1.0435,
+     "error": null
+    },
+    "JSON.DEL $[0] (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $[0]",
+     "n": 447,
+     "usec_rounds": [
+      7.389261744966443
+     ],
+     "usec": 7.389261744966443,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      367.755
+     ],
+     "usec": 367.755,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 310672,
+    "used_memory_delta_1": -1228824,
+    "used_memory_delta_per_copy_100": -921621.52,
+    "rss_delta_per_copy_100": -386720.3232323232
+   }
+  },
+  "random": {
+   "bytes": 510476,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <458735 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      3988.655
+     ],
+     "usec": 3988.655,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      530.23
+     ],
+     "usec": 530.23,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4055
+     ],
+     "usec": 0.4055,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.28
+     ],
+     "usec": 0.28,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.08
+     ],
+     "usec": 0.08,
+     "error": null
+    },
+    "JSON.GET scalar0 $.result[0].id": {
+     "argv": "JSON.GET {KEY} $.result[0].id",
+     "n": 2000,
+     "usec_rounds": [
+      1.3155
+     ],
+     "usec": 1.3155,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.result[0].id": {
+     "argv": "JSON.TYPE {KEY} $.result[0].id",
+     "n": 2000,
+     "usec_rounds": [
+      1.21
+     ],
+     "usec": 1.21,
+     "error": null
+    },
+    "JSON.GET scalar1 $.result[0].avatar": {
+     "argv": "JSON.GET {KEY} $.result[0].avatar",
+     "n": 2000,
+     "usec_rounds": [
+      1.4125
+     ],
+     "usec": 1.4125,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.result[0].avatar": {
+     "argv": "JSON.TYPE {KEY} $.result[0].avatar",
+     "n": 2000,
+     "usec_rounds": [
+      1.3155
+     ],
+     "usec": 1.3155,
+     "error": null
+    },
+    "JSON.GET scalar2 $.result[0].age": {
+     "argv": "JSON.GET {KEY} $.result[0].age",
+     "n": 2000,
+     "usec_rounds": [
+      1.3345
+     ],
+     "usec": 1.3345,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.result[0].age": {
+     "argv": "JSON.TYPE {KEY} $.result[0].age",
+     "n": 2000,
+     "usec_rounds": [
+      1.245
+     ],
+     "usec": 1.245,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.result[0].id": {
+     "argv": "JSON.NUMINCRBY {KEY} $.result[0].id 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.839
+     ],
+     "usec": 1.839,
+     "error": null
+    },
+    "JSON.STRAPPEND $.result[0].avatar": {
+     "argv": "JSON.STRAPPEND {KEY} $.result[0].avatar \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.9135
+     ],
+     "usec": 1.9135,
+     "error": null
+    },
+    "JSON.STRLEN $.result[0].avatar": {
+     "argv": "JSON.STRLEN {KEY} $.result[0].avatar",
+     "n": 2000,
+     "usec_rounds": [
+      1.316
+     ],
+     "usec": 1.316,
+     "error": null
+    },
+    "JSON.GET array $.result": {
+     "argv": "JSON.GET {KEY} $.result",
+     "n": 2000,
+     "usec_rounds": [
+      510.6135
+     ],
+     "usec": 510.6135,
+     "error": null
+    },
+    "JSON.TYPE array $.result": {
+     "argv": "JSON.TYPE {KEY} $.result",
+     "n": 2000,
+     "usec_rounds": [
+      0.8335
+     ],
+     "usec": 0.8335,
+     "error": null
+    },
+    "JSON.ARRLEN $.result": {
+     "argv": "JSON.ARRLEN {KEY} $.result",
+     "n": 2000,
+     "usec_rounds": [
+      0.8325
+     ],
+     "usec": 0.8325,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.result 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.result 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.272
+     ],
+     "usec": 1.272,
+     "error": null
+    },
+    "JSON.ARRPOP $.result": {
+     "argv": "JSON.ARRPOP {KEY} $.result",
+     "n": 2000,
+     "usec_rounds": [
+      2.0265
+     ],
+     "usec": 2.0265,
+     "error": null
+    },
+    "JSON.GET $.result[*]": {
+     "argv": "JSON.GET {KEY} $.result[*]",
+     "n": 2000,
+     "usec_rounds": [
+      584.742
+     ],
+     "usec": 584.742,
+     "error": null
+    },
+    "JSON.GET $.result[-1]": {
+     "argv": "JSON.GET {KEY} $.result[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.698
+     ],
+     "usec": 1.698,
+     "error": null
+    },
+    "JSON.GET object $.result[0]": {
+     "argv": "JSON.GET {KEY} $.result[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.744
+     ],
+     "usec": 1.744,
+     "error": null
+    },
+    "JSON.TYPE object $.result[0]": {
+     "argv": "JSON.TYPE {KEY} $.result[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.8995
+     ],
+     "usec": 0.8995,
+     "error": null
+    },
+    "JSON.OBJLEN $.result[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.result[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.893
+     ],
+     "usec": 0.893,
+     "error": null
+    },
+    "JSON.OBJKEYS $.result[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.result[0]",
+     "n": 2000,
+     "usec_rounds": [
+      1.465
+     ],
+     "usec": 1.465,
+     "error": null
+    },
+    "JSON.GET $..id": {
+     "argv": "JSON.GET {KEY} $..id",
+     "n": 200,
+     "usec_rounds": [
+      6498.45
+     ],
+     "usec": 6498.45,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.result[0].id $.result[0].avatar $.result[0].age",
+     "n": 2000,
+     "usec_rounds": [
+      3.4995
+     ],
+     "usec": 3.4995,
+     "error": null
+    },
+    "JSON.MGET x10 $.result[0].id": {
+     "argv": "JSON.MGET {MKEYS} $.result[0].id",
+     "n": 200,
+     "usec_rounds": [
+      11.91
+     ],
+     "usec": 11.91,
+     "error": null
+    },
+    "JSON.SET $.result[0].id (same type)": {
+     "argv": "JSON.SET {KEY} $.result[0].id 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.657
+     ],
+     "usec": 2.657,
+     "error": null
+    },
+    "JSON.DEL $.result[0].id (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.result[0].id",
+     "n": 131,
+     "usec_rounds": [
+      2.2213740458015265
+     ],
+     "usec": 2.2213740458015265,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 131,
+     "usec_rounds": [
+      1279.0
+     ],
+     "usec": 1279.0,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 829048,
+    "used_memory_delta_1": -2361816,
+    "used_memory_delta_per_copy_100": -43034.32,
+    "rss_delta_per_copy_100": -388499.3939393939
+   }
+  },
+  "store": {
+   "bytes": 1895,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <1895 bytes>",
+     "n": 2000,
+     "usec_rounds": [
+      11.224
+     ],
+     "usec": 11.224,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      2.198
+     ],
+     "usec": 2.198,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.41
+     ],
+     "usec": 0.41,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.2645
+     ],
+     "usec": 0.2645,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.126
+     ],
+     "usec": 0.126,
+     "error": null
+    },
+    "JSON.GET scalar0 $.store.books[0].category": {
+     "argv": "JSON.GET {KEY} $.store.books[0].category",
+     "n": 2000,
+     "usec_rounds": [
+      1.7815
+     ],
+     "usec": 1.7815,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.store.books[0].category": {
+     "argv": "JSON.TYPE {KEY} $.store.books[0].category",
+     "n": 2000,
+     "usec_rounds": [
+      1.663
+     ],
+     "usec": 1.663,
+     "error": null
+    },
+    "JSON.GET scalar1 $.store.books[0].author": {
+     "argv": "JSON.GET {KEY} $.store.books[0].author",
+     "n": 2000,
+     "usec_rounds": [
+      1.6935
+     ],
+     "usec": 1.6935,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.store.books[0].author": {
+     "argv": "JSON.TYPE {KEY} $.store.books[0].author",
+     "n": 2000,
+     "usec_rounds": [
+      1.6135
+     ],
+     "usec": 1.6135,
+     "error": null
+    },
+    "JSON.GET scalar2 $.store.books[0].title": {
+     "argv": "JSON.GET {KEY} $.store.books[0].title",
+     "n": 2000,
+     "usec_rounds": [
+      1.673
+     ],
+     "usec": 1.673,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.store.books[0].title": {
+     "argv": "JSON.TYPE {KEY} $.store.books[0].title",
+     "n": 2000,
+     "usec_rounds": [
+      1.585
+     ],
+     "usec": 1.585,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.store.books[0].price": {
+     "argv": "JSON.NUMINCRBY {KEY} $.store.books[0].price 1",
+     "n": 2000,
+     "usec_rounds": [
+      3.261
+     ],
+     "usec": 3.261,
+     "error": null
+    },
+    "JSON.STRAPPEND $.store.books[0].category": {
+     "argv": "JSON.STRAPPEND {KEY} $.store.books[0].category \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.2405
+     ],
+     "usec": 2.2405,
+     "error": null
+    },
+    "JSON.STRLEN $.store.books[0].category": {
+     "argv": "JSON.STRLEN {KEY} $.store.books[0].category",
+     "n": 2000,
+     "usec_rounds": [
+      1.648
+     ],
+     "usec": 1.648,
+     "error": null
+    },
+    "JSON.GET array $.store.books": {
+     "argv": "JSON.GET {KEY} $.store.books",
+     "n": 2000,
+     "usec_rounds": [
+      2.837
+     ],
+     "usec": 2.837,
+     "error": null
+    },
+    "JSON.TYPE array $.store.books": {
+     "argv": "JSON.TYPE {KEY} $.store.books",
+     "n": 2000,
+     "usec_rounds": [
+      1.138
+     ],
+     "usec": 1.138,
+     "error": null
+    },
+    "JSON.ARRLEN $.store.books": {
+     "argv": "JSON.ARRLEN {KEY} $.store.books",
+     "n": 2000,
+     "usec_rounds": [
+      1.128
+     ],
+     "usec": 1.128,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.store.books 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.store.books 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.572
+     ],
+     "usec": 1.572,
+     "error": null
+    },
+    "JSON.ARRPOP $.store.books": {
+     "argv": "JSON.ARRPOP {KEY} $.store.books",
+     "n": 2000,
+     "usec_rounds": [
+      1.2255
+     ],
+     "usec": 1.2255,
+     "error": null
+    },
+    "JSON.GET $.store.books[*]": {
+     "argv": "JSON.GET {KEY} $.store.books[*]",
+     "n": 2000,
+     "usec_rounds": [
+      3.732
+     ],
+     "usec": 3.732,
+     "error": null
+    },
+    "JSON.GET $.store.books[-1]": {
+     "argv": "JSON.GET {KEY} $.store.books[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.451
+     ],
+     "usec": 1.451,
+     "error": null
+    },
+    "JSON.GET object $.store": {
+     "argv": "JSON.GET {KEY} $.store",
+     "n": 2000,
+     "usec_rounds": [
+      2.5555
+     ],
+     "usec": 2.5555,
+     "error": null
+    },
+    "JSON.TYPE object $.store": {
+     "argv": "JSON.TYPE {KEY} $.store",
+     "n": 2000,
+     "usec_rounds": [
+      0.818
+     ],
+     "usec": 0.818,
+     "error": null
+    },
+    "JSON.OBJLEN $.store": {
+     "argv": "JSON.OBJLEN {KEY} $.store",
+     "n": 2000,
+     "usec_rounds": [
+      0.8195
+     ],
+     "usec": 0.8195,
+     "error": null
+    },
+    "JSON.OBJKEYS $.store": {
+     "argv": "JSON.OBJKEYS {KEY} $.store",
+     "n": 2000,
+     "usec_rounds": [
+      0.942
+     ],
+     "usec": 0.942,
+     "error": null
+    },
+    "JSON.GET $..['in-stock']": {
+     "argv": "JSON.GET {KEY} $..['in-stock']",
+     "n": 2000,
+     "usec_rounds": [
+      22.0495
+     ],
+     "usec": 22.0495,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.store.books[0].category $.store.books[0].author $.store.books[0].title",
+     "n": 2000,
+     "usec_rounds": [
+      4.6175
+     ],
+     "usec": 4.6175,
+     "error": null
+    },
+    "JSON.MGET x10 $.store.books[0].category": {
+     "argv": "JSON.MGET {MKEYS} $.store.books[0].category",
+     "n": 2000,
+     "usec_rounds": [
+      16.2565
+     ],
+     "usec": 16.2565,
+     "error": null
+    },
+    "JSON.SET $.store.books[0].category (same type)": {
+     "argv": "JSON.SET {KEY} $.store.books[0].category \"reference\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.3885
+     ],
+     "usec": 2.3885,
+     "error": null
+    },
+    "JSON.DEL $.store.books[0].category (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.store.books[0].category",
+     "n": 2000,
+     "usec_rounds": [
+      2.5885
+     ],
+     "usec": 2.5885,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      3.88
+     ],
+     "usec": 3.88,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 1912,
+    "used_memory_delta_1": -107672,
+    "used_memory_delta_per_copy_100": -11640.88,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "truenull": {
+   "bytes": 12000,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <12000 bytes>",
+     "n": 2000,
+     "usec_rounds": [
+      39.815
+     ],
+     "usec": 39.815,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      23.7225
+     ],
+     "usec": 23.7225,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4045
+     ],
+     "usec": 0.4045,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.2565
+     ],
+     "usec": 0.2565,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.122
+     ],
+     "usec": 0.122,
+     "error": null
+    },
+    "JSON.GET scalar0 $[0]": {
+     "argv": "JSON.GET {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.55
+     ],
+     "usec": 0.55,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $[0]": {
+     "argv": "JSON.TYPE {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.489
+     ],
+     "usec": 0.489,
+     "error": null
+    },
+    "JSON.GET scalar1 $[1]": {
+     "argv": "JSON.GET {KEY} $[1]",
+     "n": 2000,
+     "usec_rounds": [
+      0.554
+     ],
+     "usec": 0.554,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $[1]": {
+     "argv": "JSON.TYPE {KEY} $[1]",
+     "n": 2000,
+     "usec_rounds": [
+      0.4965
+     ],
+     "usec": 0.4965,
+     "error": null
+    },
+    "JSON.GET scalar2 $[2]": {
+     "argv": "JSON.GET {KEY} $[2]",
+     "n": 2000,
+     "usec_rounds": [
+      0.5605
+     ],
+     "usec": 0.5605,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $[2]": {
+     "argv": "JSON.TYPE {KEY} $[2]",
+     "n": 2000,
+     "usec_rounds": [
+      0.492
+     ],
+     "usec": 0.492,
+     "error": null
+    },
+    "JSON.GET array $": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      23.707
+     ],
+     "usec": 23.707,
+     "error": null
+    },
+    "JSON.TYPE array $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.392
+     ],
+     "usec": 0.392,
+     "error": null
+    },
+    "JSON.ARRLEN $": {
+     "argv": "JSON.ARRLEN {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4035
+     ],
+     "usec": 0.4035,
+     "error": null
+    },
+    "JSON.ARRAPPEND $ 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $ 1",
+     "n": 2000,
+     "usec_rounds": [
+      0.7825
+     ],
+     "usec": 0.7825,
+     "error": null
+    },
+    "JSON.ARRPOP $": {
+     "argv": "JSON.ARRPOP {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.5975
+     ],
+     "usec": 0.5975,
+     "error": null
+    },
+    "JSON.GET $[*]": {
+     "argv": "JSON.GET {KEY} $[*]",
+     "n": 2000,
+     "usec_rounds": [
+      154.799
+     ],
+     "usec": 154.799,
+     "error": null
+    },
+    "JSON.GET $[-1]": {
+     "argv": "JSON.GET {KEY} $[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      0.5915
+     ],
+     "usec": 0.5915,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $[0] $[1] $[2]",
+     "n": 2000,
+     "usec_rounds": [
+      1.2315
+     ],
+     "usec": 1.2315,
+     "error": null
+    },
+    "JSON.MGET x10 $[0]": {
+     "argv": "JSON.MGET {MKEYS} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      4.472
+     ],
+     "usec": 4.472,
+     "error": null
+    },
+    "JSON.SET $[0] (same type)": {
+     "argv": "JSON.SET {KEY} $[0] true",
+     "n": 2000,
+     "usec_rounds": [
+      0.82
+     ],
+     "usec": 0.82,
+     "error": null
+    },
+    "JSON.DEL $[0] (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $[0]",
+     "n": 2000,
+     "usec_rounds": [
+      2.0505
+     ],
+     "usec": 2.0505,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      4.877
+     ],
+     "usec": 4.877,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 32816,
+    "used_memory_delta_1": -112968,
+    "used_memory_delta_per_copy_100": 383.6,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "twitter": {
+   "bytes": 631515,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <567917 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      2942.245
+     ],
+     "usec": 2942.245,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      504.085
+     ],
+     "usec": 504.085,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4035
+     ],
+     "usec": 0.4035,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.21
+     ],
+     "usec": 0.21,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.17
+     ],
+     "usec": 0.17,
+     "error": null
+    },
+    "JSON.GET scalar0 $.statuses[0].metadata.result_type": {
+     "argv": "JSON.GET {KEY} $.statuses[0].metadata.result_type",
+     "n": 2000,
+     "usec_rounds": [
+      1.9395
+     ],
+     "usec": 1.9395,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.statuses[0].metadata.result_type": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0].metadata.result_type",
+     "n": 2000,
+     "usec_rounds": [
+      1.8435
+     ],
+     "usec": 1.8435,
+     "error": null
+    },
+    "JSON.GET scalar1 $.statuses[0].metadata.iso_language_code": {
+     "argv": "JSON.GET {KEY} $.statuses[0].metadata.iso_language_code",
+     "n": 2000,
+     "usec_rounds": [
+      2.128
+     ],
+     "usec": 2.128,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.statuses[0].metadata.iso_language_code": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0].metadata.iso_language_code",
+     "n": 2000,
+     "usec_rounds": [
+      2.0415
+     ],
+     "usec": 2.0415,
+     "error": null
+    },
+    "JSON.GET scalar2 $.statuses[0].created_at": {
+     "argv": "JSON.GET {KEY} $.statuses[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      1.5075
+     ],
+     "usec": 1.5075,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.statuses[0].created_at": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      1.412
+     ],
+     "usec": 1.412,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.statuses[0].id": {
+     "argv": "JSON.NUMINCRBY {KEY} $.statuses[0].id 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.302
+     ],
+     "usec": 2.302,
+     "error": null
+    },
+    "JSON.STRAPPEND $.statuses[0].metadata.result_type": {
+     "argv": "JSON.STRAPPEND {KEY} $.statuses[0].metadata.result_type \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.458
+     ],
+     "usec": 2.458,
+     "error": null
+    },
+    "JSON.STRLEN $.statuses[0].metadata.result_type": {
+     "argv": "JSON.STRLEN {KEY} $.statuses[0].metadata.result_type",
+     "n": 2000,
+     "usec_rounds": [
+      1.83
+     ],
+     "usec": 1.83,
+     "error": null
+    },
+    "JSON.GET array $.statuses": {
+     "argv": "JSON.GET {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      501.6985
+     ],
+     "usec": 501.6985,
+     "error": null
+    },
+    "JSON.TYPE array $.statuses": {
+     "argv": "JSON.TYPE {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      0.8545
+     ],
+     "usec": 0.8545,
+     "error": null
+    },
+    "JSON.ARRLEN $.statuses": {
+     "argv": "JSON.ARRLEN {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      0.8535
+     ],
+     "usec": 0.8535,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.statuses 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.statuses 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.28
+     ],
+     "usec": 1.28,
+     "error": null
+    },
+    "JSON.ARRPOP $.statuses": {
+     "argv": "JSON.ARRPOP {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      1.528
+     ],
+     "usec": 1.528,
+     "error": null
+    },
+    "JSON.GET $.statuses[*]": {
+     "argv": "JSON.GET {KEY} $.statuses[*]",
+     "n": 2000,
+     "usec_rounds": [
+      506.414
+     ],
+     "usec": 506.414,
+     "error": null
+    },
+    "JSON.GET $.statuses[-1]": {
+     "argv": "JSON.GET {KEY} $.statuses[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      4.16
+     ],
+     "usec": 4.16,
+     "error": null
+    },
+    "JSON.GET object $.statuses[0]": {
+     "argv": "JSON.GET {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      4.4795
+     ],
+     "usec": 4.4795,
+     "error": null
+    },
+    "JSON.TYPE object $.statuses[0]": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.93
+     ],
+     "usec": 0.93,
+     "error": null
+    },
+    "JSON.OBJLEN $.statuses[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.909
+     ],
+     "usec": 0.909,
+     "error": null
+    },
+    "JSON.OBJKEYS $.statuses[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      2.4
+     ],
+     "usec": 2.4,
+     "error": null
+    },
+    "JSON.GET $..id": {
+     "argv": "JSON.GET {KEY} $..id",
+     "n": 200,
+     "usec_rounds": [
+      5248.87
+     ],
+     "usec": 5248.87,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.statuses[0].metadata.result_type $.statuses[0].metadata.iso_language_code $.statuses[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      5.1195
+     ],
+     "usec": 5.1195,
+     "error": null
+    },
+    "JSON.MGET x10 $.statuses[0].metadata.result_type": {
+     "argv": "JSON.MGET {MKEYS} $.statuses[0].metadata.result_type",
+     "n": 200,
+     "usec_rounds": [
+      18.22
+     ],
+     "usec": 18.22,
+     "error": null
+    },
+    "JSON.SET $.statuses[0].metadata.result_type (same type)": {
+     "argv": "JSON.SET {KEY} $.statuses[0].metadata.result_type \"recent\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.8425
+     ],
+     "usec": 2.8425,
+     "error": null
+    },
+    "JSON.DEL $.statuses[0].metadata.result_type (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.statuses[0].metadata.result_type",
+     "n": 106,
+     "usec_rounds": [
+      3.2641509433962264
+     ],
+     "usec": 3.2641509433962264,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 106,
+     "usec_rounds": [
+      846.4716981132076
+     ],
+     "usec": 846.4716981132076,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 560616,
+    "used_memory_delta_1": -709136,
+    "used_memory_delta_per_copy_100": -252680.64,
+    "rss_delta_per_copy_100": -89863.75757575757
+   }
+  },
+  "twitterescaped": {
+   "bytes": 562408,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <562408 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      2993.57
+     ],
+     "usec": 2993.57,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      706.595
+     ],
+     "usec": 706.595,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4015
+     ],
+     "usec": 0.4015,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.285
+     ],
+     "usec": 0.285,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.1
+     ],
+     "usec": 0.1,
+     "error": null
+    },
+    "JSON.GET scalar0 $.statuses[0].metadata.result_type": {
+     "argv": "JSON.GET {KEY} $.statuses[0].metadata.result_type",
+     "n": 2000,
+     "usec_rounds": [
+      1.9395
+     ],
+     "usec": 1.9395,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.statuses[0].metadata.result_type": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0].metadata.result_type",
+     "n": 2000,
+     "usec_rounds": [
+      1.8475
+     ],
+     "usec": 1.8475,
+     "error": null
+    },
+    "JSON.GET scalar1 $.statuses[0].metadata.iso_language_code": {
+     "argv": "JSON.GET {KEY} $.statuses[0].metadata.iso_language_code",
+     "n": 2000,
+     "usec_rounds": [
+      2.1345
+     ],
+     "usec": 2.1345,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.statuses[0].metadata.iso_language_code": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0].metadata.iso_language_code",
+     "n": 2000,
+     "usec_rounds": [
+      2.043
+     ],
+     "usec": 2.043,
+     "error": null
+    },
+    "JSON.GET scalar2 $.statuses[0].created_at": {
+     "argv": "JSON.GET {KEY} $.statuses[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      1.497
+     ],
+     "usec": 1.497,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.statuses[0].created_at": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      1.4065
+     ],
+     "usec": 1.4065,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.statuses[0].id": {
+     "argv": "JSON.NUMINCRBY {KEY} $.statuses[0].id 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.283
+     ],
+     "usec": 2.283,
+     "error": null
+    },
+    "JSON.STRAPPEND $.statuses[0].metadata.result_type": {
+     "argv": "JSON.STRAPPEND {KEY} $.statuses[0].metadata.result_type \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.448
+     ],
+     "usec": 2.448,
+     "error": null
+    },
+    "JSON.STRLEN $.statuses[0].metadata.result_type": {
+     "argv": "JSON.STRLEN {KEY} $.statuses[0].metadata.result_type",
+     "n": 2000,
+     "usec_rounds": [
+      1.8285
+     ],
+     "usec": 1.8285,
+     "error": null
+    },
+    "JSON.GET array $.statuses": {
+     "argv": "JSON.GET {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      636.151
+     ],
+     "usec": 636.151,
+     "error": null
+    },
+    "JSON.TYPE array $.statuses": {
+     "argv": "JSON.TYPE {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      0.869
+     ],
+     "usec": 0.869,
+     "error": null
+    },
+    "JSON.ARRLEN $.statuses": {
+     "argv": "JSON.ARRLEN {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      0.8435
+     ],
+     "usec": 0.8435,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.statuses 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.statuses 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.279
+     ],
+     "usec": 1.279,
+     "error": null
+    },
+    "JSON.ARRPOP $.statuses": {
+     "argv": "JSON.ARRPOP {KEY} $.statuses",
+     "n": 2000,
+     "usec_rounds": [
+      1.5495
+     ],
+     "usec": 1.5495,
+     "error": null
+    },
+    "JSON.GET $.statuses[*]": {
+     "argv": "JSON.GET {KEY} $.statuses[*]",
+     "n": 2000,
+     "usec_rounds": [
+      644.6975
+     ],
+     "usec": 644.6975,
+     "error": null
+    },
+    "JSON.GET $.statuses[-1]": {
+     "argv": "JSON.GET {KEY} $.statuses[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      5.3745
+     ],
+     "usec": 5.3745,
+     "error": null
+    },
+    "JSON.GET object $.statuses[0]": {
+     "argv": "JSON.GET {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      4.783
+     ],
+     "usec": 4.783,
+     "error": null
+    },
+    "JSON.TYPE object $.statuses[0]": {
+     "argv": "JSON.TYPE {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.9305
+     ],
+     "usec": 0.9305,
+     "error": null
+    },
+    "JSON.OBJLEN $.statuses[0]": {
+     "argv": "JSON.OBJLEN {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      0.9135
+     ],
+     "usec": 0.9135,
+     "error": null
+    },
+    "JSON.OBJKEYS $.statuses[0]": {
+     "argv": "JSON.OBJKEYS {KEY} $.statuses[0]",
+     "n": 2000,
+     "usec_rounds": [
+      2.4455
+     ],
+     "usec": 2.4455,
+     "error": null
+    },
+    "JSON.GET $..id": {
+     "argv": "JSON.GET {KEY} $..id",
+     "n": 200,
+     "usec_rounds": [
+      5253.99
+     ],
+     "usec": 5253.99,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.statuses[0].metadata.result_type $.statuses[0].metadata.iso_language_code $.statuses[0].created_at",
+     "n": 2000,
+     "usec_rounds": [
+      5.1455
+     ],
+     "usec": 5.1455,
+     "error": null
+    },
+    "JSON.MGET x10 $.statuses[0].metadata.result_type": {
+     "argv": "JSON.MGET {MKEYS} $.statuses[0].metadata.result_type",
+     "n": 200,
+     "usec_rounds": [
+      18.265
+     ],
+     "usec": 18.265,
+     "error": null
+    },
+    "JSON.SET $.statuses[0].metadata.result_type (same type)": {
+     "argv": "JSON.SET {KEY} $.statuses[0].metadata.result_type \"recent\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.8545
+     ],
+     "usec": 2.8545,
+     "error": null
+    },
+    "JSON.DEL $.statuses[0].metadata.result_type (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.statuses[0].metadata.result_type",
+     "n": 119,
+     "usec_rounds": [
+      3.319327731092437
+     ],
+     "usec": 3.319327731092437,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 119,
+     "usec_rounds": [
+      850.7394957983194
+     ],
+     "usec": 850.7394957983194,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 560616,
+    "used_memory_delta_1": -857968,
+    "used_memory_delta_per_copy_100": 154.48,
+    "rss_delta_per_copy_100": -146587.15151515152
+   }
+  },
+  "update-center": {
+   "bytes": 533178,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <533152 bytes>",
+     "n": 200,
+     "usec_rounds": [
+      3309.82
+     ],
+     "usec": 3309.82,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 200,
+     "usec_rounds": [
+      518.29
+     ],
+     "usec": 518.29,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4015
+     ],
+     "usec": 0.4015,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.3
+     ],
+     "usec": 0.3,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 200,
+     "usec_rounds": [
+      0.1
+     ],
+     "usec": 0.1,
+     "error": null
+    },
+    "JSON.GET scalar0 $.core.buildDate": {
+     "argv": "JSON.GET {KEY} $.core.buildDate",
+     "n": 2000,
+     "usec_rounds": [
+      1.315
+     ],
+     "usec": 1.315,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.core.buildDate": {
+     "argv": "JSON.TYPE {KEY} $.core.buildDate",
+     "n": 2000,
+     "usec_rounds": [
+      1.206
+     ],
+     "usec": 1.206,
+     "error": null
+    },
+    "JSON.GET scalar1 $.core.name": {
+     "argv": "JSON.GET {KEY} $.core.name",
+     "n": 2000,
+     "usec_rounds": [
+      1.2105
+     ],
+     "usec": 1.2105,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.core.name": {
+     "argv": "JSON.TYPE {KEY} $.core.name",
+     "n": 2000,
+     "usec_rounds": [
+      1.1115
+     ],
+     "usec": 1.1115,
+     "error": null
+    },
+    "JSON.GET scalar2 $.core.sha1": {
+     "argv": "JSON.GET {KEY} $.core.sha1",
+     "n": 2000,
+     "usec_rounds": [
+      1.209
+     ],
+     "usec": 1.209,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.core.sha1": {
+     "argv": "JSON.TYPE {KEY} $.core.sha1",
+     "n": 2000,
+     "usec_rounds": [
+      1.125
+     ],
+     "usec": 1.125,
+     "error": null
+    },
+    "JSON.STRAPPEND $.core.buildDate": {
+     "argv": "JSON.STRAPPEND {KEY} $.core.buildDate \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.8005
+     ],
+     "usec": 1.8005,
+     "error": null
+    },
+    "JSON.STRLEN $.core.buildDate": {
+     "argv": "JSON.STRLEN {KEY} $.core.buildDate",
+     "n": 2000,
+     "usec_rounds": [
+      1.19
+     ],
+     "usec": 1.19,
+     "error": null
+    },
+    "JSON.GET array $.plugins.AdaptivePlugin.labels": {
+     "argv": "JSON.GET {KEY} $.plugins.AdaptivePlugin.labels",
+     "n": 2000,
+     "usec_rounds": [
+      1.8925
+     ],
+     "usec": 1.8925,
+     "error": null
+    },
+    "JSON.TYPE array $.plugins.AdaptivePlugin.labels": {
+     "argv": "JSON.TYPE {KEY} $.plugins.AdaptivePlugin.labels",
+     "n": 2000,
+     "usec_rounds": [
+      1.7365
+     ],
+     "usec": 1.7365,
+     "error": null
+    },
+    "JSON.ARRLEN $.plugins.AdaptivePlugin.labels": {
+     "argv": "JSON.ARRLEN {KEY} $.plugins.AdaptivePlugin.labels",
+     "n": 2000,
+     "usec_rounds": [
+      1.773
+     ],
+     "usec": 1.773,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.plugins.AdaptivePlugin.labels 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.plugins.AdaptivePlugin.labels 1",
+     "n": 2000,
+     "usec_rounds": [
+      2.2265
+     ],
+     "usec": 2.2265,
+     "error": null
+    },
+    "JSON.ARRPOP $.plugins.AdaptivePlugin.labels": {
+     "argv": "JSON.ARRPOP {KEY} $.plugins.AdaptivePlugin.labels",
+     "n": 2000,
+     "usec_rounds": [
+      1.869
+     ],
+     "usec": 1.869,
+     "error": null
+    },
+    "JSON.GET $.plugins.AdaptivePlugin.labels[*]": {
+     "argv": "JSON.GET {KEY} $.plugins.AdaptivePlugin.labels[*]",
+     "n": 2000,
+     "usec_rounds": [
+      2.2045
+     ],
+     "usec": 2.2045,
+     "error": null
+    },
+    "JSON.GET $.plugins.AdaptivePlugin.labels[-1]": {
+     "argv": "JSON.GET {KEY} $.plugins.AdaptivePlugin.labels[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.977
+     ],
+     "usec": 1.977,
+     "error": null
+    },
+    "JSON.GET object $.core": {
+     "argv": "JSON.GET {KEY} $.core",
+     "n": 2000,
+     "usec_rounds": [
+      1.019
+     ],
+     "usec": 1.019,
+     "error": null
+    },
+    "JSON.TYPE object $.core": {
+     "argv": "JSON.TYPE {KEY} $.core",
+     "n": 2000,
+     "usec_rounds": [
+      0.852
+     ],
+     "usec": 0.852,
+     "error": null
+    },
+    "JSON.OBJLEN $.core": {
+     "argv": "JSON.OBJLEN {KEY} $.core",
+     "n": 2000,
+     "usec_rounds": [
+      0.8105
+     ],
+     "usec": 0.8105,
+     "error": null
+    },
+    "JSON.OBJKEYS $.core": {
+     "argv": "JSON.OBJKEYS {KEY} $.core",
+     "n": 2000,
+     "usec_rounds": [
+      1.1005
+     ],
+     "usec": 1.1005,
+     "error": null
+    },
+    "JSON.GET $..name": {
+     "argv": "JSON.GET {KEY} $..name",
+     "n": 200,
+     "usec_rounds": [
+      5433.74
+     ],
+     "usec": 5433.74,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.core.buildDate $.core.name $.core.sha1",
+     "n": 2000,
+     "usec_rounds": [
+      3.174
+     ],
+     "usec": 3.174,
+     "error": null
+    },
+    "JSON.MGET x10 $.core.buildDate": {
+     "argv": "JSON.MGET {MKEYS} $.core.buildDate",
+     "n": 200,
+     "usec_rounds": [
+      11.83
+     ],
+     "usec": 11.83,
+     "error": null
+    },
+    "JSON.SET $.core.buildDate (same type)": {
+     "argv": "JSON.SET {KEY} $.core.buildDate \"Jan 07, 2013\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.2295
+     ],
+     "usec": 2.2295,
+     "error": null
+    },
+    "JSON.DEL $.core.buildDate (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.core.buildDate",
+     "n": 125,
+     "usec_rounds": [
+      2.28
+     ],
+     "usec": 2.28,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 125,
+     "usec_rounds": [
+      1118.456
+     ],
+     "usec": 1118.456,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 742656,
+    "used_memory_delta_1": -924480,
+    "used_memory_delta_per_copy_100": 182392.64,
+    "rss_delta_per_copy_100": -108440.56565656565
+   }
+  },
+  "webxml": {
+   "bytes": 3468,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <3468 bytes>",
+     "n": 2000,
+     "usec_rounds": [
+      19.0125
+     ],
+     "usec": 19.0125,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      3.222
+     ],
+     "usec": 3.222,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.409
+     ],
+     "usec": 0.409,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.2665
+     ],
+     "usec": 0.2665,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.13
+     ],
+     "usec": 0.13,
+     "error": null
+    },
+    "JSON.GET scalar0 $['web-app'].servlet[0]['servlet-name']": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet[0]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      2.3085
+     ],
+     "usec": 2.3085,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $['web-app'].servlet[0]['servlet-name']": {
+     "argv": "JSON.TYPE {KEY} $['web-app'].servlet[0]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      2.1845
+     ],
+     "usec": 2.1845,
+     "error": null
+    },
+    "JSON.GET scalar1 $['web-app'].servlet[0]['servlet-class']": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet[0]['servlet-class']",
+     "n": 2000,
+     "usec_rounds": [
+      2.314
+     ],
+     "usec": 2.314,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $['web-app'].servlet[0]['servlet-class']": {
+     "argv": "JSON.TYPE {KEY} $['web-app'].servlet[0]['servlet-class']",
+     "n": 2000,
+     "usec_rounds": [
+      2.209
+     ],
+     "usec": 2.209,
+     "error": null
+    },
+    "JSON.GET scalar2 $['web-app'].servlet[1]['servlet-name']": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet[1]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      2.308
+     ],
+     "usec": 2.308,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $['web-app'].servlet[1]['servlet-name']": {
+     "argv": "JSON.TYPE {KEY} $['web-app'].servlet[1]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      2.1895
+     ],
+     "usec": 2.1895,
+     "error": null
+    },
+    "JSON.NUMINCRBY $['web-app'].servlet[0]['init-param'].cachePackageTagsTrack": {
+     "argv": "JSON.NUMINCRBY {KEY} $['web-app'].servlet[0]['init-param'].cachePackageTagsTrack 1",
+     "n": 2000,
+     "usec_rounds": [
+      3.6775
+     ],
+     "usec": 3.6775,
+     "error": null
+    },
+    "JSON.STRAPPEND $['web-app'].servlet[0]['servlet-name']": {
+     "argv": "JSON.STRAPPEND {KEY} $['web-app'].servlet[0]['servlet-name'] \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.787
+     ],
+     "usec": 2.787,
+     "error": null
+    },
+    "JSON.STRLEN $['web-app'].servlet[0]['servlet-name']": {
+     "argv": "JSON.STRLEN {KEY} $['web-app'].servlet[0]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      2.178
+     ],
+     "usec": 2.178,
+     "error": null
+    },
+    "JSON.GET array $['web-app'].servlet": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet",
+     "n": 2000,
+     "usec_rounds": [
+      4.0255
+     ],
+     "usec": 4.0255,
+     "error": null
+    },
+    "JSON.TYPE array $['web-app'].servlet": {
+     "argv": "JSON.TYPE {KEY} $['web-app'].servlet",
+     "n": 2000,
+     "usec_rounds": [
+      1.4575
+     ],
+     "usec": 1.4575,
+     "error": null
+    },
+    "JSON.ARRLEN $['web-app'].servlet": {
+     "argv": "JSON.ARRLEN {KEY} $['web-app'].servlet",
+     "n": 2000,
+     "usec_rounds": [
+      1.4235
+     ],
+     "usec": 1.4235,
+     "error": null
+    },
+    "JSON.ARRAPPEND $['web-app'].servlet 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $['web-app'].servlet 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.882
+     ],
+     "usec": 1.882,
+     "error": null
+    },
+    "JSON.ARRPOP $['web-app'].servlet": {
+     "argv": "JSON.ARRPOP {KEY} $['web-app'].servlet",
+     "n": 2000,
+     "usec_rounds": [
+      1.5445
+     ],
+     "usec": 1.5445,
+     "error": null
+    },
+    "JSON.GET $['web-app'].servlet[*]": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet[*]",
+     "n": 2000,
+     "usec_rounds": [
+      4.816
+     ],
+     "usec": 4.816,
+     "error": null
+    },
+    "JSON.GET $['web-app'].servlet[-1]": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      2.2125
+     ],
+     "usec": 2.2125,
+     "error": null
+    },
+    "JSON.GET object $['web-app']": {
+     "argv": "JSON.GET {KEY} $['web-app']",
+     "n": 2000,
+     "usec_rounds": [
+      3.8375
+     ],
+     "usec": 3.8375,
+     "error": null
+    },
+    "JSON.TYPE object $['web-app']": {
+     "argv": "JSON.TYPE {KEY} $['web-app']",
+     "n": 2000,
+     "usec_rounds": [
+      1.0145
+     ],
+     "usec": 1.0145,
+     "error": null
+    },
+    "JSON.OBJLEN $['web-app']": {
+     "argv": "JSON.OBJLEN {KEY} $['web-app']",
+     "n": 2000,
+     "usec_rounds": [
+      1.0
+     ],
+     "usec": 1.0,
+     "error": null
+    },
+    "JSON.OBJKEYS $['web-app']": {
+     "argv": "JSON.OBJKEYS {KEY} $['web-app']",
+     "n": 2000,
+     "usec_rounds": [
+      1.22
+     ],
+     "usec": 1.22,
+     "error": null
+    },
+    "JSON.GET $..['servlet-class']": {
+     "argv": "JSON.GET {KEY} $..['servlet-class']",
+     "n": 2000,
+     "usec_rounds": [
+      40.477
+     ],
+     "usec": 40.477,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $['web-app'].servlet[0]['servlet-name'] $['web-app'].servlet[0]['servlet-class'] $['web-app'].servlet[1]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      6.3565
+     ],
+     "usec": 6.3565,
+     "error": null
+    },
+    "JSON.MGET x10 $['web-app'].servlet[0]['servlet-name']": {
+     "argv": "JSON.MGET {MKEYS} $['web-app'].servlet[0]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      21.548
+     ],
+     "usec": 21.548,
+     "error": null
+    },
+    "JSON.SET $['web-app'].servlet[0]['servlet-name'] (same type)": {
+     "argv": "JSON.SET {KEY} $['web-app'].servlet[0]['servlet-name'] \"cofaxCDS\"",
+     "n": 2000,
+     "usec_rounds": [
+      2.9865
+     ],
+     "usec": 2.9865,
+     "error": null
+    },
+    "JSON.DEL $['web-app'].servlet[0]['servlet-name'] (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $['web-app'].servlet[0]['servlet-name']",
+     "n": 2000,
+     "usec_rounds": [
+      3.194
+     ],
+     "usec": 3.194,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      6.7765
+     ],
+     "usec": 6.7765,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 3160,
+    "used_memory_delta_1": -100896,
+    "used_memory_delta_per_copy_100": -12734.24,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "wikipedia": {
+   "bytes": 432,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <432 bytes>",
+     "n": 2000,
+     "usec_rounds": [
+      3.979
+     ],
+     "usec": 3.979,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      1.0055
+     ],
+     "usec": 1.0055,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.411
+     ],
+     "usec": 0.411,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.2505
+     ],
+     "usec": 0.2505,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.1055
+     ],
+     "usec": 0.1055,
+     "error": null
+    },
+    "JSON.GET scalar0 $.address.street": {
+     "argv": "JSON.GET {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.327
+     ],
+     "usec": 1.327,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.address.street": {
+     "argv": "JSON.TYPE {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.2
+     ],
+     "usec": 1.2,
+     "error": null
+    },
+    "JSON.GET scalar1 $.address.city": {
+     "argv": "JSON.GET {KEY} $.address.city",
+     "n": 2000,
+     "usec_rounds": [
+      1.2845
+     ],
+     "usec": 1.2845,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.address.city": {
+     "argv": "JSON.TYPE {KEY} $.address.city",
+     "n": 2000,
+     "usec_rounds": [
+      1.1935
+     ],
+     "usec": 1.1935,
+     "error": null
+    },
+    "JSON.GET scalar2 $.address.state": {
+     "argv": "JSON.GET {KEY} $.address.state",
+     "n": 2000,
+     "usec_rounds": [
+      1.286
+     ],
+     "usec": 1.286,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.address.state": {
+     "argv": "JSON.TYPE {KEY} $.address.state",
+     "n": 2000,
+     "usec_rounds": [
+      1.199
+     ],
+     "usec": 1.199,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.age": {
+     "argv": "JSON.NUMINCRBY {KEY} $.age 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.4125
+     ],
+     "usec": 1.4125,
+     "error": null
+    },
+    "JSON.STRAPPEND $.address.street": {
+     "argv": "JSON.STRAPPEND {KEY} $.address.street \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.7845
+     ],
+     "usec": 1.7845,
+     "error": null
+    },
+    "JSON.STRLEN $.address.street": {
+     "argv": "JSON.STRLEN {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.2
+     ],
+     "usec": 1.2,
+     "error": null
+    },
+    "JSON.GET array $.phoneNumbers": {
+     "argv": "JSON.GET {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      1.138
+     ],
+     "usec": 1.138,
+     "error": null
+    },
+    "JSON.TYPE array $.phoneNumbers": {
+     "argv": "JSON.TYPE {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      0.9465
+     ],
+     "usec": 0.9465,
+     "error": null
+    },
+    "JSON.ARRLEN $.phoneNumbers": {
+     "argv": "JSON.ARRLEN {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      0.9255
+     ],
+     "usec": 0.9255,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.phoneNumbers 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.phoneNumbers 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.37
+     ],
+     "usec": 1.37,
+     "error": null
+    },
+    "JSON.ARRPOP $.phoneNumbers": {
+     "argv": "JSON.ARRPOP {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      1.0175
+     ],
+     "usec": 1.0175,
+     "error": null
+    },
+    "JSON.GET $.phoneNumbers[*]": {
+     "argv": "JSON.GET {KEY} $.phoneNumbers[*]",
+     "n": 2000,
+     "usec_rounds": [
+      1.399
+     ],
+     "usec": 1.399,
+     "error": null
+    },
+    "JSON.GET $.phoneNumbers[-1]": {
+     "argv": "JSON.GET {KEY} $.phoneNumbers[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.1505
+     ],
+     "usec": 1.1505,
+     "error": null
+    },
+    "JSON.GET object $.address": {
+     "argv": "JSON.GET {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      1.0455
+     ],
+     "usec": 1.0455,
+     "error": null
+    },
+    "JSON.TYPE object $.address": {
+     "argv": "JSON.TYPE {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      0.8605
+     ],
+     "usec": 0.8605,
+     "error": null
+    },
+    "JSON.OBJLEN $.address": {
+     "argv": "JSON.OBJLEN {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      0.8495
+     ],
+     "usec": 0.8495,
+     "error": null
+    },
+    "JSON.OBJKEYS $.address": {
+     "argv": "JSON.OBJKEYS {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      1.102
+     ],
+     "usec": 1.102,
+     "error": null
+    },
+    "JSON.GET $..number": {
+     "argv": "JSON.GET {KEY} $..number",
+     "n": 2000,
+     "usec_rounds": [
+      6.579
+     ],
+     "usec": 6.579,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.address.street $.address.city $.address.state",
+     "n": 2000,
+     "usec_rounds": [
+      3.37
+     ],
+     "usec": 3.37,
+     "error": null
+    },
+    "JSON.MGET x10 $.address.street": {
+     "argv": "JSON.MGET {MKEYS} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      11.893
+     ],
+     "usec": 11.893,
+     "error": null
+    },
+    "JSON.SET $.address.street (same type)": {
+     "argv": "JSON.SET {KEY} $.address.street \"21 2nd Street\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.834
+     ],
+     "usec": 1.834,
+     "error": null
+    },
+    "JSON.DEL $.address.street (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.906
+     ],
+     "usec": 1.906,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      1.4855
+     ],
+     "usec": 1.4855,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 528,
+    "used_memory_delta_1": -98960,
+    "used_memory_delta_per_copy_100": -9342.56,
+    "rss_delta_per_copy_100": 0.0
+   }
+  },
+  "wikipedia_compact": {
+   "bytes": 309,
+   "ops": {
+    "JSON.SET $ (whole)": {
+     "argv": "JSON.SET {KEY} $ <309 bytes>",
+     "n": 2000,
+     "usec_rounds": [
+      3.76
+     ],
+     "usec": 3.76,
+     "error": null
+    },
+    "JSON.GET $ (whole)": {
+     "argv": "JSON.GET {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      1.011
+     ],
+     "usec": 1.011,
+     "error": null
+    },
+    "JSON.TYPE $": {
+     "argv": "JSON.TYPE {KEY} $",
+     "n": 2000,
+     "usec_rounds": [
+      0.4065
+     ],
+     "usec": 0.4065,
+     "error": null
+    },
+    "JSON.DEBUG MEMORY": {
+     "argv": "JSON.DEBUG MEMORY {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.2635
+     ],
+     "usec": 0.2635,
+     "error": null
+    },
+    "MEMORY USAGE": {
+     "argv": "MEMORY USAGE {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      0.1135
+     ],
+     "usec": 0.1135,
+     "error": null
+    },
+    "JSON.GET scalar0 $.address.street": {
+     "argv": "JSON.GET {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.3025
+     ],
+     "usec": 1.3025,
+     "error": null
+    },
+    "JSON.TYPE scalar0 $.address.street": {
+     "argv": "JSON.TYPE {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.2105
+     ],
+     "usec": 1.2105,
+     "error": null
+    },
+    "JSON.GET scalar1 $.address.city": {
+     "argv": "JSON.GET {KEY} $.address.city",
+     "n": 2000,
+     "usec_rounds": [
+      1.2585
+     ],
+     "usec": 1.2585,
+     "error": null
+    },
+    "JSON.TYPE scalar1 $.address.city": {
+     "argv": "JSON.TYPE {KEY} $.address.city",
+     "n": 2000,
+     "usec_rounds": [
+      1.1795
+     ],
+     "usec": 1.1795,
+     "error": null
+    },
+    "JSON.GET scalar2 $.address.state": {
+     "argv": "JSON.GET {KEY} $.address.state",
+     "n": 2000,
+     "usec_rounds": [
+      1.293
+     ],
+     "usec": 1.293,
+     "error": null
+    },
+    "JSON.TYPE scalar2 $.address.state": {
+     "argv": "JSON.TYPE {KEY} $.address.state",
+     "n": 2000,
+     "usec_rounds": [
+      1.2055
+     ],
+     "usec": 1.2055,
+     "error": null
+    },
+    "JSON.NUMINCRBY $.age": {
+     "argv": "JSON.NUMINCRBY {KEY} $.age 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.4145
+     ],
+     "usec": 1.4145,
+     "error": null
+    },
+    "JSON.STRAPPEND $.address.street": {
+     "argv": "JSON.STRAPPEND {KEY} $.address.street \"x\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.7535
+     ],
+     "usec": 1.7535,
+     "error": null
+    },
+    "JSON.STRLEN $.address.street": {
+     "argv": "JSON.STRLEN {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.2035
+     ],
+     "usec": 1.2035,
+     "error": null
+    },
+    "JSON.GET array $.phoneNumbers": {
+     "argv": "JSON.GET {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      1.151
+     ],
+     "usec": 1.151,
+     "error": null
+    },
+    "JSON.TYPE array $.phoneNumbers": {
+     "argv": "JSON.TYPE {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      0.941
+     ],
+     "usec": 0.941,
+     "error": null
+    },
+    "JSON.ARRLEN $.phoneNumbers": {
+     "argv": "JSON.ARRLEN {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      0.9165
+     ],
+     "usec": 0.9165,
+     "error": null
+    },
+    "JSON.ARRAPPEND $.phoneNumbers 1": {
+     "argv": "JSON.ARRAPPEND {KEY} $.phoneNumbers 1",
+     "n": 2000,
+     "usec_rounds": [
+      1.3705
+     ],
+     "usec": 1.3705,
+     "error": null
+    },
+    "JSON.ARRPOP $.phoneNumbers": {
+     "argv": "JSON.ARRPOP {KEY} $.phoneNumbers",
+     "n": 2000,
+     "usec_rounds": [
+      1.021
+     ],
+     "usec": 1.021,
+     "error": null
+    },
+    "JSON.GET $.phoneNumbers[*]": {
+     "argv": "JSON.GET {KEY} $.phoneNumbers[*]",
+     "n": 2000,
+     "usec_rounds": [
+      1.396
+     ],
+     "usec": 1.396,
+     "error": null
+    },
+    "JSON.GET $.phoneNumbers[-1]": {
+     "argv": "JSON.GET {KEY} $.phoneNumbers[-1]",
+     "n": 2000,
+     "usec_rounds": [
+      1.1585
+     ],
+     "usec": 1.1585,
+     "error": null
+    },
+    "JSON.GET object $.address": {
+     "argv": "JSON.GET {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      1.043
+     ],
+     "usec": 1.043,
+     "error": null
+    },
+    "JSON.TYPE object $.address": {
+     "argv": "JSON.TYPE {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      0.8475
+     ],
+     "usec": 0.8475,
+     "error": null
+    },
+    "JSON.OBJLEN $.address": {
+     "argv": "JSON.OBJLEN {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      0.857
+     ],
+     "usec": 0.857,
+     "error": null
+    },
+    "JSON.OBJKEYS $.address": {
+     "argv": "JSON.OBJKEYS {KEY} $.address",
+     "n": 2000,
+     "usec_rounds": [
+      1.098
+     ],
+     "usec": 1.098,
+     "error": null
+    },
+    "JSON.GET $..number": {
+     "argv": "JSON.GET {KEY} $..number",
+     "n": 2000,
+     "usec_rounds": [
+      6.595
+     ],
+     "usec": 6.595,
+     "error": null
+    },
+    "JSON.GET 3 paths": {
+     "argv": "JSON.GET {KEY} $.address.street $.address.city $.address.state",
+     "n": 2000,
+     "usec_rounds": [
+      3.347
+     ],
+     "usec": 3.347,
+     "error": null
+    },
+    "JSON.MGET x10 $.address.street": {
+     "argv": "JSON.MGET {MKEYS} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      11.9255
+     ],
+     "usec": 11.9255,
+     "error": null
+    },
+    "JSON.SET $.address.street (same type)": {
+     "argv": "JSON.SET {KEY} $.address.street \"21 2nd Street\"",
+     "n": 2000,
+     "usec_rounds": [
+      1.842
+     ],
+     "usec": 1.842,
+     "error": null
+    },
+    "JSON.DEL $.address.street (fresh copy)": {
+     "argv": "JSON.DEL {KEY} $.address.street",
+     "n": 2000,
+     "usec_rounds": [
+      1.901
+     ],
+     "usec": 1.901,
+     "error": null
+    },
+    "JSON.DEL key (whole)": {
+     "argv": "JSON.DEL {KEY}",
+     "n": 2000,
+     "usec_rounds": [
+      1.483
+     ],
+     "usec": 1.483,
+     "error": null
+    }
+   },
+   "mem": {
+    "memory_usage_1": 528,
+    "used_memory_delta_1": -122040,
+    "used_memory_delta_per_copy_100": -8527.52,
+    "rss_delta_per_copy_100": 0.0
+   }
+  }
+ },
+ "saveload": {
+  "save_s": 4.760493133217096,
+  "rdb_bytes": 421708321,
+  "reload_s": 13.992333134636283,
+  "keys": 1800,
+  "flush_s": 2.1052224803715944
+ },
+ "many": {
+  "JSON.GET $.statuses[0].user.name": 177304.97,
+  "JSON.NUMINCRBY $.search_metadata.count 1": 189753.31,
+  "JSON.SET $.search_metadata.query \"x\"": 189753.31
+ }
+}

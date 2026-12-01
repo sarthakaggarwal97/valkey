@@ -327,14 +327,15 @@ Median speed-up over valkey-json at 60cfc5c:
 |---|---:|---:|---:|---:|---:|
 | valkey-json tuned in place | 1.63 | 1.72 | 1.83 | 2.09 | 100% |
 | The engine as a loadable module | 2.73 | 3.70 | 2.78 | 4.59 | 35% |
-| Rust port of the engine's design | Not run | Not run | Not run | 3.86 | 38% |
+| Rust port of the engine's design | 1.98 | 3.00 | 2.24 | 3.86 | 38% |
+| An earlier Rust module with its own design | 1.09 | 1.56 | 1.29 | 1.89 | 164% |
 | Built-in | 2.74 | 3.72 | 2.82 | 4.54 | 35% |
 
-The Graviton host has no Rust toolchain, so the Rust port ran on x86-64 only. The earlier Rust module with its own design is in section 3.13 only (1.79 there). The Graviton harness 1 column is from the two runs of section 3.12, measured before the descent walker of section 3.14, which leaves that median unchanged. The built-in measured 2.74 in the run with the loadable module and 2.69 in the run with the tuned module. The other built-in figures include it. Memory is the median over the 18 files of `MEMORY USAGE` against valkey-json.
+The two Rust modules implement 18 and 17 of the 24 commands and no filter expressions, so on harness 1 their medians are over the 62 and 60 operations they support. Those two columns come from a separate run of harness 1, in which the built-in measured 2.69 on Graviton and 2.58 on x86-64. The Graviton builds of the Rust modules use rustc 1.99.1 and the x86-64 builds use 1.82.0. The Graviton harness 1 column is from the two runs of section 3.12, measured before the descent walker of section 3.14, which leaves that median unchanged. The built-in measured 2.74 in the run with the loadable module and 2.69 in the run with the tuned module. The other built-in figures include it. Memory is the median over the 18 files of `MEMORY USAGE` against valkey-json.
 
 - The ordering is the same in all four columns, and the tuned module stays at about half the built-in's speed-up with no change in memory.
 - The engine as a loadable module is within 2% of the built-in everywhere, and within 1% on harness 2, with identical memory.
-- The Rust port is at 0.88 of the built-in's speed on the one host where it ran, with memory 3 points higher.
+- The Rust port of the design reaches 0.74 to 0.87 of the built-in's speed-up (0.80 and 0.85 on harness 2), with memory 3 points higher. The earlier Rust module is slower than valkey-json on 98 and 97 of the 531 operations of harness 2 and uses 64% more memory.
 - Harness 2 gives larger ratios than harness 1 on both hosts (3.72 against 2.74 on Graviton, 4.54 against 2.82 on x86-64), so most of the difference between sections 3.3 and 3.13 came from the documents and operations, not the architecture.
 - Recursive reads on harness 2 are 13.5 times faster than valkey-json before the descent walker and 25.9 times after it on Graviton, and 18.6 and 42.1 times on x86-64.
 
@@ -350,7 +351,7 @@ The Graviton host has no Rust toolchain, so the Rust port ran on x86-64 only. Th
 | p99 latency, `JSON.SET` small document, pipeline 16 (ms) | 10.07 | 8.56 | 4.69 |
 | p99 latency, `JSON.GET $..price` on a 370 KB document, pipeline 1 (ms) | 580 | 129 | 29 |
 
-The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5 times at pipeline 16, 1.08 to 12.5 times at pipeline 1). Without pipelining the gains are smaller because network and system-call time dominate. At pipeline 16 the built-in's fastest reads reach the same 799,000 requests per second as a plain string `GET`, which is the client's ceiling in this setup, so those ratios understate the server-side gain. The largest spread between rounds is 8%.
+The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5 times at pipeline 16, 1.08 to 12.5 times at pipeline 1). Without pipelining the gains are smaller because network and system-call time dominate. At pipeline 16 the built-in's fastest reads reach the same 799,000 requests per second as a plain string `GET`, which is the client's ceiling in this setup, so those ratios understate the server-side gain. The largest spread between rounds is 8%. The Rust port, on the 19 of these workloads that it supports, is at 1.67 with a pipeline of 16 and 1.27 without, in a run where the built-in was at 1.92 and 1.33. On x86-64 the same test gives 1.80 and 1.33 for the Rust port and 2.14 and 1.38 for the built-in, with rounds differing by up to 25%.
 
 **valkey-json's own tests on the tuned commit.** On the valkey-json fork's CI, with the workflow's Python version raised from 3.9 (no longer on the runner) to 3.12, the tuned commit and its parent give the same result on server versions unstable, 8.0, 8.1 and 9.0: the build with `-Wall -Wextra -Werror` passes, the 195 unit tests pass and the 127 integration tests pass. The ASan job does not compile on either commit (a `maybe-uninitialized` warning in `keytable.h` treated as an error), so the ASan tests ran on neither.
 
