@@ -363,6 +363,10 @@ void listTypeReplace(listTypeEntry *entry, robj *value) {
 
 /* Replace entry at offset 'index' by 'value'.
  *
+ * An out-of-range 'index' is detected by the callees: quicklistReplaceAtIndex()
+ * returns 0 and lpSeek() returns NULL for it, so nothing is replaced and LSET
+ * replies with the index out of range error.
+ *
  * Returns 1 if replace happened.
  * Returns 0 if replace failed and no changes happened. */
 int listTypeReplaceAtIndex(robj *o, long index, robj *value) {
