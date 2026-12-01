@@ -1,0 +1,23 @@
+| Operation (µs) | t5 | t6 | t7 |
+|---|---:|---:|---:|
+| emb_full: set | 169.62 | 387.92 | 385.53 |
+| emb_full: get | 11.09 | 116.72 | 116.60 |
+| emb_full: get $[768] | 0.52 | 0.58 | 0.59 |
+| emb_full: filter $[?(@>0.1)] | 343.85 | 101.30 | 101.58 |
+| emb_short: set | 47.06 | 52.22 | 52.93 |
+| emb_short: get | 9.36 | 13.22 | 13.23 |
+| floats doc: set | 1.71 | 2.45 | 2.46 |
+| floats doc: get | 0.54 | 0.69 | 0.69 |
+| floats doc: numincrby $.a 1 | 1.17 | 1.17 | 1.19 |
+| obj100: set | 11.19 | 11.31 | 12.20 |
+| obj100: get whole | 2.14 | 2.16 | 2.05 |
+| obj100: get $.field_000 | 0.51 | 0.50 | 0.50 |
+| obj100: get $.field_099 | 0.52 | 0.51 | 0.63 |
+| obj100: get missing member | 0.39 | 0.39 | 0.39 |
+| obj100: numincrby $.field_099 | 0.58 | 0.59 | 0.69 |
+| obj100: add + del member | 1.09 | 1.08 | 1.08 |
+| obj250: set | 30.70 | 30.80 | 41.11 |
+| obj250: get $.field_000 | 0.50 | 0.50 | 0.50 |
+| obj250: get $.field_249 | 0.51 | 0.51 | 0.79 |
+| obj250: numincrby $.field_249 | 0.57 | 0.59 | 0.86 |
+| obj250: add + del member | 1.08 | 1.08 | 1.08 |

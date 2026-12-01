@@ -1,0 +1,138 @@
+diff --git a/src/json/json.cc b/src/json/json.cc
+index 9398b86..fafe095 100644
+--- a/src/json/json.cc
++++ b/src/json/json.cc
+@@ -75,7 +75,9 @@ static size_t config_max_recursive_descent_tokens = DEFAULT_MAX_RECURSIVE_DESCEN
+ static size_t config_max_query_string_size = DEFAULT_MAX_QUERY_STRING_SIZE;
+ 
+ #define DEFAULT_KEY_TABLE_SHARDS 32768
++#ifndef DEFAULT_HASH_TABLE_MIN_SIZE
+ #define DEFAULT_HASH_TABLE_MIN_SIZE 64
++#endif
+ KeyTable *keyTable = nullptr;
+ rapidjson::HashTableFactors rapidjson::hashTableFactors;
+ rapidjson::HashTableStats   rapidjson::hashTableStats;
+diff --git a/src/rapidjson/document.h b/src/rapidjson/document.h
+index 466e496..1f9ac5d 100644
+--- a/src/rapidjson/document.h
++++ b/src/rapidjson/document.h
+@@ -21,6 +21,8 @@
+ #endif
+ 
+ #include "rapidjson/reader.h"
++#include <rapidjson/internal/dtoa.h>
++#include <cstdlib>
+ #include <rapidjson/internal/meta.h>
+ #include <rapidjson/internal/strfunc.h>
+ #include <rapidjson/memorystream.h>
+@@ -798,7 +800,7 @@ public:
+             SetNoescape(rhs.IsNoescape());
+             break;
+         case kNumberType:
+-            if ((rhs.data_.f.flags & kDoubleFlag) != 0) {
++            if ((rhs.data_.f.flags & kDoubleFlag) != 0 && !rhs.IsBinDouble()) {
+                 SetStringRaw(StringRef(rhs.GetDoubleString(), rhs.GetDoubleStringLength()), allocator, false, true);
+                 RAPIDJSON_ASSERT(rhs.IsNoescape());
+                 SetNoescape(true);
+@@ -1918,6 +1920,7 @@ public:
+     */
+     double GetDouble() const {
+         RAPIDJSON_ASSERT(IsNumber());
++        if (IsBinDouble())                                     return GetBinDouble();
+         if ((data_.f.flags & kDoubleFlag) != 0)                { return std::stod(DataString(data_)); }   // convert from string to double.
+         if ((data_.f.flags & kIntFlag) != 0)                   return data_.n.i.i; // int -> double
+         if ((data_.f.flags & kUintFlag) != 0)                  return data_.n.u.u; // unsigned -> double
+@@ -1942,7 +1945,52 @@ public:
+     //@{
+ 
+     const Ch* GetString(bool validate = true) const { RAPIDJSON_ASSERT(IsString()); return DataString(data_, validate); }
+-    const Ch* GetDoubleString(bool validate = true) const { RAPIDJSON_ASSERT(IsDouble()); return DataString(data_, validate); }
++    //
++    // A decimal whose text is longer than the inline string and is exactly what dtoa() prints for its
++    // value is stored as the 8-byte double instead of a heap copy of the text. It keeps the inline
++    // double flags, with a length byte that no real inline string can have, so it owns no memory.
++    //
++    enum { kBinDoubleMark = 0x7F };
++    bool IsBinDouble() const {
++        return data_.f.flags == kNumberShortDoubleFlag && data_.ss.str[ShortString::LenPos] == static_cast<Ch>(kBinDoubleMark);
++    }
++    double GetBinDouble() const {
++        double d;
++        std::memcpy(&d, data_.ss.str, sizeof(d));
++        return d;
++    }
++    // Writes the decimal's text to buf (at least 32 bytes) if it is stored as a double. Returns its length.
++    SizeType FormatBinDouble(Ch* buf) const {
++        return static_cast<SizeType>(internal::dtoa(GetBinDouble(), buf, 324) - buf);
++    }
++    // The text of a binary double, in a per-thread buffer that the next call overwrites.
++    const Ch* BinDoubleText(SizeType* len) const {
++        static thread_local Ch buf[32];
++        *len = FormatBinDouble(buf);
++        buf[*len] = '\0';
++        return buf;
++    }
++    // Store the decimal as a double if that loses nothing. Returns false if it has to stay text.
++    bool TrySetBinDouble(const Ch* s, SizeType length) {
++        if (length >= 31) return false;
++        Ch tmp[32], out[32];
++        std::memcpy(tmp, s, length);
++        tmp[length] = '\0';
++        char* end;
++        double d = std::strtod(tmp, &end);
++        if (end != tmp + length || !(d - d == 0)) return false;   // not all consumed, or not finite
++        if (static_cast<SizeType>(internal::dtoa(d, out, 324) - out) != length || std::memcmp(out, s, length) != 0) return false;
++        data_.f.flags = kNumberShortDoubleFlag;
++        std::memcpy(data_.ss.str, &d, sizeof(d));
++        data_.ss.str[ShortString::LenPos] = static_cast<Ch>(kBinDoubleMark);
++        return true;
++    }
++
++    const Ch* GetDoubleString(bool validate = true) const {
++        RAPIDJSON_ASSERT(IsDouble());
++        if (IsBinDouble()) { SizeType len; return BinDoubleText(&len); }
++        return DataString(data_, validate);
++    }
+     const std::basic_string_view<Ch> GetStringView() const {
+         RAPIDJSON_ASSERT(IsString());
+         return std::basic_string_view<Ch>(DataString(data_), DataStringLength(data_));
+@@ -1952,7 +2000,11 @@ public:
+     /*! Since rapidjson permits "\\u0000" in the json string, strlen(v.GetString()) may not equal to v.GetStringLength().
+     */
+     SizeType GetStringLength() const { RAPIDJSON_ASSERT(IsString()); return DataStringLength(data_); }
+-    SizeType GetDoubleStringLength() const { RAPIDJSON_ASSERT(IsDouble()); return DataStringLength(data_); }
++    SizeType GetDoubleStringLength() const {
++        RAPIDJSON_ASSERT(IsDouble());
++        if (IsBinDouble()) { Ch buf[32]; return FormatBinDouble(buf); }
++        return DataStringLength(data_);
++    }
+ 
+     //! Set this value as a string without copying source string.
+     /*! This version has better performance with supplied length, and also support string containing null character.
+@@ -2984,6 +3036,10 @@ private:
+             data_.ss.SetLength(s.length);
+             str = data_.ss.str;
+         } else {
++            if (isdouble && TrySetBinDouble(s, s.length)) {
++                SetNoescape(noescape);
++                return;
++            }
+             data_.f.flags = isdouble? kNumberDoubleFlag : kCopyStringFlag;
+             data_.s.length = s.length;
+             str = static_cast<Ch *>(allocator.Malloc((s.length + 1) * sizeof(Ch)));
+diff --git a/src/rapidjson/prettywriter.h b/src/rapidjson/prettywriter.h
+index f3b8742..71fce6d 100644
+--- a/src/rapidjson/prettywriter.h
++++ b/src/rapidjson/prettywriter.h
+@@ -431,7 +431,10 @@ private:
+                 break;
+             default:
+                 RAPIDJSON_ASSERT(value.GetType() == kNumberType);
+-                if (value.IsDouble()) {
++                if (value.IsBinDouble()) {
++                    out.need(32);
++                    out.p += value.FormatBinDouble(out.p);
++                } else if (value.IsDouble()) {
+                     size_t len = value.GetDoubleStringLength();
+                     out.need(len);
+                     std::memcpy(out.p, value.GetDoubleString(), len);
