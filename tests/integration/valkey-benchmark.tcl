@@ -195,6 +195,87 @@ tags {"benchmark network external:skip logreqres:skip"} {
             assert_equal  {keys=50} [regexp -inline {keys=[\d]*} [r info keyspace]]
         }
 
+        test {benchmark: --rand-values sends a different value with each request} {
+            # Sequential keys give every request its own key, so each key holds
+            # the payload of exactly one request. Without the option all
+            # requests share one payload.
+            foreach {opts distinct} {{} 1 --rand-values 100} {
+                set cmd [valkeybenchmark $master_host $master_port \
+                    "-c 5 -r 100 -n 100 --sequential -t set -d 64 $opts"]
+                common_bench_setup $cmd
+                set keys [r keys *]
+                assert_equal 100 [llength $keys] "keys written with options: $opts"
+                set values {}
+                foreach key $keys {
+                    assert_equal 64 [r strlen $key] "payload size with options: $opts"
+                    lappend values [r get $key]
+                }
+                assert_equal $distinct [llength [lsort -unique $values]] "distinct values with options: $opts"
+            }
+        }
+
+        test {benchmark: --help lists --rand-values} {
+            set output [exec $::VALKEY_BENCHMARK_BIN --help 2>@1]
+            assert_match {*--rand-values*} $output
+        }
+
+        test {benchmark: --rand-values sends different data for each data placeholder} {
+            # Every placeholder of every pipelined command gets its own data,
+            # and the rest of the argument is sent as given.
+            set cmd [valkeybenchmark $master_host $master_port \
+                "-c 2 -P 5 -r 100 -n 100 --sequential -d 16 --rand-values -- set k__rand_int__ a:__data__:b:__data__"]
+            common_bench_setup $cmd
+            set keys [r keys *]
+            assert_equal 100 [llength $keys]
+            set payloads {}
+            foreach key $keys {
+                set value [r get $key]
+                assert {[regexp {^a:([0-o]{16}):b:([0-o]{16})$} $value -> first second]}
+                lappend payloads $first $second
+            }
+            assert_equal 200 [llength [lsort -unique $payloads]]
+        }
+
+        test {benchmark: --rand-values sends a given argument with 0xFF bytes unchanged} {
+            # Only __data__ gets random data. The last argument, read from
+            # stdin, is binary and is sent as given.
+            set base_cmd [valkeybenchmark $master_host $master_port \
+                "-x -c 1 -n 1 -d 8 --rand-values mset k1 __data__ k2"]
+            set cmd "printf {\\377\\377\\377\\377} | $base_cmd"
+            common_bench_setup $cmd
+            assert_equal 8 [r strlen k1]
+            binary scan [r get k2] H* hex
+            assert_equal ffffffff $hex
+        }
+
+        test {benchmark: --rand-values sends different data in the default tests} {
+            # Only the data is replaced: the keys and the fields are those sent
+            # without the option, and every value is the data of one request.
+            set cmd [valkeybenchmark $master_host $master_port \
+                "-c 5 -r 100 -n 100 --sequential -d 16 --rand-values -t set,lpush,rpush,hset,lrange_100,mset,xadd"]
+            common_bench_setup $cmd
+            assert_equal 103 [r dbsize]
+            set values [r lrange mylist 0 -1]
+            lappend values {*}[r hvals myhash]
+            foreach field [r hkeys myhash] {
+                assert {[regexp {^element:\d{12}$} $field]}
+            }
+            foreach key [r keys key:*] {
+                assert {[regexp {^key:\d{12}$} $key]}
+                lappend values [r get $key]
+            }
+            foreach entry [r xrange mystream - +] {
+                lassign [lindex $entry 1] field value
+                assert_equal myfield $field
+                lappend values $value
+            }
+            assert_equal 600 [llength $values]
+            foreach value $values {
+                assert {[regexp {^[0-o]{16}$} $value]}
+            }
+            assert_equal 600 [llength [lsort -unique $values]]
+        }
+
         test {benchmark: multiple independent sequential replacements} {
             set cmd [valkeybenchmark $master_host $master_port "-r 50 -n 1000 --sequential -- set j__rand_int__ rain ; set k__rand_1st__ rain"]
             common_bench_setup $cmd

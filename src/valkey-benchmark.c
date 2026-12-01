@@ -120,6 +120,7 @@ static struct config {
     long long previous_tick;
     int keysize;
     int datasize;
+    bool rand_values; /* send different random data in each request */
     int replace_placeholders;
     long long keyspacelen;
     int sequential_replacement;
@@ -182,6 +183,24 @@ static struct placeholders {
     size_t *indices[PLACEHOLDER_COUNT]; /* pointer to indices for each placeholder */
     size_t *index_data;                 /* allocation holding all index data */
 } placeholders;
+
+/* Location of data of the size given by -d within the arguments of a command
+ * that is not RESP encoded yet. */
+typedef struct dataArg {
+    int arg;       /* argument that holds the data */
+    size_t offset; /* location of the data in that argument */
+} dataArg;
+
+/* Locations of the data of the size given by -d, stored when the data is put
+ * in a command, so that no other part of the command is taken for data. With
+ * --rand-values, each request gets new random data there. */
+static struct dataPlaceholders {
+    size_t len;       /* length of the data */
+    size_t count;     /* number of locations in the command */
+    size_t *indices;  /* locations within the RESP encoded command buffer */
+    size_t arg_count; /* number of locations in the command being built */
+    dataArg *args;    /* locations within the arguments of that command */
+} data_placeholders;
 
 /* Sequence keys for dataset command generation */
 static _Atomic uint64_t dataset_seq_key[PLACEHOLDER_COUNT] = {0};
@@ -490,6 +509,39 @@ void initPlaceholders(const char *cmd, size_t cmd_len) {
     return;
 }
 
+/* Returns the location of argument 'arg' in the RESP encoded command 'cmd'. */
+static size_t respArgIndex(const char *cmd, int arg) {
+    const char *p = strchr(cmd, '\n') + 1; /* skip "*<argc>\r\n" */
+    for (int i = 0;; i++) {
+        char *end;
+        size_t len = strtoull(p + 1, &end, 10); /* "$<len>\r\n" */
+        p = end + 2;
+        if (i == arg) return p - cmd;
+        p += len + 2;
+    }
+}
+
+/* Stores that argument 'arg' of the command being built has data of the size
+ * given by -d at 'offset'. */
+static void addDataArg(int arg, size_t offset) {
+    data_placeholders.args = zrealloc(data_placeholders.args,
+                                      sizeof(dataArg) * (data_placeholders.arg_count + 1));
+    data_placeholders.args[data_placeholders.arg_count].arg = arg;
+    data_placeholders.args[data_placeholders.arg_count].offset = offset;
+    data_placeholders.arg_count++;
+}
+
+/* Stores that the RESP encoded command buffer has data of the size given by
+ * -d at 'index'. Only --rand-values uses the locations. */
+static void addDataPlaceholder(size_t index) {
+    if (!config.rand_values) return;
+    data_placeholders.indices = zrealloc(data_placeholders.indices,
+                                         sizeof(size_t) * (data_placeholders.count + 1));
+    data_placeholders.indices[data_placeholders.count++] = index;
+    /* config.datasize is the size given by -d while the commands are built */
+    data_placeholders.len = config.datasize;
+}
+
 /* Batched per-thread accounting for config.requests_finished. A relaxed
  * fetch_add per completed command from every thread turns the counter's
  * cache line into a process-wide contention point at high rates (the same
@@ -580,6 +632,25 @@ static void replacePlaceholders(char *cmd_data, int cmd_count) {
             size_t count = placeholders.count[placeholder];
             _Atomic uint64_t *key_counter = &seq_key[placeholder];
             replacePlaceholder(indices, count, cmd, key_counter);
+        }
+    }
+}
+
+/* Fills the data placeholders of each command with new random data, using the
+ * same characters as genBenchmarkRandomData. */
+static void replaceDataPlaceholders(char *cmd_data, int cmd_count) {
+    for (int cmd_index = 0; cmd_index < cmd_count; cmd_index++) {
+        char *cmd = cmd_data + cmd_index * placeholders.cmd_len;
+
+        for (size_t i = 0; i < data_placeholders.count; i++) {
+            char *data = cmd + data_placeholders.indices[i];
+            uint64_t bits = 0;
+            for (size_t j = 0; j < data_placeholders.len; j++) {
+                /* rand62() returns enough bits for ten characters */
+                if (j % 10 == 0) bits = rand62();
+                data[j] = '0' + (bits & 63);
+                bits >>= 6;
+            }
         }
     }
 }
@@ -995,6 +1066,9 @@ static void writeHandler(aeEventLoop *el, int fd, void *privdata, int mask) {
             /* Standard mode */
             if (config.replace_placeholders) {
                 replacePlaceholders(c->obuf + c->prefixlen, config.pipeline);
+            }
+            if (config.rand_values) {
+                replaceDataPlaceholders(c->obuf + c->prefixlen, config.pipeline);
             }
         }
 
@@ -1428,9 +1502,11 @@ static void benchmarkSequence(const char *title, char *cmd, int len, int seqlen)
     if (config.rps_histogram) hdr_close(config.rps_histogram);
 }
 
-/* Benchmark a single RESP-encoded command of length len. */
+/* Benchmark a single RESP-encoded command of length len. The data placeholders
+ * stored for it are dropped afterwards, as the next command has its own. */
 static void benchmark(const char *title, char *cmd, int len) {
     benchmarkSequence(title, cmd, len, 1);
+    data_placeholders.count = 0;
 }
 
 /* Thread functions. */
@@ -1751,6 +1827,13 @@ static void cleanupDataset(void) {
 static void addRespCommandToSequence(sds *sds_args, size_t *argvlen, int start, int end, int repeat, sds *cmd_seq, int *seq_len) {
     char *cmd = NULL;
     int len = valkeyFormatCommandArgv(&cmd, end - start, (const char **)sds_args + start, argvlen + start);
+    /* store where the data of the arguments is in each copy of the command */
+    for (size_t i = 0; i < data_placeholders.arg_count; i++) {
+        dataArg *data = &data_placeholders.args[i];
+        size_t index = sdslen(*cmd_seq) + respArgIndex(cmd, data->arg) + data->offset;
+        for (int j = 0; j < repeat; j++) addDataPlaceholder(index + (size_t)j * len);
+    }
+    data_placeholders.arg_count = 0;
     for (int j = 0; j < repeat; j++) {
         *cmd_seq = sdscatlen(*cmd_seq, cmd, len);
     }
@@ -1880,6 +1963,8 @@ int parseOptions(int argc, char **argv) {
             config.datasize = atoi(argv[++i]);
             if (config.datasize < 1) config.datasize = 1;
             if (config.datasize > 1024 * 1024 * 1024) config.datasize = 1024 * 1024 * 1024;
+        } else if (!strcmp(argv[i], "--rand-values")) {
+            config.rand_values = true;
         } else if (!strcmp(argv[i], "-P")) {
             if (lastarg) goto invalid;
             config.pipeline = atoi(argv[++i]);
@@ -2089,7 +2174,7 @@ usage:
 
 
     printf(
-        "%s%s%s%s%s%s", /* Split to avoid strings longer than 4095 (-Woverlength-strings). */
+        "%s%s%s%s%s%s%s", /* Split to avoid strings longer than 4095 (-Woverlength-strings). */
         "Usage: valkey-benchmark [OPTIONS] [--] [COMMAND ARGS...]\n\n"
         "Simulates sending commands using multiple clients. The utility provides a\n"
         "default set of tests. You can run a subset of the tests using the -t option or\n"
@@ -2134,6 +2219,9 @@ usage:
         "                    of pre-warmup completions may carry into the counted\n"
         "                    total at the warmup boundary.\n"
         " -d <size>          Data size of SET/GET value in bytes (default 3)\n"
+        " --rand-values      Send different random data of the size given by -d in each\n"
+        "                    request, instead of the same data in all requests. This\n"
+        "                    applies to the values of the default tests and to __data__.\n",
         " --dbnum <db>       SELECT the specified db number (default 0)\n"
         " -3                 Start session in RESP3 protocol mode.\n"
         " --threads <num>    Enable multi-thread mode.\n"
@@ -2413,6 +2501,7 @@ int main(int argc, char **argv) {
     aeCreateTimeEvent(config.el, 1, showThroughput, NULL, NULL);
     config.keepalive = 1;
     config.datasize = 3;
+    config.rand_values = false;
     config.pipeline = 1;
     config.replace_placeholders = 0;
     config.keyspacelen = 0;
@@ -2580,6 +2669,7 @@ int main(int argc, char **argv) {
                 for (int j = 1; j < num_parts; j++) {
                     char data[config.datasize];
                     genBenchmarkRandomData(data, config.datasize);
+                    addDataArg(i - start, sdslen(newarg));
                     newarg = sdscatlen(newarg, data, config.datasize);
                     newarg = sdscatlen(newarg, parts[j], sdslen(parts[j]));
                 }
@@ -2713,6 +2803,8 @@ int main(int argc, char **argv) {
         } while (config.loop);
         sdsfree(cmd_seq);
         sdsfreesplitres(sds_args, argc);
+        zfree(data_placeholders.indices);
+        zfree(data_placeholders.args);
 
         sdsfree(title);
         if (config.server_config != NULL) freeServerConfig(config.server_config);
@@ -2736,6 +2828,7 @@ int main(int argc, char **argv) {
 
         if (test_is_selected("set")) {
             len = valkeyFormatCommand(&cmd, "SET key%s:__rand_int__ %s", tag, data);
+            addDataPlaceholder(respArgIndex(cmd, 2));
             benchmark("SET", cmd, len);
             free(cmd);
         }
@@ -2754,12 +2847,14 @@ int main(int argc, char **argv) {
 
         if (test_is_selected("lpush")) {
             len = valkeyFormatCommand(&cmd, "LPUSH mylist%s %s", tag, data);
+            addDataPlaceholder(respArgIndex(cmd, 2));
             benchmark("LPUSH", cmd, len);
             free(cmd);
         }
 
         if (test_is_selected("rpush")) {
             len = valkeyFormatCommand(&cmd, "RPUSH mylist%s %s", tag, data);
+            addDataPlaceholder(respArgIndex(cmd, 2));
             benchmark("RPUSH", cmd, len);
             free(cmd);
         }
@@ -2784,6 +2879,7 @@ int main(int argc, char **argv) {
 
         if (test_is_selected("hset")) {
             len = valkeyFormatCommand(&cmd, "HSET myhash%s element:__rand_int__ %s", tag, data);
+            addDataPlaceholder(respArgIndex(cmd, 3));
             benchmark("HSET", cmd, len);
             free(cmd);
         }
@@ -2811,6 +2907,7 @@ int main(int argc, char **argv) {
         if (test_is_selected("lrange") || test_is_selected("lrange_100") || test_is_selected("lrange_300") ||
             test_is_selected("lrange_500") || test_is_selected("lrange_600")) {
             len = valkeyFormatCommand(&cmd, "LPUSH mylist%s %s", tag, data);
+            addDataPlaceholder(respArgIndex(cmd, 2));
             benchmark("LPUSH (needed to benchmark LRANGE)", cmd, len);
             free(cmd);
         }
@@ -2848,6 +2945,7 @@ int main(int argc, char **argv) {
                 cmd_argv[i + 1] = data;
             }
             len = valkeyFormatCommandArgv(&cmd, 21, cmd_argv, NULL);
+            for (i = 2; i < 21; i += 2) addDataPlaceholder(respArgIndex(cmd, i));
             benchmark("MSET (10 keys)", cmd, len);
             free(cmd);
             sdsfree(key_placeholder);
@@ -2868,6 +2966,7 @@ int main(int argc, char **argv) {
 
         if (test_is_selected("xadd")) {
             len = valkeyFormatCommand(&cmd, "XADD mystream%s * myfield %s", tag, data);
+            addDataPlaceholder(respArgIndex(cmd, 4));
             benchmark("XADD", cmd, len);
             free(cmd);
         }
@@ -2924,6 +3023,7 @@ int main(int argc, char **argv) {
     freeCliConnInfo(config.conn_info);
     if (config.server_config != NULL) freeServerConfig(config.server_config);
     resetPlaceholders();
+    zfree(data_placeholders.indices);
     cleanupDataset();
 
     /* Clean up command template */
