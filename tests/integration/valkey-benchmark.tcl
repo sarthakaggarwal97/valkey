@@ -82,7 +82,8 @@ tags {"benchmark network external:skip logreqres:skip"} {
 
             # ping total calls are 2*issued commands per test due to PING_INLINE and PING_MBULK
             assert_match  {*calls=200,*} [cmdstat ping]
-            assert_match  {*calls=100,*} [cmdstat set]
+            # set total calls are 2*issued commands per test due to SET and SET IFEQ
+            assert_match  {*calls=200,*} [cmdstat set]
             assert_match  {*calls=100,*} [cmdstat get]
             assert_match  {*calls=100,*} [cmdstat incr]
             # lpush total calls are 2*issued commands per test due to the lrange tests
@@ -99,6 +100,41 @@ tags {"benchmark network external:skip logreqres:skip"} {
             assert_match  {*calls=100,*} [cmdstat mset]
             # assert one of the non benchmarked commands is not present
             assert_match {} [cmdstat rpoplpush]
+        }
+
+        test {benchmark: setifeq} {
+            # Log every command, to read back what the benchmark sends.
+            set threshold [lindex [r config get commandlog-execution-slower-than] 1]
+            r config set commandlog-execution-slower-than 0
+            r commandlog reset slow
+            set cmd [valkeybenchmark $master_host $master_port "-c 5 -n 10 -d 8 -t setifeq"]
+            set output [common_bench_setup $cmd]
+            set sent {}
+            foreach entry [r commandlog get -1 slow] {
+                set argv [lindex $entry 3]
+                if {[string equal -nocase SET [lindex $argv 0]]} {
+                    lappend sent $argv
+                }
+            }
+            r config set commandlog-execution-slower-than $threshold
+            r commandlog reset slow
+
+            assert_match {*====== SET IFEQ ======*} $output
+            assert_match {*calls=10,*} [cmdstat set]
+            # assert one of the non benchmarked commands is not present
+            assert_match {} [cmdstat get]
+
+            # Each request is SET key <data> IFEQ <data>, where the -d payload
+            # is both the new value and the comparison value.
+            assert_equal 10 [llength $sent]
+            foreach argv $sent {
+                assert_equal 5 [llength $argv] "sent: $argv"
+                lassign $argv -> key value option comparison
+                assert_equal key:__rand_int__ $key "sent: $argv"
+                assert_equal 8 [string length $value] "sent: $argv"
+                assert_equal IFEQ [string toupper $option] "sent: $argv"
+                assert_equal $value $comparison "sent: $argv"
+            }
         }
 
         test {benchmark: multi-thread set,get} {
