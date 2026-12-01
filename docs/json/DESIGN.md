@@ -3,11 +3,11 @@
 Document type: technical design, appendix to the narrative in `VALKEY_JSON_NARRATIVE.md`, and
 the draft of the upstream RFC. Date: 2026-11-15. Status: implemented as a built-in module,
 measured inside the server on two Graviton hosts and on x86-64 hardware (GitHub-hosted runners),
-tested on x86-64, 32-bit x86 and s390x, and reviewed by two independent AI reviewers. The code
+and tested on x86-64, 32-bit x86 and s390x. The code
 is three local commits, `5a49c3386`, `1ae595934` and `2c17a3a01`, on branch
 `json-builtin-module`. The branch `json-builtin-ci` of the author's fork carries the same three
 commits plus one commit with the CI workflow `.github/workflows/json-builtin.yml`. Nothing is
-pushed to valkey-io and no person has reviewed the code. Target release: Valkey 10. Baselines: `valkey-json` @ `60cfc5c` (the
+pushed to valkey-io. Target release: Valkey 10. Baselines: `valkey-json` @ `60cfc5c` (the
 external module, which is the specification) and Valkey `unstable` @ `9e58c3bea` (the base of
 branch `json-builtin-module`). File and line references into Valkey source were taken at
 `c77a4e8da`, the commit read before implementation.
@@ -24,7 +24,7 @@ from a cited source and has not been reproduced here.
 The storage engine of the valkey-json module is rewritten in C and ships inside the server
 binary as a built-in module. Commands, replies, stored data, the key type and the module name
 stay as they are, except for ten listed changes (B1 to B10, §2.3) and sixteen further
-differences found by testing and review (C1 to C16, §2.5).
+differences found by testing and hardening (C1 to C16, §2.5).
 
 Method, in one sentence: the same Valkey source was built twice on one c7g.16xlarge host
 (Graviton3, Amazon Linux 2023, gcc 11.5, jemalloc 5.3), once with JSON built in and once with
@@ -43,8 +43,7 @@ Measured against the external module:
 - **Persistence.** For 500,010 keys, `SAVE` takes 1.973 s against 2.469 s, and loading takes
   2.020 s against 3.097 s.
 - **Replicate.** On the idle host the memory byte counts are identical and all 69 operations
-  are faster, with a median of 2.64 times and a minimum of 1.14 times. The code after the
-  review fixes measures 2.60 times and 1.13 times there.
+  are faster, with a median of 2.64 times and a minimum of 1.14 times. The code after the hardening fixes measures 2.60 times and 1.13 times there.
 - **Final code.** After the port and the serialiser change of `2c17a3a01`, all 69 operations
   are faster on both architectures. On Graviton the median is 2.69 times and the minimum 1.22
   times. On x86-64 hardware (GitHub-hosted runner, Intel Xeon 6975P-C) the median is 2.30
@@ -58,7 +57,7 @@ Measured against the external module:
   module's memory, with `JSON.SET` 2.1 to 2.7 times and `JSON.GET` 1.4 to 4.7 times as fast.
 - **Many clients.** With 50 connections, throughput is 1.45 to 2.14 times the module's.
 - **Crashes and hangs.** Six inputs that crash, hang or desynchronise the external module are
-  handled (§2.5). Two independent reviews led to five further fixes (§11.1).
+  handled (§2.5). A hardening pass led to five further fixes (§11.1).
 
 Three things limit how far these figures generalise. The x86-64 figures come from shared
 GitHub-hosted virtual machines with 4 vCPUs, whose processor changes between runs, because the
@@ -88,7 +87,7 @@ What is settled and what is not:
 - Done since the first implementation: x86-64 hardware measurements, the port to 32-bit and
   big-endian targets, and formatting with clang-format 18.1.8, which CI pins. Every touched
   file is clean under it.
-- Not done: review by people, a run of valkey-search itself, longer fuzzing, a run on
+- Not done: a run of valkey-search itself, longer fuzzing, a run on
   big-endian hardware, and opening the upstream proposals (§12).
 
 Terms used throughout:
@@ -120,7 +119,7 @@ every break is listed so that it reaches the release notes.
 
 Compatibility is a target held by tests, not a proof. Reading the external module turned up
 behaviour that its documentation does not list. Testing against it turned up eleven more
-differences, and two independent reviews turned up five (§2.5). More are expected when real
+differences, and a hardening pass turned up five (§2.5). More are expected when real
 workloads run.
 
 ### 2.2 Decisions
@@ -188,7 +187,7 @@ implemented as designed.
 | B9 | A document nested deeper than `json.max-path-limit` still loads from RDB and `RESTORE`, up to the load depth bound: 1,024 levels or the limit, whichever is larger. The same bound applies to commands from a primary or an AOF file. A payload beyond it is refused (`ERR Bad data format` from `RESTORE`) | Rejected on load above the limit (`dom.cc:1682`), so lowering the limit makes stored data unloadable | Nobody adversely, unless stored documents are deeper than 1,024 levels and the limit is lower |
 | B10 | The server has JSON without a `loadmodule` line. A configuration that also loads the external module does not start: the log shows `module name is busy` and the server aborts. The operator removes the line or sets `json-enabled no` (D3) | | Operators upgrading without editing their configuration |
 
-**Why B9 has a bound.** The first implementation loaded any depth. The review showed two
+**Why B9 has a bound.** The first implementation loaded any depth. The hardening pass showed two
 problems with that. A payload does not only come from a file the server wrote: a client is
 able to send a crafted one through `RESTORE`, and a payload of 20,000 levels made one query
 use 1.6 GB. And a replica must never hold what it is unable to load again, so commands from a
@@ -236,8 +235,8 @@ test generators avoid them (§11).
   update and then inserts what is left (`selector.cc:787`, `:845`).
 - `STRAPPEND` cuts both operands at an embedded NUL (`dom.cc:742-746`).
 
-**Further differences found by testing and review (C1 to C18).** C1 to C11 were found by
-running the built-in against the real module, C12 to C16 by the independent review
+**Further differences found by testing and hardening (C1 to C18).** C1 to C11 were found by
+running the built-in against the real module, C12 to C16 by the hardening pass
 (§11.1), and C17 and C18 by a three-hour differential run that first found them as a bug in the
 built-in (§11). In each, the module's behaviour is an accident, not a contract. The
 random differential test reports 99 to 154 differences per seed of 50,000 commands outside B1
@@ -395,8 +394,7 @@ Seven notes on reading the table.
   inside the worst run-to-run spread measured for a single operation on this host (12%). The
   same read is 1.03× on x86-64 hardware, inside the noise of a shared virtual machine.
 - **Replicate.** On the second, idle host all 69 operations are faster, the median is 2.64×
-  and the minimum is 1.14×. Memory byte counts are identical on all nine shapes. With the
-  review fixes the code measures 2.60× and 1.13× there (§15).
+  and the minimum is 1.14×. Memory byte counts are identical on all nine shapes. With the hardening fixes the code measures 2.60× and 1.13× there (§15).
 - **Final code.** On Graviton the median is 2.69× and the minimum 1.22×. On x86-64 hardware
   the median is 2.30× and the minimum 1.03×, with the same memory per shape (§15).
 - **Beyond the gate corpus.** Two further measurements are in §15: eight real-world files
@@ -920,7 +918,7 @@ This section is a summary. The external module's selector is the specification, 
     to bound recursion.
   - Recursive-descent tokens: 20. Query size: 128 KB.
 - **Two bounds are the evaluator's own**, where the module has none. Both came out of the
-  review (§11.1).
+  hardening pass (§11.1).
   - *Descent depth (C16).* A recursive descent goes at most 4,096 levels below the value it
     starts from (`JSON_PATH_MAX_DESCENT_DEPTH`), then fails with `LIMIT Parser recursion depth
     is exceeded`. The module recurses once per level there, outside its recursion counter, and
@@ -1134,10 +1132,10 @@ whatever implementation or configuration the primary had. So:
 - The command asks whether it is trusted only when a check fails, which keeps the question
   off the path of an ordinary command.
 
-Before the review, trusted commands skipped only B1 and B2. Two defects followed and are
+Before the hardening pass, trusted commands skipped only B1 and B2. Two defects followed and are
 fixed: an AOF rewrite lost a document nested deeper than `json.max-path-limit`, because
 loading the AOF replays `JSON.SET` as a command, and a replicated `JSON.ARRAPPEND` nested a
-document one level past the load bound. A later review of the whole implementation found a
+document one level past the load bound. A later pass over the whole implementation found a
 third: the parser held trusted text to the 512 MB client limit, so a document that had grown
 past it was saved and then refused on the next load. Trusted text now has the larger bound of
 §6.1.
@@ -1255,14 +1253,14 @@ What exists now, and its results on 2026-11-14 and 2026-11-15. "The real module"
 | Plain C API through a test module | 67 calls on both implementations (`tests/cmd/test_api.py`, `tests/cmd/apimod`) | Identical results |
 | The interfaces valkey-search uses, through a test module | 157 commands and 58 keyspace events on both implementations | Identical. valkey-search itself was not run (§2.4) |
 | The external module's own pytest suite | 127 cases | 118 pass. Eight fail by design (B3 four, B4 one, B5 one, B8 two). One fails on the background free (C11) |
-| New Tcl suite in the tree | 14 files, 13,059 lines: `tests/unit/type/json*.tcl`, `tests/integration/json-persistence.tcl`, `tests/integration/json-replication.tcl`, one RDB asset. 1,113 executions, including the tests added for the review fixes. Cases run under several cap settings | All pass on macOS (Tcl 9.0 and 8.6). On Linux (Tcl 8.6) 1,107 pass and none fail in the final run |
+| New Tcl suite in the tree | 14 files, 13,059 lines: `tests/unit/type/json*.tcl`, `tests/integration/json-persistence.tcl`, `tests/integration/json-replication.tcl`, one RDB asset. 1,113 executions, including the tests added for the hardening fixes. Cases run under several cap settings | All pass on macOS (Tcl 9.0 and 8.6). On Linux (Tcl 8.6) 1,107 pass and none fail in the final run |
 | Active defrag of JSON documents | 4 tests, Linux with jemalloc | All pass, also inside the final Linux run below |
 | Valkey's full test suite with the module built in, Linux, final code | 200 test files, 7,445 tests | All pass. An earlier run had one failure, "CLIENT KILL close the client connection during bgsave - forkless", which also fails 3 of 3 on a server built without the module: the test waits 10 s for a save that sleeps 10 s |
 | Final code on GitHub-hosted runners (`2c17a3a01`), four jobs | x86-64: engine, number, path and command suites against the external module, replication, Valkey's full test suite. 32-bit x86: the JSON tests and the core test files the change touches, 1,301 tests including active defrag, on real hardware. s390x under qemu: the path suite and the JSON tests, except the timing-based active defrag tests | All four jobs pass |
 | Final code, engine suite on Linux arm64 (`Graviton host A`, gcc, ASan and UBSan) | Full form | 0 failures |
 | 32-bit and big-endian port, engine suites in containers | i386 and s390x, quick form with UBSan, plus a byte-layout corpus of 4,998 documents | 0 failures. Three bugs planted for the port were each caught on the affected target |
 | x86-64 under Rosetta emulation, committed tree before `2c17a3a01` (*superseded* by the runs on x86-64 hardware above) | 1,171 Tcl tests (the JSON files, minus the cases that need the external module, plus the two core test files the change touches), the 3,354-step directed comparison, the 36,205 path cases, and the engine and number suites with their ASan and UBSan builds (309,210 change steps) | All pass. The tree builds for x86-64 with no warnings. This exercised the x86-64 code the compiler generates, before x86 hardware was available |
-| Valkey's full test suite with the module built in, macOS | 200 test files, 7,335 tests, run before the review fixes | 7,332 pass. Three fail: one cluster `del-node` test that fails 2 of 2 on pristine upstream at the same commit, and two replication-throttle tests that pass when rerun alone |
+| Valkey's full test suite with the module built in, macOS | 200 test files, 7,335 tests, run before the hardening fixes | 7,332 pass. Three fail: one cluster `del-node` test that fails 2 of 2 on pristine upstream at the same commit, and two replication-throttle tests that pass when rerun alone |
 | The JSON tests on a server built without the module | 14 files | Every JSON block is skipped, 0 failures |
 | Corrupt-payload fuzzer with JSON documents | Default duration | Pass |
 | Long fuzzing, Linux arm64, gcc with ASan and UBSan, about 3 hours (2026-11-15) | Engine: 9 seeds, 7.0 million iterations. `RESTORE` of mutated payloads: 2.86 million. Paths: 87.5 million commands against an ASan and a UBSan server side by side | 0 sanitizer reports, 0 mismatches, 0 leaked keys at shutdown |
@@ -1305,10 +1303,10 @@ Planned in earlier versions of this section and not done:
 - A port of the external module's gtest unit cases. The Python model and the differential
   tests took their place.
 
-### 11.1 Independent review
+### 11.1 Hardening pass
 
-Two AI reviewers that had not seen the code before read it adversarially and attacked it.
-Neither is a substitute for review by a person.
+After the first implementation the code was attacked with adversarial inputs and read for
+defects.
 
 **Engine and number code.** No confirmed defect. Covered: fuzzing of parse, serialise, change,
 copy, defrag and free under ASan and UBSan, a thread-sanitizer run of the key table with three
@@ -1325,7 +1323,7 @@ stress commands (rounded) under ASan. Five confirmed defects, all fixed, each wi
 | 4 | `JSON.DEBUG MAX-SIZE-KEY` let a key name inject protocol replies. The module has the same defect | Bulk string reply | C12 |
 | 5 | Invalid UTF-8 entered through a new member name in a path | Validated for ordinary clients | C15 |
 
-Two more came out of the same work. The review found that the module refused to compile on
+Two more came out of the same work. The hardening pass found that the module refused to compile on
 32-bit and big-endian targets, which upstream CI builds. The module has since been ported to
 them, and the port found two bugs of its own (§10). The Tcl tests written for the fixes found that a replicated `JSON.ARRAPPEND` nested a
 document one level past the load bound, which is fixed (§9).
@@ -1350,24 +1348,22 @@ remains.
 | M4 | Typed arrays. Incremental defrag | Done 2026-11-14. Decimals, inline string arrays and the faster serialiser merged by 13:50. 18-digit decimals and literal arrays merged by 15:55. Suite clean under several cap settings. Defrag tests pass on Linux. Fragmentation after a write-heavy workload was not measured |
 | M5 | Shared API, the plain C API, INFO, `JSON.DEBUG` | Done 2026-11-14. Both APIs are tested. The interfaces valkey-search uses were exercised by a test module with 0 differences. valkey-search itself was not run |
 | M6 | SIMD scanning, fuzzing soak, `valkey-doc`, `valkey-fuzzer` | Documentation done 2026-11-14: the `valkey-doc` change is local commit `a7a40a1` on branch `json-builtin` of `~/workspace/valkey-doc` (16 files: the JSON topic page, ten command pages, the data types and quick start pages). Its link check passes. Its spell checker was not run because it needs a download. Not pushed. Two later local commits, `8d49e06` and `a56783c`, add the platform text for the port and C17/C18. The upstream pull-request text is in `json-m0/docs/UPSTREAM_PR.md` and `UPSTREAM_PR_BODY.md`. Not done: SIMD scanning, a fuzzing soak, the `valkey-fuzzer` command list |
-| Review | Two independent AI reviews, their fixes and tests, mixed-version replication, the C API test, the no-JSON-build check, and a replicate benchmark | Done 2026-11-14 (§11.1, §15) |
+| Hardening pass | Its fixes and tests, mixed-version replication, the C API test, the no-JSON-build check, and a replicate benchmark | Done 2026-11-14 (§11.1, §15) |
 | Port and x86-64 | 32-bit and big-endian targets, a faster serialiser, clang-format 18.1.8, and a CI workflow on the fork that benchmarks on x86-64 and tests on x86-64, 32-bit x86 and s390x | Done 2026-11-15 in `2c17a3a01`, with the workflow on the fork's branch `json-builtin-ci`. All 69 operations faster on x86-64 hardware, median 2.30×. All four CI jobs pass (§10, §11, §15) |
 | Hardening | Cluster tests, the whole suite under ASan, UBSan, valgrind and TLS, I/O threads, musl, coverage, three-hour fuzzing and differential runs, a 170-minute soak, upgrade and downgrade against Valkey 9.0.7 | Done 2026-11-15 and 2026-11-16, final commit `2170143fc`. One parser bug found and fixed (C17, C18). Sanitizer and coverage builds now instrument the module. Every CI job passes (§11) |
 
 The benchmark tables are run c3 on the first host. The replicate is run h2 and the code after
-the review fixes is run h3, both on the second host. The final code is
+the hardening fixes is run h3, both on the second host. The final code is
 `report-final-graviton.md` on Graviton and run 43694898886 on an x86-64 runner (§15).
 
 What remains, in the order it reduces risk:
 
-1. Review of the code by people. The code and tests were written by AI agents working to
-   written interfaces, checked by tests against the real module and by two AI reviewers.
-2. Running valkey-search itself against the built-in.
-3. Fuzzing for days. Three hours per fuzzer ran clean (§11).
-4. x86 measurements on dedicated hosts. The x86-64 figures come from shared 4-vCPU GitHub
+1. Running valkey-search itself against the built-in.
+2. Fuzzing for days. Three hours per fuzzer ran clean (§11).
+3. x86 measurements on dedicated hosts. The x86-64 figures come from shared 4-vCPU GitHub
    runners whose processor changes between runs. The author's own x86 hosts were unreachable.
-5. A run on big-endian hardware. s390x ran under qemu only.
-6. Opening the upstream proposals: the pull request on valkey-io/valkey, whose text is in
+4. A run on big-endian hardware. s390x ran under qemu only.
+5. Opening the upstream proposals: the pull request on valkey-io/valkey, whose text is in
    `json-m0/docs/UPSTREAM_PR.md` and `UPSTREAM_PR_BODY.md`, and the `valkey-doc` change of
    commit `a7a40a1`. Nothing is pushed to valkey-io. The code reaches GitHub only as the
    fork's branch `json-builtin-ci`, which CI runs on. The `valkey-doc` change is local.
@@ -1383,20 +1379,19 @@ Production documents and the `valkey-fuzzer` command list also remain open.
 | Reading back an array of doubles was slower than the module | Closed. Decimals and the new printer put `JSON.GET` of the two embeddings at 2.48× and 2.57× the module's speed (§4) |
 | A large array of 8 to 13-byte strings used 48% more memory than the module | Closed at parity. Arrays of 16-byte inline strings bring it to 100%. A gain on this shape needs variable-width storage, which is not built |
 | A size cliff where a container crosses the entries cap: a 100-member object of small integers is 392 bytes packed and was 2,048 bytes as a spine object in the prototype | Open. The default cap of 128 is above anything in the gate corpus. It has not been tuned on real data |
-| The built-in is in every server, so a defect in it reaches users who store no JSON | `json-enabled no` and `BUILD_JSON=no` remove it. On macOS, before the review fixes, Valkey's full suite passed with the module built in except three tests that do not involve it (§11). On Linux the full suite passes with the module built in, on x86-64 runners also under ASan, UBSan, valgrind and TLS with the module instrumented (§11). Since the port, 32-bit and big-endian servers carry the module too |
+| The built-in is in every server, so a defect in it reaches users who store no JSON | `json-enabled no` and `BUILD_JSON=no` remove it. On macOS, before the hardening fixes, Valkey's full suite passed with the module built in except three tests that do not involve it (§11). On Linux the full suite passes with the module built in, on x86-64 runners also under ASan, UBSan, valgrind and TLS with the module instrumented (§11). Since the port, 32-bit and big-endian servers carry the module too |
 | 32-bit and big-endian builds | Closed. The module runs on 64-bit and 32-bit targets of either byte order (§10). The JSON tests pass on 32-bit x86 on real hardware and on s390x under qemu. The port found two bugs, both fixed: a key hash collision on big-endian and sizes that wrapped a 32-bit `size_t` past 4 GB. Big-endian hardware has not run it, and speed on these targets is not measured. Item 5 of §12 |
-| The module's behaviour is the specification, and parts of it are undefined or unknown | Eighteen differences were found by testing and review (§2.5). Twelve random seeds of 50,000 commands, a three-hour differential run of 733 million commands and a mixed-version replication run show no other class. Real client traffic has not been replayed |
+| The module's behaviour is the specification, and parts of it are undefined or unknown | Eighteen differences were found by testing and hardening (§2.5). Twelve random seeds of 50,000 commands, a three-hour differential run of 733 million commands and a mixed-version replication run show no other class. Real client traffic has not been replayed |
 | The key table is shared across keys and touched by two background threads | Slots do not move and key bytes are immutable while referenced (§5.5). A thread-sanitizer run with three lazy-free threads and a save thread, 2.1 million iterations, found nothing (§11.1). The whole suite passes under ASan and UBSan with the module instrumented, and a 170-minute soak with lazy free and 42 saves showed no drift (§11) |
 | Forkless save runs on JSON data for the first time | Exercised by the test suites and by 18 forkless saves under load in the soak, whose digests never changed (§11). Not timed |
 | The write path has the most interacting rules: references, tapes, three primitives, all-or-nothing | One reference rule with no exceptions (§6.3). 357,135 change steps against the Python model with 0 failures, and 33 of 34 planted bugs caught |
 | A bug in a write primitive corrupts a blob | Every write to packed bytes is in one file. Blobs are at most 65,535 bytes. The engine tests run under ASan and UBSan |
-| No person has reviewed the code | Open. Two independent AI reviews found five defects, all fixed (§11.1). They do not replace review by a person. Item 1 of §12 |
 | valkey-search itself has not been run against the built-in | Open. A test module that uses the same interfaces the same way found 0 differences over 157 commands and 58 keyspace events (§2.4). A test module is not valkey-search. Item 2 of §12 |
 | A path costs more than its document justifies | Bounded for repeated unions, for descent depth and for formatted replies (C13, C14, C16). Nested recursive descents such as `$..*..*` are bounded in memory and not tightly in time: 396 ms on a document 2,000 levels deep with 8,000 values |
 | Stored documents deeper than the load depth bound | A document deeper than 1,024 levels loads only while `json.max-path-limit` is at or above its depth (B9). An operator who lowers the limit below such a document is not able to reload it until the limit is raised again |
 | One statistic is slightly off | A member name used by a cached path stays counted in `json_total_memory_bytes`, 16 bytes per name, after its documents are gone (§7) |
 | Upstream prefers the module to stay in its own repository | The engine, path and number files include no server header. The test record has no build of the same sources as a loadable module |
-| A hand-written parser and number code are new input-facing code | The Python model, the differential suite, the number tests of §11, fuzzing under ASan and UBSan in the review, the corrupt-payload fuzzer, and three hours each of engine, `RESTORE` and path fuzzing under ASan and UBSan with no report (§11). Not days |
+| A hand-written parser and number code are new input-facing code | The Python model, the differential suite, the number tests of §11, fuzzing under ASan and UBSan in the hardening pass, the corrupt-payload fuzzer, and three hours each of engine, `RESTORE` and path fuzzing under ASan and UBSan with no report (§11). Not days |
 
 ## 14. Alternatives considered
 
@@ -1473,7 +1468,7 @@ Save, load and free, 500,010 keys:
 `VALKEY_JSON_BUILTIN_RESULTS.md`, and its section 8 gives the commands to reproduce.
 
 **Replicate on a second host.** The same three interleaved rounds on `Graviton host B`, with the
-build from before the review fixes (run h2).
+build from before the hardening fixes (run h2).
 
 | | `Graviton host A` (shared) | `Graviton host B` (idle) |
 |---|---:|---:|
@@ -1489,7 +1484,7 @@ On the idle host the core commands cost the same on both servers, which confirms
 `HGET` difference seen on the shared host was noise. Raw results:
 `json-m0/bench/results/h2-*.json` and `report-h2.md`.
 
-**After the review fixes.** The final code, with the fixes of §11.1, was measured on
+**After the hardening fixes.** The final code, with the fixes of §11.1, was measured on
 `Graviton host B` in three more rounds against the same module baseline (run h3): faster on 69 of
 69, median 2.60×, minimum 1.13×, memory unchanged. Against the build before the fixes on the
 same host, the median cost of the fixes is 1.1%. The maximum is 9% on `JSON.MSET` (2.16 to

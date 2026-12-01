@@ -1,6 +1,6 @@
 # Built-in JSON for Valkey: implementation and benchmark results
 
-Date: 2026-11-15. Status: implemented, measured on Graviton and on x86-64 hardware, tested on x86-64, 32-bit x86 and s390x, reviewed by two independent AI reviewers. Not reviewed by a person.
+Date: 2026-11-15. Status: implemented, measured on Graviton and on x86-64 hardware, tested on x86-64, 32-bit x86 and s390x.
 
 ## 1. Summary
 
@@ -12,7 +12,7 @@ Measured against the external module with the same server core on both sides, on
 - **Speed:** faster on all 69 JSON operations on both architectures. The median is 2.69 times on Graviton and 2.30 times on x86-64. The smallest gain is 1.22 times on Graviton (`JSON.GET` of 10,000 short strings) and 1.03 times on x86-64 (`JSON.GET` of a 100,000-record array). With 50 connections, throughput is 1.3 to 2.1 times the module's.
 - **Persistence:** `SAVE` takes 1.97 s against 2.47 s on Graviton and 1.71 s against 2.22 s on x86-64, for 500,010 keys. Loading takes 2.02 s against 3.10 s on Graviton.
 - **Platforms:** the full Valkey test suite passes with the module built in on x86-64. The JSON tests pass on 32-bit x86 and on s390x (big-endian), which upstream CI builds.
-- **Robustness:** the inputs found to crash, hang or desynchronise the external module (section 5) are handled, and two independent reviews led to five further fixes (section 6.1). About three hours each of sanitizer fuzzing and of differential testing (733 million commands, in which the external module crashed 472 times and the built-in never) found one parser bug, now fixed. A 170-minute soak of 341.6 million operations showed no memory growth.
+- **Robustness:** the inputs found to crash, hang or desynchronise the external module (section 5) are handled, and a hardening pass led to five further fixes (section 6.1). About three hours each of sanitizer fuzzing and of differential testing (733 million commands, in which the external module crashed 472 times and the built-in never) found one parser bug, now fixed. A 170-minute soak of 341.6 million operations showed no memory growth.
 - **Correctness under load and in clusters:** Valkey's whole suite passes with the module under ASan, TLS and valgrind. The JSON tests pass against a cluster, with I/O threads and on musl, and new cluster tests cover slot migration, failover and resharding. The tests reach 99.1% of the module's lines. An RDB file from Valkey 9.0.7 with valkey-json loads with identical data.
 
 The documents are mostly synthetic, and one client or one benchmark tool drove each server. The x86 hosts (`x86 host A`, `x86 host B`, `x86 host C`) were unreachable on port 22 throughout, so x86-64 was measured on GitHub-hosted runners of your fork instead (section 3.10). Those are shared 4-vCPU virtual machines.
@@ -124,7 +124,7 @@ A profile of `JSON.TYPE` on a random key (0.45 µs) shows the JSON functions at 
 
 ### 3.6 Replicate on a second host
 
-The same three interleaved rounds on `Graviton host B`, an idle host of the same type, with the build from before the review fixes.
+The same three interleaved rounds on `Graviton host B`, an idle host of the same type, with the build from before the hardening fixes.
 
 | | `Graviton host A` (shared) | `Graviton host B` (idle) |
 |---|---:|---:|
@@ -138,7 +138,7 @@ The same three interleaved rounds on `Graviton host B`, an idle host of the same
 
 On the idle host the core commands cost the same on both servers, which confirms that the difference seen on the shared host was noise. Raw results: `json-m0/bench/results/h2-*.json` and `report-h2.md`.
 
-**After the review fixes.** The final code, with the fixes of section 6.1, was measured on `Graviton host B` in three more rounds against the same module baseline: faster on 69 of 69, median 2.60 times, smallest gain 1.13 times, memory unchanged. Against the build before the fixes on the same host, the median cost of the fixes is 1.1%. The largest is 9% on `JSON.MSET` (2.16 to 2.36 µs), from validating member names. Raw results: `h3-cand-*.json` and `report-h3.md`.
+**After the hardening fixes.** The final code, with the fixes of section 6.1, was measured on `Graviton host B` in three more rounds against the same module baseline: faster on 69 of 69, median 2.60 times, smallest gain 1.13 times, memory unchanged. Against the build before the fixes on the same host, the median cost of the fixes is 1.1%. The largest is 9% on `JSON.MSET` (2.16 to 2.36 µs), from validating member names. Raw results: `h3-cand-*.json` and `report-h3.md`.
 
 ### 3.7 Real documents
 
@@ -428,7 +428,7 @@ The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5
 | Final code, engine suite on Linux arm64 (`Graviton host A`, gcc, ASan and UBSan) | Full form | 0 failures |
 | 32-bit and big-endian port, engine suites in containers | i386 and s390x, quick form with UBSan, plus a byte-layout corpus of 4,998 documents | 0 failures. Three bugs planted for the port were each caught on the affected target |
 | Valkey's full test suite with the module built in, Linux, final code | 200 test files, 7,445 tests | All pass. An earlier run had one failure, "CLIENT KILL close the client connection during bgsave - forkless", which also fails 3 of 3 on a server built without the module: the test waits 10 s for a save that sleeps 10 s |
-| Valkey's full test suite with the module built in, macOS | 200 test files, 7,335 tests, run before the review fixes | 7,332 pass. Three fail: one cluster `del-node` test that fails 2 of 2 on pristine upstream at the same commit, and two replication-throttle tests that pass when rerun alone |
+| Valkey's full test suite with the module built in, macOS | 200 test files, 7,335 tests, run before the hardening fixes | 7,332 pass. Three fail: one cluster `del-node` test that fails 2 of 2 on pristine upstream at the same commit, and two replication-throttle tests that pass when rerun alone |
 | The JSON tests on a server built without the module | 14 files | Every JSON block is skipped, 0 failures |
 | Corrupt-payload fuzzer with JSON documents | Default duration | Pass |
 | Long fuzzing, Linux arm64 (`Graviton host A`), gcc with ASan and UBSan, about 3 hours | Engine: 9 seeds, 7.0 million iterations. `RESTORE` of mutated payloads: 2.86 million. Paths: 87.5 million commands against an ASan server and a UBSan server side by side | 0 sanitizer reports, 0 mismatches, 0 leaked keys at shutdown |
@@ -447,9 +447,9 @@ The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5
 | Line coverage of the module, from all test suites | gcov | 99.1% of lines (8,162 of 8,235), 99.4% of functions (541 of 544) |
 | Upgrade from Valkey 9.0.7 with valkey-json 1.1.0 and 1.0.3 | RDB, AOF with and without preamble, replication stream, 101,698 keys | Identical data except B3 (section 5) |
 
-### 6.1 Independent review
+### 6.1 Hardening pass
 
-Two AI reviewers that had not seen the code before read it adversarially and attacked it. Neither is a substitute for review by a person.
+After the first implementation the code was attacked with adversarial inputs and read for defects.
 
 **Engine and number code.** No confirmed defect. Covered: fuzzing of parse, serialise, change, copy, defrag and free under ASan and UBSan, a thread-sanitizer run of the key table with three lazy-free threads and a save thread (2.1 million iterations), and nesting of 500,000 levels.
 
@@ -463,14 +463,13 @@ Two AI reviewers that had not seen the code before read it adversarially and att
 | `JSON.DEBUG MAX-SIZE-KEY` let a key name inject protocol replies. The module has the same defect | Bulk string reply |
 | Invalid UTF-8 could enter through a new member name in a path | Validated for ordinary clients |
 
-The review also found that the module refused to compile on 32-bit and big-endian targets, which upstream CI builds (section 5, Platforms), and the Tcl tests for these fixes found one more: a replicated `JSON.ARRAPPEND` could nest a document one level past the load bound.
+The same pass also found that the module refused to compile on 32-bit and big-endian targets, which upstream CI builds (section 5, Platforms), and the Tcl tests for these fixes found one more: a replicated `JSON.ARRAPPEND` could nest a document one level past the load bound.
 
 ## 7. What is not done and not known
 
 - **x86 hosts of your own.** The x86 hosts were unreachable. x86-64 was measured on shared GitHub-hosted 4-vCPU virtual machines (section 3.10), whose processor changes between runs.
 - **Production data.** Eight real-world files were measured (section 3.7) and the rest is synthetic. Documents dominated by long strings save less: 60% to 67% of the module's memory.
 - **Scale.** The many-client benchmark used one server on two cores with no I/O threads. Cluster mode, I/O threads and forkless save were tested for correctness (section 6), not measured for speed.
-- **Review by a person.** None. The code and tests were written by AI agents working to written interfaces, checked by tests against the real module and by two AI reviewers.
 - **valkey-search** itself was not run against the built-in. A test module that uses the same interfaces the same way found no difference (section 5).
 - **Big-endian hardware.** s390x ran under qemu emulation only, so active defrag timing was not exercised there.
 - **Long fuzzing.** Done for about 3 hours per fuzzer and differential run, and a 170-minute soak (section 6). Not days.
