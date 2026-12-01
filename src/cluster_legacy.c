@@ -3368,11 +3368,11 @@ void clusterUpdateSlotsConfigWith(clusterNode *sender, uint64_t senderConfigEpoc
              * possible the epoch on the target after bumping is <= our epoch.
              * This would normally cause our node to prevent the topology change
              * from being accepted. To counter this, if our node is aware of the
-             * migration, we will accept the topology update regardless of the
-             * epoch. */
+             * migration, we will accept the topology update from the target
+             * regardless of the epoch. */
             if (isSlotUnclaimed(j) ||
                 server.cluster->slots[j]->configEpoch < senderConfigEpoch ||
-                clusterSlotFailoverGranted(j)) {
+                clusterSlotFailoverGranted(j, sender)) {
                 if (!isSlotUnclaimed(j) && !areInSameShard(server.cluster->slots[j], sender)) {
                     if (first_migrated_slot == -1) {
                         /* Delay-initialize the range of migrated slots. */
@@ -5741,6 +5741,16 @@ static inline bool nodeSupportsLightMsgHdrForModule(clusterNode *n) {
            (n->flags & CLUSTER_NODE_LIGHT_HDR_MODULE_SUPPORTED);
 }
 
+/* Return whether the payload fits in the cluster bus's 32-bit length field,
+ * including the normal message header and the in-memory send-block prefix.
+ * The normal header is larger than the light header, so this limit is safe
+ * regardless of the destination node's negotiated message format. */
+int clusterModuleMessageLengthValid(uint32_t len) {
+    size_t overhead = offsetof(clusterMsgSendBlock, data) + CLUSTERMSG_MIN_LEN +
+                      offsetof(clusterMsgModule, bulk_data);
+    return (size_t)len <= (size_t)UINT32_MAX - overhead;
+}
+
 /* Create a MODULE message block.
  *
  * If is_light is 1, then build a message block with `clusterMsgLight` struct else `clusterMsg`. */
@@ -5824,6 +5834,7 @@ int clusterSendModuleMessageToTarget(const char *target,
         if (node == NULL || node->link == NULL) return C_ERR;
     }
 
+    if (!clusterModuleMessageLengthValid(len)) return C_ERR;
     clusterSendModule(target ? node->link : NULL, module_id, type, payload, len);
     return C_OK;
 }
@@ -8332,11 +8343,10 @@ unsigned int delKeysInSlot(unsigned int hashslot, int lazy, bool propagate_del, 
     unsigned int j = 0;
     int before_execution_nesting = server.execution_nesting;
 
-    for (int i = 0; i < server.dbnum; i++) {
+    serverDb *db;
+    forEachCreatedDb(db) {
         kvstoreHashtableIterator *kvs_di = NULL;
         void *next;
-        serverDb *db = server.db[i];
-        if (db == NULL) continue;
         kvs_di = kvstoreGetHashtableIterator(db->keys, hashslot, HASHTABLE_ITER_SAFE);
         while (kvstoreHashtableIteratorNext(kvs_di, &next)) {
             robj *valkey = next;
