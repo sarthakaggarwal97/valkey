@@ -260,6 +260,12 @@ void scriptResetRun(scriptRunCtx *run_ctx) {
     }
 
     run_ctx->original_client->db = run_ctx->original_db;
+    /* A scripting engine that calls ValkeyModule_SelectDb() also changes the DB
+     * tracked by the caller's transaction, whose next commands run on the
+     * restored DB. */
+    if (run_ctx->original_client->flag.multi) {
+        run_ctx->original_client->mstate->transaction_db_id = run_ctx->original_db->id;
+    }
 
     run_ctx->slot = -1;
 

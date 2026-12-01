@@ -4330,7 +4330,16 @@ int VM_AvoidReplicaTraffic(void) {
  * before in order to restore the old DB number before returning. */
 int VM_SelectDb(ValkeyModuleCtx *ctx, int newid) {
     int retval = selectDb(ctx->client, newid);
-    return (retval == C_OK) ? VALKEYMODULE_OK : VALKEYMODULE_ERR;
+    if (retval != C_OK) return VALKEYMODULE_ERR;
+
+    /* Like SELECT, keep the DB tracked by the transaction in sync. It is the
+     * one ValkeyModule_GetSelectedDb() returns and the one EXEC checks the
+     * ACL permissions of the following queued commands against. */
+    if (ctx->client->flag.multi) {
+        serverAssert(ctx->client->mstate != NULL);
+        ctx->client->mstate->transaction_db_id = newid;
+    }
+    return VALKEYMODULE_OK;
 }
 
 /* Check if a key exists, without affecting its last access time.
@@ -9817,6 +9826,13 @@ void moduleNotifyKeyspaceEvent(int type, const char *event, robj *key, int dbid)
      * wrong DB for subsequent commands. */
     client *executing_client = server.executing_client;
     int origin_dbid = (executing_client != NULL) ? executing_client->db->id : -1;
+    /* A callback that calls ValkeyModule_SelectDb() also changes the DB tracked
+     * by the executing client's transaction, so save it to restore it when the
+     * callback returns. */
+    int origin_transaction_dbid = -1;
+    if (executing_client != NULL && executing_client->flag.multi) {
+        origin_transaction_dbid = executing_client->mstate->transaction_db_id;
+    }
 
     while ((ln = listNext(&li))) {
         ValkeyModuleKeyspaceSubscriber *sub = ln->value;
@@ -9843,6 +9859,9 @@ void moduleNotifyKeyspaceEvent(int type, const char *event, robj *key, int dbid)
             sub->notify_callback(&ctx, type, event, key);
             server.lazy_expire_disabled--;
             sub->active = prev_active;
+            if (origin_transaction_dbid != -1) {
+                executing_client->mstate->transaction_db_id = origin_transaction_dbid;
+            }
             moduleFreeContext(&ctx);
         }
     }

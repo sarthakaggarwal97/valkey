@@ -779,6 +779,20 @@ int NotifyCallback(ValkeyModuleCtx *ctx, int type, const char *event,
   return VALKEYMODULE_OK;
 }
 
+/* Keyspace notification callback that selects DB 1 on the context it is given
+ * when the notified key is "test.notify.selectdb", and returns without
+ * selecting the previous DB back. */
+int NotifySelectDbCallback(ValkeyModuleCtx *ctx, int type, const char *event,
+                           ValkeyModuleString *key) {
+    VALKEYMODULE_NOT_USED(type);
+    VALKEYMODULE_NOT_USED(event);
+
+    if (!strcmp(ValkeyModule_StringPtrLen(key, NULL), "test.notify.selectdb")) {
+        ValkeyModule_SelectDb(ctx, 1);
+    }
+    return VALKEYMODULE_OK;
+}
+
 /* TEST.NOTIFICATIONS -- Test Keyspace Notifications. */
 int TestNotifications(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc) {
     ValkeyModule_AutoMemory(ctx);
@@ -1281,6 +1295,8 @@ int ValkeyModule_OnLoad(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int arg
     if (ValkeyModule_CreateCommand(ctx,"test.notify",
         TestNotifications,"write deny-oom",1,1,1) == VALKEYMODULE_ERR)
         return VALKEYMODULE_ERR;
+
+    ValkeyModule_SubscribeToKeyspaceEvents(ctx, VALKEYMODULE_NOTIFY_STRING, NotifySelectDbCallback);
 
     if (ValkeyModule_CreateCommand(ctx, "test.latency", TestLatency, "readonly", 0, 0, 0) == VALKEYMODULE_ERR)
         return VALKEYMODULE_ERR;

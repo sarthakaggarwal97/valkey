@@ -233,3 +233,60 @@ start_server {tags {"modules" "external:skip"} overrides {save "" forkless-infra
         waitForBgsave r
     }
 }
+
+start_server {tags {"modules acl"}} {
+    r module load $testmodule
+
+    test {ValkeyModule_SelectDb in MULTI updates the database used for ACL checks at EXEC} {
+        r acl setuser db0-user on nopass +@all ~* resetdbs db=0
+        set r2 [valkey_client]
+        test_defer [list $r2 close]
+        $r2 select 0
+        $r2 auth db0-user password
+
+        # test.nestedcallreplyarray calls ValkeyModule_SelectDb(ctx, 1) and
+        # leaves the client there, so the queued SET runs on DB 1, which the
+        # user cannot access.
+        assert_equal OK [$r2 multi]
+        assert_equal QUEUED [$r2 test.nestedcallreplyarray]
+        assert_equal QUEUED [$r2 set k v]
+        assert_error {*NOPERM*} {$r2 exec}
+
+        # The module command ran on DB 1 and the SET was not applied there.
+        test_defer {r select 9}
+        r select 1
+        assert_equal 1 [r exists mykey]
+        assert_equal 0 [r exists k]
+    }
+}
+
+start_server {tags {"modules acl"}} {
+    r module load $testmodule
+
+    test {ValkeyModule_SelectDb in a keyspace notification during EXEC keeps ACL checks on the database the client runs on} {
+        r acl setuser db0-user on nopass +@all ~* resetdbs db=0
+        set r2 [valkey_client]
+        test_defer [list $r2 close]
+        $r2 select 0
+        $r2 auth db0-user password
+
+        # The module's notification callback for this key calls
+        # ValkeyModule_SelectDb(ctx, 1) on the executing client and does not
+        # select DB 0 back. The server does that when the callbacks return, so
+        # the queued SET that follows runs on DB 0, which the user can access.
+        assert_equal OK [$r2 multi]
+        assert_equal QUEUED [$r2 set test.notify.selectdb v]
+        assert_equal QUEUED [$r2 set k v]
+        catch {$r2 exec} reply
+        assert_equal {OK OK} $reply
+
+        # Both keys were written to DB 0 and nothing was written to DB 1.
+        test_defer {r select 9}
+        r select 0
+        assert_equal v [r get test.notify.selectdb]
+        assert_equal v [r get k]
+        r select 1
+        assert_equal 0 [r exists test.notify.selectdb]
+        assert_equal 0 [r exists k]
+    }
+}
