@@ -1150,6 +1150,23 @@ start_server {
             assert_equal $n_consumers 3
             $rd close
         }
+
+        test {Consumer created by a read or claim that returns nothing is present in AOF} {
+            r del mystream
+            r XADD mystream 1-0 f v
+            r XGROUP CREATE mystream mygroup $
+
+            # Each command creates its consumer, with no entry to deliver or claim.
+            set rd [valkey_deferring_client]
+            $rd XREADGROUP GROUP mygroup Alice BLOCK 0 STREAMS mystream ">"
+            wait_for_blocked_clients_count 1
+            assert_equal [r XCLAIM mystream mygroup Bob 0 1-0] {}
+            assert_equal [r XAUTOCLAIM mystream mygroup Charlie 0 0-0] {0-0 {} {}}
+
+            r debug loadaof
+            assert_equal [lmap c [r XINFO CONSUMERS mystream mygroup] {dict get $c name}] {Alice Bob Charlie}
+            $rd close
+        }
     }
 
     test {Consumer group read counter and lag in empty streams} {
@@ -1603,6 +1620,45 @@ start_server {
             set group [lindex [dict get $reply groups] 0]
             assert_equal [dict get $group entries-read] 3
             assert_equal [dict get $group lag] 0
+        }
+
+        test {Consumer created by a read or claim that returns nothing is propagated to replica} {
+            $replica replicaof $master_host $master_port
+            wait_for_sync $replica
+
+            $master DEL x
+            $master XADD x 1-0 f v
+            $master XGROUP CREATE x grp $
+
+            # Each command creates its consumer, with no entry to deliver or claim.
+            assert_equal [$master XREADGROUP GROUP grp Alice STREAMS x >] {}
+            assert_equal [$master XCLAIM x grp Bob 0 1-0] {}
+            assert_equal [$master XAUTOCLAIM x grp Charlie 0 0-0] {0-0 {} {}}
+            assert_equal [lmap c [$master XINFO CONSUMERS x grp] {dict get $c name}] {Alice Bob Charlie}
+
+            wait_for_ofs_sync $master $replica
+            assert_equal [lmap c [$replica XINFO CONSUMERS x grp] {dict get $c name}] {Alice Bob Charlie}
+        }
+
+        test {Consumer created by a claim that only drops deleted entries is propagated to replica} {
+            $replica replicaof $master_host $master_port
+            wait_for_sync $replica
+
+            $master DEL x
+            $master XADD x 1-0 f v
+            $master XADD x 2-0 f v
+            $master XGROUP CREATE x grp 0
+            assert_equal [$master XREADGROUP GROUP grp Alice STREAMS x >] {{x {{1-0 {f v}} {2-0 {f v}}}}}
+            $master XDEL x 1-0 2-0
+
+            # Each claim creates its consumer and only removes a deleted entry
+            # from the pending list of Alice.
+            assert_equal [$master XCLAIM x grp Bob 0 1-0] {}
+            assert_equal [$master XAUTOCLAIM x grp Charlie 0 0-0] {0-0 {} 2-0}
+            assert_equal [lmap c [$master XINFO CONSUMERS x grp] {dict get $c name}] {Alice Bob Charlie}
+
+            wait_for_ofs_sync $master $replica
+            assert_equal [lmap c [$replica XINFO CONSUMERS x grp] {dict get $c name}] {Alice Bob Charlie}
         }
     }
 
