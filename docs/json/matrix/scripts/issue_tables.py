@@ -77,47 +77,6 @@ for s, title in SHAPES.items():
 print("\n</details>\n")
 
 
-def clients(name):
-    d = {}
-    for f in sorted(glob.glob(os.path.join(R, "clients-graviton/c-%s-*.json" % name))):
-        for r in json.load(open(f))["rows"]:
-            d.setdefault((r["workload"], r["pipeline"]), []).append(r["rps"])
-    return {k: st.median(v) for k, v in d.items()}
-
-
-CM, CB = clients("module"), clients("builtin")
-WL = [("string-get", "`GET` on a plain string, for reference", "596-byte string"),
-      ("set-root-small", "`JSON.SET key $ <document>`", "User profile"),
-      ("get-small", "`JSON.GET key`", "User profile"),
-      ("get-path", "`JSON.GET key $.address.city`", "User profile"),
-      ("get-3-paths", "`JSON.GET key $.name $.age $.address.city`", "User profile"),
-      ("set-path", "`JSON.SET key $.address.city \"Springfield\"`", "User profile"),
-      ("numincrby-int", "`JSON.NUMINCRBY key $.age 1`", "User profile"),
-      ("numincrby-float", "`JSON.NUMINCRBY key $.score 0.25`", "User profile"),
-      ("toggle", "`JSON.TOGGLE key $.active`", "User profile"),
-      ("arrlen", "`JSON.ARRLEN key $.tags`", "User profile"),
-      ("arrappend", "`JSON.ARRAPPEND key $.tags \"x\"`", "User profile"),
-      ("arrpop", "`JSON.ARRPOP key $.tags`", "User profile"),
-      ("merge", "`JSON.MERGE key $.prefs {...}`", "User profile"),
-      ("mget-10", "`JSON.MGET` of 10 keys, `$.name`", "User profile"),
-      ("mset-3-keys", "`JSON.MSET` of 3 keys, `$.age`", "User profile"),
-      ("get-medium", "`JSON.GET key`", "Array of 40 records, 3 KB"),
-      ("get-medium-index", "`JSON.GET key $[20].name`", "Array of 40 records"),
-      ("get-medium-filter", "`JSON.GET key $[?(@.price>900)].id`", "Array of 40 records"),
-      ("get-medium-descent", "`JSON.GET key $..price`", "Array of 40 records"),
-      ("set-medium-element", "`JSON.SET key $[20].qty 5`", "Array of 40 records"),
-      ("get-large", "`JSON.GET key`", "Array of 4,000 records, 300 KB"),
-      ("get-large-descent", "`JSON.GET key $..price`", "Array of 4,000 records")]
-assert len(WL) == 22
-print("<details>\n<summary>Requests per second as a client sees them</summary>\n")
-print("`valkey-benchmark` with 50 connections on Graviton3, each sending 16 commands at a time. "
-      "Plain `GET` tops out near 800,000 requests per second in this setup, so figures close to that are limited by the benchmark client and not by JSON.\n")
-print("| Command | Document | valkey-json | Built-in JSON |")
-print("|---|---|---:|---:|")
-for w, cmd, doc in WL:
-    print("| %s | %s | %s | %s |" % (cmd, doc, *("{:,}".format(round(x)) for x in (CM[(w, 16)], CB[(w, 16)]))))
-print("\n</details>\n")
-
 XM, _ = ops("x86-rust/b-module-*.json")
 XB, _ = ops("x86-rust/b-fast-*.json")
 FIVE = [("set profile (replace)", "`JSON.SET` the whole document"), ("get profile", "`JSON.GET` the whole document"),
@@ -135,6 +94,5 @@ for n, title in FIVE:
     print("| %s | %s | %s | %.1f× faster |" % (title, t(MOD[n]), t(BI[n]), MOD[n] / BI[n]), file=sys.stderr)
     print("    tuned %.2f (%.2fx)  rust %.2f (%.2fx slower than C)" % (TUNED[n], MOD[n] / TUNED[n], RUST[n], RUST[n] / BI[n]), file=sys.stderr)
 print("HGET", MOD["core: HGET name"], BI["core: HGET name"], "profile mem", mm["profile"]["used_memory_per_key"], mb["profile"]["used_memory_per_key"], file=sys.stderr)
-print("medium/large text bytes", json.load(open(os.path.join(R, "clients-graviton/c-module-1.json")))["text_bytes"], file=sys.stderr)
 p = [r["persist"] for r in RS_MOD], [r["persist"] for r in RS_BI]
 print("save/load", [(round(st.median(x["save_sec"] for x in q), 2), round(st.median(x["load_sec"] for x in q), 2)) for q in p], file=sys.stderr)
