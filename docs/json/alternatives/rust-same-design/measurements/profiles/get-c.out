@@ -1,0 +1,17 @@
+command: JSON.GET {k}   usec_per_call 0.73   calls 1118800   failed 0
+    27.60%  valkey-server  valkey-server     [.] serPackedCompact
+     4.92%  valkey-server  valkey-server     [.] je_malloc_usable_size
+     4.09%  valkey-server  valkey-server     [.] processInputBuffer
+     4.07%  valkey-server  valkey-server     [.] jsonDocRoot
+     3.38%  valkey-server  libc.so.6         [.] __GI___memcpy_sve
+     3.36%  valkey-server  valkey-server     [.] VM_ModuleTypeGetType
+     3.17%  valkey-server  valkey-server     [.] findBucket.lto_priv.0
+     2.82%  valkey-server  valkey-server     [.] call
+     2.69%  valkey-server  valkey-server     [.] je_sdallocx
+     2.09%  valkey-server  valkey-server     [.] parseMultibulk
+     1.88%  valkey-server  valkey-server     [.] je_malloc
+     1.80%  valkey-server  valkey-server     [.] processCommand
+     1.41%  valkey-server  valkey-server     [.] _addReplyPayloadToList.lto_priv.0
+     1.40%  valkey-server  valkey-server     [.] ustime
+     1.32%  valkey-server  valkey-server     [.] lookupKey
+     1.25%  valkey-server  valkey-server     [.] _addReplyToBufferOrList

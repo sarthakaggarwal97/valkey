@@ -1,0 +1,13 @@
+command: JSON.SET {k} $.address {"street":"1 Main St","city":"Springf...   usec_per_call 0.93   calls 948800   failed 0
+     5.86%  valkey-server  valkey-server     [.] lexMemberName
+     5.28%  valkey-server  valkey-server     [.] je_malloc_usable_size
+     3.70%  valkey-server  valkey-server     [.] packedEdit.constprop.0
+     3.62%  valkey-server  valkey-server     [.] parseMultibulk
+     3.53%  valkey-server  valkey-server     [.] jsonDocMemUsage
+     3.41%  valkey-server  valkey-server     [.] processInputBuffer
+     3.11%  valkey-server  valkey-server     [.] jsonValParse
+     3.05%  valkey-server  valkey-server     [.] packedReleaseKeys
+     2.79%  valkey-server  valkey-server     [.] je_malloc
+     2.63%  valkey-server  valkey-server     [.] lexString
+     2.62%  valkey-server  valkey-server     [.] findBucket.lto_priv.0
+     2.59%  valkey-server  valkey-server     [.] je_sdallocx

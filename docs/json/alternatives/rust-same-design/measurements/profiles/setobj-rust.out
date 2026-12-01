@@ -1,0 +1,13 @@
+command: JSON.SET {k} $.address {"street":"1 Main St","city":"Springf...   usec_per_call 3.15   calls 708600   failed 0
+     7.46%  valkey-server  valkey-server            [.] je_malloc_usable_size
+     7.12%  valkey-server  libvalkey_json_rs_v3.so  [.] __aarch64_ldadd8_acq_rel
+     6.53%  valkey-server  libvalkey_json_rs_v3.so  [.] __aarch64_ldadd8_relax
+     4.17%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::edit::copy_edit
+     3.80%  valkey-server  valkey-server            [.] je_malloc
+     3.57%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::edit::copy_ref
+     3.31%  valkey-server  valkey-server            [.] je_sdallocx
+     3.14%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::emit::emit_leaf
+     2.91%  valkey-server  libvalkey_json_rs_v3.so  [.] <valkey_json_rs_v3::read::Iter as core::iter::traits::iterator::Iterator>::next
+     2.50%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::edit::push_sc
+     2.24%  valkey-server  libvalkey_json_rs_v3.so  [.] <valkey_json_rs_v3::tape::Tape>::drop_refs
+     2.06%  valkey-server  libc.so.6                [.] __GI___memcpy_sve

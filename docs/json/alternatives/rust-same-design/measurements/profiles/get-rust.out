@@ -1,0 +1,17 @@
+command: JSON.GET {k}   usec_per_call 1.01   calls 1045500   failed 0
+    23.19%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::read::ser_packed
+     8.63%  valkey-server  libc.so.6                [.] __GI___memcpy_sve
+     4.33%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::cmds::append_get
+     3.68%  valkey-server  valkey-server            [.] je_malloc_usable_size
+     3.03%  valkey-server  valkey-server            [.] processInputBuffer
+     2.52%  valkey-server  valkey-server            [.] findBucket.lto_priv.0
+     2.44%  valkey-server  valkey-server            [.] call
+     2.44%  valkey-server  valkey-server            [.] VM_ModuleTypeGetType
+     2.17%  valkey-server  valkey-server            [.] parseMultibulk
+     2.03%  valkey-server  libvalkey_json_rs_v3.so  [.] <u64 as itoa::Unsigned>::fmt
+     1.76%  valkey-server  libvalkey_json_rs_v3.so  [.] <alloc::vec::Vec<u8>>::append_elements
+     1.74%  valkey-server  valkey-server            [.] je_sdallocx
+     1.63%  valkey-server  valkey-server            [.] processCommand
+     1.62%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::read::write_scalar
+     1.59%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::cmds::json_get
+     1.53%  valkey-server  valkey-server            [.] je_malloc

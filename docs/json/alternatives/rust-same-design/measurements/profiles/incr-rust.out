@@ -1,0 +1,13 @@
+command: JSON.NUMINCRBY {k} $.age 1   usec_per_call 0.82   calls 907700   failed 0
+    11.62%  valkey-server  valkey-server            [.] je_malloc_usable_size
+     5.92%  valkey-server  valkey-server            [.] je_sdallocx
+     5.58%  valkey-server  valkey-server            [.] je_malloc
+     3.74%  valkey-server  libvalkey_json_rs_v3.so  [.] <valkey_json_rs_v3::path::Ev>::apply
+     3.26%  valkey-server  valkey-server            [.] parseMultibulk
+     3.25%  valkey-server  valkey-server            [.] processInputBuffer
+     3.01%  valkey-server  valkey-server            [.] findBucket.lto_priv.0
+     2.93%  valkey-server  valkey-server            [.] call
+     2.47%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::cmds::num_apply
+     2.21%  valkey-server  valkey-server            [.] VM_ModuleTypeGetType
+     1.87%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::read::object_get
+     1.58%  valkey-server  valkey-server            [.] processCommand

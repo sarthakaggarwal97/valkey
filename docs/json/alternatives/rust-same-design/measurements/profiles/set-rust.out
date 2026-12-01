@@ -1,0 +1,17 @@
+command: JSON.SET {k} . {doc}   usec_per_call 3.36   calls 717900   failed 0
+    10.04%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::tape::lex_string
+     9.72%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::keys::find_in_ht
+     6.43%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::tape::parse_into
+     5.79%  valkey-server  valkey-server            [.] je_malloc_usable_size
+     4.62%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::keys::intern
+     3.35%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::emit::emit_leaf
+     3.28%  valkey-server  libvalkey_json_rs_v3.so  [.] __aarch64_ldadd8_acq_rel
+     3.03%  valkey-server  libvalkey_json_rs_v3.so  [.] __aarch64_ldadd8_relax
+     2.84%  valkey-server  libvalkey_json_rs_v3.so  [.] <valkey_json_rs_v3::tape::Tape>::close
+     2.82%  valkey-server  libc.so.6                [.] __GI___memcpy_sve
+     2.80%  valkey-server  valkey-server            [.] je_malloc
+     2.36%  valkey-server  valkey-server            [.] je_sdallocx
+     2.06%  valkey-server  valkey-server            [.] findBucket.lto_priv.0
+     2.04%  valkey-server  libvalkey_json_rs_v3.so  [.] valkey_json_rs_v3::read::packed_release_keys
+     1.92%  valkey-server  valkey-server            [.] parseMultibulk
+     1.67%  valkey-server  libvalkey_json_rs_v3.so  [.] <valkey_json_rs_v3::tape::Tape>::string

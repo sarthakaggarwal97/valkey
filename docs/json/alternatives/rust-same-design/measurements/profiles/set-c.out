@@ -1,0 +1,17 @@
+command: JSON.SET {k} . {doc}   usec_per_call 2.53   calls 799200   failed 0
+    19.32%  valkey-server  valkey-server     [.] lexMemberName
+     9.19%  valkey-server  valkey-server     [.] lexString
+     6.79%  valkey-server  valkey-server     [.] packedReleaseKeys
+     6.22%  valkey-server  valkey-server     [.] jsonValParse
+     5.11%  valkey-server  valkey-server     [.] packValue
+     4.96%  valkey-server  valkey-server     [.] je_malloc_usable_size
+     3.68%  valkey-server  valkey-server     [.] tapeClose
+     2.52%  valkey-server  valkey-server     [.] findBucket.lto_priv.0
+     2.02%  valkey-server  valkey-server     [.] je_malloc
+     1.95%  valkey-server  valkey-server     [.] je_sdallocx
+     1.93%  valkey-server  valkey-server     [.] jsonDocFreeEffort
+     1.76%  valkey-server  valkey-server     [.] parseMultibulk
+     1.52%  valkey-server  valkey-server     [.] processInputBuffer
+     1.26%  valkey-server  valkey-server     [.] VM_ModuleTypeGetType
+     1.20%  valkey-server  valkey-server     [.] tapeNumber
+     1.16%  valkey-server  valkey-server     [.] call
