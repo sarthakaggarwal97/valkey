@@ -3358,6 +3358,8 @@ static sds ACLLoadFromFile(const char *filename) {
 }
 
 /* Generate a copy of the ACLs currently in memory in the specified filename.
+ * An existing file that is not writable is refused on purpose: we won't
+ * replace it.
  * Returns C_OK on success or C_ERR if there was an error during the I/O.
  * When C_ERR is returned a log is produced with hints about the issue. */
 static int ACLSaveToFile(const char *filename) {
@@ -3404,6 +3406,14 @@ static int ACLSaveToFile(const char *filename) {
         sdsfree(user);
     }
     raxStop(&ri);
+
+    /* The file is replaced with a rename, which only needs write access to
+     * the directory, so check the write permission of the file itself. A
+     * missing file is created. */
+    if (access(filename, W_OK) == -1 && errno != ENOENT) {
+        serverLog(LL_WARNING, "ACL file is not writable for ACL SAVE: %s", strerror(errno));
+        goto cleanup;
+    }
 
     /* Create a temp file with the new content. */
     tmpfilename = sdsnew(filename);

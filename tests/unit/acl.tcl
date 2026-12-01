@@ -1404,6 +1404,39 @@ start_server [list overrides [list "dir" $server_path "acl-pubsub-default" "allc
         # Verify server is still running
         assert_equal [r PING] "PONG"
     }
+
+    test {ACL SAVE fails when the ACL file is not writable} {
+        set aclfile [file join \
+            [lindex [r CONFIG GET dir] 1] \
+            [lindex [r CONFIG GET aclfile] 1]]
+        set old_perm [file attributes $aclfile -permissions]
+        file attributes $aclfile -permissions 0440
+        test_defer [list file attributes $aclfile -permissions $old_perm]
+
+        # Root and similar accounts can write a read-only file, so its
+        # permissions do not restrict the server there.
+        if {[file writable $aclfile]} {
+            skip "file permissions do not restrict this account"
+        }
+
+        set perm [file attributes $aclfile -permissions]
+        set fd [open $aclfile r]
+        set content [read $fd]
+        close $fd
+
+        # A user that is only in memory, so that a save would change the file.
+        r ACL SETUSER readonly-file-user on nopass +ping
+        test_defer {r ACL DELUSER readonly-file-user}
+
+        assert_error {ERR *} {r ACL SAVE}
+
+        # The file is the one the server was given, with the same permissions.
+        assert_equal [file attributes $aclfile -permissions] $perm
+        set fd [open $aclfile r]
+        set saved [read $fd]
+        close $fd
+        assert_equal $saved $content
+    }
 }
 
 set server_path [tmpdir "digest.acl"]
