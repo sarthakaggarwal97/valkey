@@ -1055,14 +1055,10 @@ void hashTypeConvertListpack(robj *o, int enc) {
          * in the hashtable metadata). Without it the fields would neither be
          * actively reaped nor lazily hidden after conversion, and the
          * db-level volatile-keys tracking would go stale, leaving a dangling
-         * object pointer for the active-expire cron. Skip validation: the
-         * first tracked entry creates the volatile set and switches the
-         * hashtable to the TTL-validating type, which would otherwise make
-         * the iterator skip every later already-expired entry, leaving it
-         * untracked. */
+         * object pointer for the active-expire cron. */
         if (has_volatile) {
             hashtableIterator iter;
-            hashtableInitIterator(&iter, ht, HASHTABLE_ITER_SKIP_VALIDATION);
+            hashtableInitIterator(&iter, ht, 0);
             void *next;
             while (hashtableNext(&iter, &next)) {
                 if (entryGetExpiry(next) != EXPIRY_NONE) hashTypeTrackEntry(o, next);
