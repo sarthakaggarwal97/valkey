@@ -520,6 +520,46 @@ start_server {tags {"info" "external:skip" "debug_defrag:skip"}} {
             $r2 close
             wait_for_watched_clients_count 0
         }
+
+        test {clients: monitoring clients} {
+            set info [r info clients]
+            assert_equal [getInfoProperty $info monitoring_clients] {0}
+            # the field is reported right after watching_clients
+            set next_field {}
+            regexp {watching_clients:\d+\r\n(\w+):} $info -> next_field
+            assert_equal $next_field {monitoring_clients}
+
+            set rd1 [valkey_deferring_client]
+            set rd2 [valkey_deferring_client]
+            # count after monitor
+            $rd1 monitor
+            assert_equal [$rd1 read] {OK}
+            assert_equal [s monitoring_clients] 1
+            # the same client calling monitor again has no effect, and gets no
+            # reply, so the reply to a following ping tells it was processed
+            $rd1 monitor
+            $rd1 ping
+            while {[$rd1 read] ne {PONG}} {}
+            assert_equal [s monitoring_clients] 1
+            # different client in monitor mode
+            $rd2 monitor
+            assert_equal [$rd2 read] {OK}
+            assert_equal [s monitoring_clients] 2
+            # count after reset, the reply comes after the monitor feed of the
+            # commands above
+            $rd1 reset
+            while {[$rd1 read] ne {RESET}} {}
+            assert_equal [s monitoring_clients] 1
+            $rd1 close
+            # after disconnect, since close may arrive later, or the client may
+            # be freed asynchronously, we use a wait_for_condition
+            $rd2 close
+            wait_for_condition 100 50 {
+                [s monitoring_clients] eq {0}
+            } else {
+                fail "monitoring clients did not clear: [s monitoring_clients]"
+            }
+        } {} {needs:reset}
     }
 }
 
