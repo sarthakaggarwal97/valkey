@@ -251,7 +251,7 @@ start_server {tags {"json"} overrides {save ""}} {
         json_write_documents [concat [json_persist_documents] [json_persist_more_documents]]
         r save
         set rdb [file join [lindex [r config get dir] 1] [lindex [r config get dbfilename] 1]]
-        set out [exec src/valkey-check-rdb $rdb]
+        set out [exec $::VALKEY_CHECK_RDB_BIN $rdb]
         assert_match "*RDB looks OK*" $out
     }
 }
@@ -416,7 +416,7 @@ foreach preamble {yes no} {
             # The AOF directory passes valkey-check-aof.
             set dir [lindex [r config get dir] 1]
             set manifest [file join $dir [lindex [r config get appenddirname] 1] [lindex [r config get appendfilename] 1].manifest]
-            assert_match "*is valid*" [exec src/valkey-check-aof $manifest]
+            assert_match "*is valid*" [exec $::VALKEY_CHECK_AOF_BIN $manifest]
         } {} {needs:debug}
 
         test "Documents deeper than json.max-path-limit survive BGREWRITEAOF and a restart from the AOF (preamble $preamble)" {
@@ -459,7 +459,7 @@ foreach preamble {yes no} {
             assert_equal $digest [debug_digest]
             set dir [lindex [r config get dir] 1]
             set manifest [file join $dir [lindex [r config get appenddirname] 1] [lindex [r config get appendfilename] 1].manifest]
-            assert_match "*is valid*" [exec src/valkey-check-aof $manifest]
+            assert_match "*is valid*" [exec $::VALKEY_CHECK_AOF_BIN $manifest]
         } {} {needs:debug}
     }
 }
