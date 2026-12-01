@@ -171,3 +171,79 @@ start_server {config "minimal.conf" tags {"external:skip" "valgrind:skip"} overr
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {tags {"repl" "external:skip"} overrides {repl-diskless-sync yes repl-diskless-sync-delay 0 io-threads 4 io-threads-always-active no}} {
+    # A replica that loads the RDB from the socket must find nothing after the
+    # EOF mark, so the primary withholds the replication stream until the first
+    # REPLCONF ACK. The test plays the replica on a raw socket, so that it
+    # decides when that ACK is sent.
+    test {IO threads do not start the replication stream before the first ACK of a diskless replica} {
+        if {$::tls} {
+            set fd [::tls::socket [srv 0 host] [srv 0 port]]
+        } else {
+            set fd [socket [srv 0 host] [srv 0 port]]
+        }
+        fconfigure $fd -translation binary
+
+        puts -nonewline $fd "CLIENT ID\r\n"
+        flush $fd
+        set cid [string trim [string range [gets $fd] 1 end]]
+
+        # The EOF capability makes the primary send the RDB straight to the socket.
+        puts -nonewline $fd "REPLCONF capa eof\r\n"
+        flush $fd
+        assert_equal {+OK} [string trim [gets $fd]]
+        puts -nonewline $fd "PSYNC ? -1\r\n"
+        flush $fd
+        assert_match {+FULLRESYNC *} [gets $fd]
+        set preamble [string trim [gets $fd]]
+        assert_match {$EOF:*} $preamble
+        set eofmark [string range $preamble 5 end]
+        assert_equal 40 [string length $eofmark]
+
+        # Consume the RDB payload, which ends with the EOF mark.
+        set payload {}
+        while {[string range $payload end-39 end] ne $eofmark} {
+            if {[eof $fd]} {
+                fail "primary closed the link before the end of the RDB payload"
+            }
+            append payload [read $fd 1]
+        }
+
+        # The primary has sent the whole RDB and waits for the first ACK.
+        wait_replica_online r
+        set info [r client list id $cid]
+        set net_in [get_field_in_client_list $cid $info "tot-net-in"]
+        set net_out [get_field_in_client_list $cid $info "tot-net-out"]
+
+        # The handshake is done: use the IO threads from here on.
+        assert_equal {OK} [r config set io-threads-always-active yes]
+        r set foo bar
+
+        # A loading replica sends newlines to keep the link alive. The primary
+        # reads the next one only when no write to the replica is in flight, so
+        # after the last one tot-net-out counts every byte sent so far.
+        for {set i 1} {$i <= 3} {incr i} {
+            puts -nonewline $fd "\n"
+            flush $fd
+            wait_for_condition 50 100 {
+                [get_field_in_client_list $cid [r client list id $cid] "tot-net-in"] == $net_in + $i
+            } else {
+                fail "primary did not read newline $i of the replica: [r client list id $cid]"
+            }
+        }
+        assert_equal [get_field_in_client_list $cid [r client list id $cid] "tot-net-out"] $net_out \
+            "primary wrote to the replica before its first ACK"
+
+        # The first ACK starts the stream.
+        puts -nonewline $fd "REPLCONF ACK 0\r\n"
+        flush $fd
+        wait_for_condition 50 100 {
+            [get_field_in_client_list $cid [r client list id $cid] "tot-net-out"] > $net_out
+        } else {
+            fail "primary did not start the stream after the first ACK: [r client list id $cid]"
+        }
+        assert_replication_stream $fd {{select *} {set foo bar}}
+        close $fd
+    }
+}
