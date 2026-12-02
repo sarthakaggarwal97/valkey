@@ -975,6 +975,14 @@ typedef struct replBufBlock {
     char buf[];
 } replBufBlock;
 
+/* The number of keys of each type in a database, or in one of its slots. */
+typedef struct keyTypeCount {
+    unsigned long long builtin[OBJ_TYPE_MAX]; /* Indexed by object type. The keys of module
+                                               * types are counted in 'module'. */
+    dict *module;                             /* Module type -> number of its keys. NULL until
+                                               * a key of a module type is counted. */
+} keyTypeCount;
+
 /* Database representation. There are multiple databases identified
  * by integers from 0 (the default database) up to the max configured
  * database. The database number is the 'id' field in the structure. */
@@ -993,6 +1001,10 @@ typedef struct serverDb {
         long long avg_ttl;    /* Average TTL, just for stats */
         unsigned long cursor; /* Cursor of the active expire cycle. */
     } expiry[ACTIVE_EXPIRY_TYPE_COUNT];
+    keyTypeCount type_count;   /* Number of keys of each type, just for stats. The keys of
+                                * importing slots are left out. */
+    rax *importing_type_count; /* Importing slot -> keyTypeCount of its keys. NULL until an
+                                * importing slot gets a key. */
 } serverDb;
 
 /* forward declaration for functions ctx */
@@ -4108,6 +4120,8 @@ int parseFlushCommandFlags(client *c, int *flags);
 int parseFlushCommandFlagsOrReply(client *c, int *flags);
 void flushAllDataAndResetRDB(int flags);
 long long dbTotalServerKeyCount(void);
+sds genKeystatsInfoString(sds info);
+void dbCountKeysOfImportedSlot(serverDb *db, int slot);
 serverDb *initTempDb(int id);
 void discardTempDb(serverDb **tempDb);
 int selectDb(client *c, int id);

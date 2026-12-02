@@ -138,4 +138,53 @@ start_server {tags {"modules"}} {
         r datatype.set $large_key 111 bar
         assert_morethan [r memory usage $large_key] 100000
     }
+
+    test {info keystats reports the keys of a module type under the type name SCAN uses} {
+        r flushall
+        r datatype.set dt:0 1 a
+        r datatype.set dt:1 2 b
+        r datatype.set dt:2 3 c
+        r set string:0 v
+
+        # The name TYPE returns for the key is the one SCAN's TYPE option takes.
+        set type [r type dt:0]
+        set cur 0
+        set keys {}
+        while 1 {
+            set res [r scan $cur type $type]
+            set cur [lindex $res 0]
+            lappend keys {*}[lindex $res 1]
+            if {$cur == 0} break
+        }
+        assert_equal {dt:0 dt:1 dt:2} [lsort -unique $keys]
+
+        set info [r info keystats]
+        assert_equal 1 [getInfoProperty $info string_count] "string_count"
+        assert_equal 3 [getInfoProperty $info ${type}_count] "${type}_count"
+
+        # A deleted key, and a key overwritten with another type, move the count.
+        r del dt:0
+        r set dt:1 v
+        set info [r info keystats]
+        assert_equal 2 [getInfoProperty $info string_count] "string_count"
+        assert_equal 1 [getInfoProperty $info ${type}_count] "${type}_count"
+    }
+
+    test {info keystats counts the keys of a module type loaded from an RDB file} {
+        r flushall
+        set type test___dt
+        # A registered module type has a field while it has no key.
+        assert_equal 0 [getInfoProperty [r info keystats] ${type}_count] "${type}_count"
+
+        r datatype.set dt:0 1 a
+        r datatype.set dt:1 2 b
+        r set string:0 v
+        r debug reload
+        set info [r info keystats]
+        assert_equal 1 [getInfoProperty $info string_count] "string_count"
+        assert_equal 2 [getInfoProperty $info ${type}_count] "${type}_count"
+
+        r flushall
+        assert_equal 0 [getInfoProperty [r info keystats] ${type}_count] "${type}_count"
+    } {} {needs:debug}
 }
