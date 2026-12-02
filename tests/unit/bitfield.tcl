@@ -259,5 +259,25 @@ start_server {tags {"repl external:skip"}} {
             catch {$slave bitfield_ro bits set u8 0 100 get u8 0} err
             assert_match {*ERR BITFIELD_RO only supports the GET subcommand*} $err
         }
+
+        test {BITFIELD: OVERFLOW FAIL with no successful write keeps master and slave consistent} {
+            # Attach the slave here too, so the test does not depend on the setup test.
+            $slave slaveof $master_host $master_port
+            wait_for_sync $slave
+
+            # The only write overflows, on a key that does not exist.
+            $master del bits
+            assert_equal {{}} [$master bitfield bits overflow fail incrby u16 24918 -91]
+            wait_for_ofs_sync $master $slave
+            assert_equal [$slave strlen bits] [$master strlen bits] \
+                "slave and master differ after BITFIELD on a missing key"
+
+            # The only write overflows, past the end of a key that exists.
+            $master set bits a
+            assert_equal {{}} [$master bitfield bits overflow fail incrby u16 24918 -91]
+            wait_for_ofs_sync $master $slave
+            assert_equal [$slave strlen bits] [$master strlen bits] \
+                "slave and master differ after BITFIELD on an existing key"
+        }
     }
 }
