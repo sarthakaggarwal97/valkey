@@ -641,6 +641,37 @@ start_server {tags {"acl external:skip"}} {
         assert_equal [lsearch [r acl cat stream] "get"] -1
     }
 
+    test "CLUSTER KEYSLOT belongs to the fast ACL category" {
+        # The slot is computed from the key name alone, without reading any data.
+        assert_not_equal [lsearch -exact [r acl cat fast] "cluster|keyslot"] -1 \
+            "cluster|keyslot is missing from ACL CAT fast"
+        assert_equal [lsearch -exact [r acl cat slow] "cluster|keyslot"] -1 \
+            "cluster|keyslot is listed in ACL CAT slow"
+    }
+
+    test "ACL rules for the slow category leave CLUSTER KEYSLOT alone" {
+        # CLUSTER KEYSLOT is a fast subcommand of a container that is slow.
+        r ACL SETUSER keyslot-no-slow +@all -@slow
+        r ACL SETUSER keyslot-only-slow -@all +@slow
+        set no_slow [r ACL DRYRUN keyslot-no-slow CLUSTER KEYSLOT foo]
+        set only_slow [r ACL DRYRUN keyslot-only-slow CLUSTER KEYSLOT foo]
+        r ACL DELUSER keyslot-no-slow keyslot-only-slow
+
+        assert_equal "OK" $no_slow
+        assert_match {*has no permissions to run the 'cluster|keyslot' command*} $only_slow
+    }
+
+    test "ACL rules for the fast category act on CLUSTER KEYSLOT" {
+        r ACL SETUSER keyslot-only-fast -@all +@fast
+        r ACL SETUSER keyslot-no-fast +@all -@fast
+        set only_fast [r ACL DRYRUN keyslot-only-fast CLUSTER KEYSLOT foo]
+        set no_fast [r ACL DRYRUN keyslot-no-fast CLUSTER KEYSLOT foo]
+        r ACL DELUSER keyslot-only-fast keyslot-no-fast
+
+        assert_equal "OK" $only_fast
+        assert_match {*has no permissions to run the 'cluster|keyslot' command*} $no_fast
+    }
+
     test "ACL requires explicit permission for scripting for EVAL_RO, EVALSHA_RO and FCALL_RO" {
         r ACL SETUSER scripter on nopass +readonly
         assert_match {*has no permissions to run the 'eval_ro' command*} [r ACL DRYRUN scripter EVAL_RO "" 0]
