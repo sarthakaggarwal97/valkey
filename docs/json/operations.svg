@@ -47,27 +47,27 @@
 <line class="grid" x1="507.1" y1="106" x2="507.1" y2="509"/><text class="xs" x="507.1" y="525" text-anchor="middle">6</text>
 <line class="grid" x1="560.0" y1="106" x2="560.0" y2="509"/><text class="xs" x="560.0" y="525" text-anchor="middle">7</text>
 <text class="c" x="20" y="139">JSON.SET</text><text class="s" x="20" y="157">the whole document</text>
-<rect class="b0 g" style="animation-delay:0.00s" x="190" y="112" width="321.9" height="13" rx="2.5"/><text class="n f" x="517.9" y="123">6.09</text>
+<rect class="b0 g" style="animation-delay:0.00s" x="190" y="112" width="324.0" height="13" rx="2.5"/><text class="n f" x="520.0" y="123">6.13</text>
 <rect class="b1 g" style="animation-delay:0.00s" x="190" y="128" width="266.9" height="13" rx="2.5"/><text class="n f" x="462.9" y="139">5.05</text>
 <rect class="b2 g" style="animation-delay:0.00s" x="190" y="144" width="140.1" height="13" rx="2.5"/><text class="n f" x="336.1" y="155">2.65</text>
 <rect class="b3 g" style="animation-delay:0.00s" x="190" y="160" width="124.2" height="13" rx="2.5"/><text class="nb f" x="320.2" y="171">2.35</text>
 <text class="c" x="20" y="222">JSON.GET</text><text class="s" x="20" y="240">the whole document</text>
-<rect class="b0 g" style="animation-delay:0.06s" x="190" y="195" width="121.0" height="13" rx="2.5"/><text class="n f" x="317.0" y="206">2.29</text>
+<rect class="b0 g" style="animation-delay:0.06s" x="190" y="195" width="125.3" height="13" rx="2.5"/><text class="n f" x="321.3" y="206">2.37</text>
 <rect class="b1 g" style="animation-delay:0.06s" x="190" y="211" width="103.6" height="13" rx="2.5"/><text class="n f" x="299.6" y="222">1.96</text>
 <rect class="b2 g" style="animation-delay:0.06s" x="190" y="227" width="45.5" height="13" rx="2.5"/><text class="n f" x="241.5" y="238">0.86</text>
 <rect class="b3 g" style="animation-delay:0.06s" x="190" y="243" width="37.0" height="13" rx="2.5"/><text class="nb f" x="233.0" y="254">0.70</text>
 <text class="c" x="20" y="305">JSON.GET</text><text class="s" x="20" y="323">one field</text>
-<rect class="b0 g" style="animation-delay:0.12s" x="190" y="278" width="82.5" height="13" rx="2.5"/><text class="n f" x="278.5" y="289">1.56</text>
+<rect class="b0 g" style="animation-delay:0.12s" x="190" y="278" width="81.4" height="13" rx="2.5"/><text class="n f" x="277.4" y="289">1.54</text>
 <rect class="b1 g" style="animation-delay:0.12s" x="190" y="294" width="40.2" height="13" rx="2.5"/><text class="n f" x="236.2" y="305">0.76</text>
 <rect class="b2 g" style="animation-delay:0.12s" x="190" y="310" width="21.1" height="13" rx="2.5"/><text class="n f" x="217.1" y="321">0.40</text>
 <rect class="b3 g" style="animation-delay:0.12s" x="190" y="326" width="20.6" height="13" rx="2.5"/><text class="nb f" x="216.6" y="337">0.39</text>
 <text class="c" x="20" y="388">JSON.SET</text><text class="s" x="20" y="406">one field</text>
-<rect class="b0 g" style="animation-delay:0.18s" x="190" y="361" width="111.5" height="13" rx="2.5"/><text class="n f" x="307.5" y="372">2.11</text>
+<rect class="b0 g" style="animation-delay:0.18s" x="190" y="361" width="114.7" height="13" rx="2.5"/><text class="n f" x="310.7" y="372">2.17</text>
 <rect class="b1 g" style="animation-delay:0.18s" x="190" y="377" width="58.7" height="13" rx="2.5"/><text class="n f" x="254.7" y="388">1.11</text>
 <rect class="b2 g" style="animation-delay:0.18s" x="190" y="393" width="47.0" height="13" rx="2.5"/><text class="n f" x="243.0" y="404">0.89</text>
-<rect class="b3 g" style="animation-delay:0.18s" x="190" y="409" width="40.7" height="13" rx="2.5"/><text class="nb f" x="236.7" y="420">0.77</text>
+<rect class="b3 g" style="animation-delay:0.18s" x="190" y="409" width="41.2" height="13" rx="2.5"/><text class="nb f" x="237.2" y="420">0.78</text>
 <text class="c" x="20" y="471">JSON.NUMINCRBY</text><text class="s" x="20" y="489">one field</text>
-<rect class="b0 g" style="animation-delay:0.24s" x="190" y="444" width="82.5" height="13" rx="2.5"/><text class="n f" x="278.5" y="455">1.56</text>
+<rect class="b0 g" style="animation-delay:0.24s" x="190" y="444" width="84.6" height="13" rx="2.5"/><text class="n f" x="280.6" y="455">1.60</text>
 <rect class="b1 g" style="animation-delay:0.24s" x="190" y="460" width="38.6" height="13" rx="2.5"/><text class="n f" x="234.6" y="471">0.73</text>
 <rect class="b2 g" style="animation-delay:0.24s" x="190" y="476" width="34.9" height="13" rx="2.5"/><text class="n f" x="230.9" y="487">0.66</text>
 <rect class="b3 g" style="animation-delay:0.24s" x="190" y="492" width="28.0" height="13" rx="2.5"/><text class="nb f" x="224.0" y="503">0.53</text>

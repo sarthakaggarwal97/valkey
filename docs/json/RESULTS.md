@@ -12,7 +12,7 @@ Measured against the external module with the same server core on both sides, on
 - **Speed:** faster on all 69 JSON operations on both architectures. The median is 2.69 times on Graviton and 2.30 times on x86-64. The smallest gain is 1.22 times on Graviton (`JSON.GET` of 10,000 short strings) and 1.03 times on x86-64 (`JSON.GET` of a 100,000-record array). With 50 connections, throughput is 1.3 to 2.1 times the module's.
 - **Persistence:** `SAVE` takes 1.97 s against 2.47 s on Graviton and 1.71 s against 2.22 s on x86-64, for 500,010 keys. Loading takes 2.02 s against 3.10 s on Graviton.
 - **Platforms:** the full Valkey test suite passes with the module built in on x86-64. The JSON tests pass on 32-bit x86 and on s390x (big-endian), which upstream CI builds.
-- **Robustness:** the inputs found to crash, hang or desynchronise the external module (section 5) are handled, and a hardening pass led to five further fixes (section 6.1). About three hours each of sanitizer fuzzing and of differential testing (733 million commands, in which the external module crashed 472 times and the built-in never) found one parser bug, now fixed. A 170-minute soak of 341.6 million operations showed no memory growth.
+- **Robustness:** the inputs found to crash, hang or desynchronise the external module (section 5) are handled, and a hardening pass led to five further fixes (section 6.1). About three hours each of sanitizer fuzzing and of differential testing (733 million commands, in which the external module at `60cfc5c` crashed 472 times and the built-in never; most of those crashes are fixed in current valkey-json, section 3.17) found one parser bug, now fixed. A 170-minute soak of 341.6 million operations showed no memory growth.
 - **Correctness under load and in clusters:** Valkey's whole suite passes with the module under ASan, TLS and valgrind. The JSON tests pass against a cluster, with I/O threads and on musl, and new cluster tests cover slot migration, failover and resharding. The tests reach 99.1% of the module's lines. An RDB file from Valkey 9.0.7 with valkey-json loads with identical data.
 
 The documents are mostly synthetic, and one client or one benchmark tool drove each server. The x86 hosts (`x86 host A`, `x86 host B`, `x86 host C`) were unreachable on port 22 throughout, so x86-64 was measured on GitHub-hosted runners of your fork instead (section 3.10). Those are shared 4-vCPU virtual machines.
@@ -387,6 +387,26 @@ Checks: the module's unit tests, which compare every fast path with a whole-docu
 What remains is not explained. Compiler settings are not the cause: the module is built with `opt-level = 3`, fat LTO, one codegen unit and `panic = "abort"`, and both sides use the server's allocator. The default aarch64 build calls an out-of-line helper for every atomic operation, which showed as 6% to 14% of the samples on writes, but rebuilding with inline LSE atomics left the median over 62 operations at 1.00×. The operations still furthest behind are increments (up to 1.49×) and whole-document reads of records (1.36×).
 
 Source, raw data, profiles and scripts are in [`alternatives/rust-same-design/`](alternatives/rust-same-design).
+
+### 3.17 valkey-json at its current `unstable`
+
+Everything above measures valkey-json at commit `60cfc5c` of 2026-04-14. Its `unstable` has since moved 21 commits to `b0b6b63` (2026-11-13), which fix several crashes (valkey-json issues 104 to 107) and change 13 source files. The comparison was repeated against that commit on `Graviton host A`, three interleaved rounds of the 69 operations.
+
+| | valkey-json `60cfc5c` | valkey-json `b0b6b63` | Built-in |
+|---|---:|---:|---:|
+| `set profile (replace)`, µs | 6.07 | 6.13 | 2.35 |
+| `get profile`, µs | 2.28 | 2.37 | 0.70 |
+| `get $.address.city`, µs | 1.54 | 1.54 | 0.39 |
+| `set $.address.city (nested)`, µs | 2.08 | 2.17 | 0.78 |
+| `numincrby $.age 1`, µs | 1.53 | 1.60 | 0.53 |
+| Memory per key, profile record, bytes | 1,037 | 1,037 | 506 |
+| Built-in speed-up over it, median of 69 | 2.67× | 2.73× | |
+
+Time per operation at the current commit is a median of 1.01 times the old one (0.96 to 1.15), and memory per key is the same on every shape. The speed and memory results above therefore hold against current valkey-json.
+
+The robustness results do not. Of the inputs that crashed or hung the module at `60cfc5c` (section 5), these reply normally at `b0b6b63`: an out-of-range number followed by an increment, a subnormal number followed by `JSON.RESP`, `JSON.MSET` naming one key twice, and a slice step of 2147483648. `JSON.DEL` of several values in a document with `~` in a name deletes them all, and `CLEAR` and `MERGE` through `..` on nested containers give the built-in's result. One case is unchanged: `JSON.RESP` with a legacy path that matches several values sends one reply per match. The 472 crashes of the differential run in section 6 were against `60cfc5c`, and that run has not been repeated.
+
+The deliberate behaviour changes of section 5 (B3 to B6, B1, B2) were run again on `b0b6b63` and are unchanged. `matrix/scripts/compat.py` and `matrix/scripts/crash_cases.py` print both sets, and the raw runs are in `matrix/graviton-valkey-json-current/`.
 
 ## 4. What changed from the design
 

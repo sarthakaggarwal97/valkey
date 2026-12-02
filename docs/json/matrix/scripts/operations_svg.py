@@ -2,11 +2,11 @@
 # Order of values: valkey-json, valkey-json optimized, same design in Rust, built-in.
 SERIES = [("valkey-json", "b0"), ("valkey-json, optimized", "b1"), ("Same design in Rust", "b2"), ("Built-in JSON (proposed)", "b3")]
 OPS = [
-    ("JSON.SET", "the whole document", [6.09, 5.05, 2.65, 2.35]),
-    ("JSON.GET", "the whole document", [2.29, 1.96, 0.86, 0.70]),
-    ("JSON.GET", "one field", [1.56, 0.76, 0.40, 0.39]),
-    ("JSON.SET", "one field", [2.11, 1.11, 0.89, 0.77]),
-    ("JSON.NUMINCRBY", "one field", [1.56, 0.73, 0.66, 0.53]),
+    ("JSON.SET", "the whole document", [6.13, 5.05, 2.65, 2.35]),
+    ("JSON.GET", "the whole document", [2.37, 1.96, 0.86, 0.70]),
+    ("JSON.GET", "one field", [1.54, 0.76, 0.40, 0.39]),
+    ("JSON.SET", "one field", [2.17, 1.11, 0.89, 0.78]),
+    ("JSON.NUMINCRBY", "one field", [1.60, 0.73, 0.66, 0.53]),
 ]
 MEM = [1037, 1037, 506, 506]
 W = 920

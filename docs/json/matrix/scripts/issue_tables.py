@@ -31,8 +31,8 @@ def x(r):
     return "%.1f" % r
 
 
-MOD, RS_MOD = ops("graviton-rust/b-module-*.json")
-BI, RS_BI = ops("graviton-rust/b-fast-*.json")
+MOD, RS_MOD = ops("graviton-vj-current/b-current-*.json")
+BI, RS_BI = ops("graviton-vj-current/b-fast-*.json")
 RUST, RS_RUST = ops("graviton-rust-tuned/b-rust3tuned-*.json")
 TUNED, RS_TUNED = ops("vj-tuned/b-tuned-*.json")
 GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 bytes) and an order (747 bytes)"),
@@ -53,7 +53,7 @@ print("- Sizes in the headings are the size of the JSON text.")
 print("- Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call.")
 print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-field object.")
 print("- The Rust module does not implement every command.")
-print("- valkey-json is at commit `60cfc5c`.\n")
+print("- valkey-json is at its current `unstable`, commit `b0b6b63`. The optimized build starts from commit `60cfc5c` of April 2026, which measures the same as the current one (a median difference of 1%).\n")
 for prefix, title in GROUPS:
     rows = [n for n in names if (n.startswith(prefix) if prefix else ": " not in n)]
     print("**%s**\n" % title)
@@ -97,7 +97,7 @@ FIVE = [("set profile (replace)", "`JSON.SET` the whole document"), ("get profil
         ("get $.address.city", "`JSON.GET` one field"), ("set $.address.city (nested)", "`JSON.SET` one field"),
         ("numincrby $.age 1", "`JSON.NUMINCRBY` one field")]
 print("<details>\n<summary>The same five operations on x86-64</summary>\n")
-print("Each figure is the time the server spends on one command, in µs, on an Intel Xeon Platinum 8275CL.\n")
+print("Each figure is the time the server spends on one command, in µs, on an Intel Xeon Platinum 8275CL. valkey-json is at commit `60cfc5c` here.\n")
 print("| On the 596-byte user profile | valkey-json | Built-in JSON | Change |")
 print("|---|---:|---:|---:|")
 for n, title in FIVE:
