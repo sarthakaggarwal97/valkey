@@ -322,6 +322,39 @@ foreach command {SORT SORT_RO} {
         r sort myset by score:*
     } {a aa aaa azz b c d e f g h i l m n o p q r s t u v z} {cluster:skip}
 
+    test "SORT BY ALPHA STORE sub-sorts lexicographically if BY values are the same" {
+        set sorted {a aa aaa azz b c d e f g h i l m n o p q r s t u v z}
+        foreach ele $sorted {
+            r set sameweight:$ele x
+        }
+        # A listpack set is iterated in insertion order. Adding the same
+        # members in two orders gives SORT the same set in two iteration
+        # orders, as a primary and its replica can have.
+        foreach members [list [lreverse $sorted] $sorted] {
+            r del myset mylist
+            r sadd myset {*}$members
+            # No weight key exists.
+            r sort myset by nosuchweight:* alpha store mylist
+            assert_equal $sorted [r lrange mylist 0 -1]
+            # Every weight key holds the same value.
+            r sort myset by sameweight:* alpha store mylist
+            assert_equal $sorted [r lrange mylist 0 -1]
+        }
+    } {} {cluster:skip}
+
+    test "SORT BY ALPHA sub-sorts lexicographically if BY values are the same" {
+        set sorted {a aa aaa azz b c d e f g h i l m n o p q r s t u v z}
+        foreach ele $sorted {
+            r set sameweight:$ele x
+        }
+        r del myset
+        r sadd myset {*}[lreverse $sorted]
+        # No weight key exists.
+        assert_equal $sorted [r sort myset by nosuchweight:* alpha]
+        # Every weight key holds the same value.
+        assert_equal $sorted [r sort myset by sameweight:* alpha]
+    } {} {cluster:skip}
+
     test "SORT GET with pattern ending with just -> does not get hash field" {
         r del mylist
         r lpush mylist a

@@ -179,6 +179,10 @@ int sortCompare(const void *s1, const void *s2) {
                     cmp = strcoll(objectGetVal(so1->u.cmpobj), objectGetVal(so2->u.cmpobj));
                 }
             }
+            /* The BY values are the same or both missing. Compare the
+             * elements lexicographically, as numeric sorting does, so that
+             * the result of SORT is deterministic. */
+            if (cmp == 0) cmp = compareStringObjects(so1->obj, so2->obj);
         } else {
             /* Compare elements directly. */
             if (server.sort_store) {
