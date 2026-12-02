@@ -1221,6 +1221,219 @@ start_server {tags {"introspection"}} {
         $bc close
     }
 
+    test {MONITOR PUSH sends monitored commands as RESP3 push messages} {
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd hello 3
+        $rd read ;# Discard the HELLO reply
+
+        # Read the protocol line by line, to tell a push from a plain status reply.
+        $rd readraw 1
+        $rd monitor push
+        assert_equal {+OK} [$rd read]
+
+        r set foo bar
+        assert_equal {>2} [$rd read]
+        assert_equal {$7} [$rd read]
+        assert_equal {monitor} [$rd read]
+        assert_match {+*.* \[* *\] "set" "foo" "bar"} [$rd read]
+
+        # Without PUSH, a RESP3 connection gets the plain status reply.
+        set rd2 [valkey_deferring_client]
+        test_defer [list $rd2 close]
+        $rd2 hello 3
+        $rd2 read ;# Discard the HELLO reply
+        $rd2 readraw 1
+        $rd2 monitor
+        assert_equal {+OK} [$rd2 read]
+
+        r get foo
+        assert_match {+*.* \[* *\] "get" "foo"} [$rd2 read]
+    } {} {resp3}
+
+    test {MONITOR rejects unknown arguments and PUSH on a RESP2 connection} {
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd monitor bogus
+        assert_error {*syntax error*} {$rd read}
+        $rd monitor push extra
+        assert_error {*syntax error*} {$rd read}
+        # With --force-resp3 the connection speaks RESP3, where PUSH is accepted.
+        if {!$::force_resp3} {
+            $rd monitor push
+            assert_error {*MONITOR PUSH is only supported in RESP3*} {$rd read}
+        }
+
+        # None of the commands started monitoring: the next reply is the PONG.
+        r set foo bar
+        $rd ping
+        assert_equal {PONG} [$rd read]
+    }
+
+    test {MONITOR PUSH follows the protocol the connection switches to with HELLO} {
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd hello 3
+        $rd read ;# Discard the HELLO reply
+        $rd monitor push
+        assert_equal {OK} [$rd read]
+
+        # RESP2 has no push type, so the commands arrive as plain status replies.
+        # With --force-resp3 the connection cannot switch to RESP2.
+        if {!$::force_resp3} {
+            $rd hello 2
+            $rd read ;# Discard the HELLO reply
+            $rd readraw 1
+            assert_match {+*.* \[* *\] "hello" "2"} [$rd read]
+            r set foo bar
+            assert_match {+*.* \[* *\] "set" "foo" "bar"} [$rd read]
+            $rd readraw 0
+        }
+
+        # In RESP3 they are push messages, and the monitor's own command is
+        # pushed after its reply.
+        $rd hello 3
+        $rd read ;# Discard the HELLO reply
+        $rd readraw 1
+        assert_equal {>2} [$rd read]
+        assert_equal {$7} [$rd read]
+        assert_equal {monitor} [$rd read]
+        assert_match {+*.* \[* *\] "hello" "3"} [$rd read]
+    } {} {resp3}
+
+    test {MONITOR PUSH is not sent inside the EXEC reply when its client subscribes in a transaction} {
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd hello 3
+        $rd read ;# Discard the HELLO reply
+        $rd monitor push
+        assert_equal {OK} [$rd read]
+
+        $rd multi
+        assert_equal {OK} [$rd read]
+        lassign [$rd read] kind line
+        assert_equal {monitor} $kind
+        assert_match {* "multi"} $line
+
+        $rd ping abc
+        $rd subscribe foo
+        $rd ping def
+        assert_equal {QUEUED} [$rd read]
+        assert_equal {QUEUED} [$rd read]
+        assert_equal {QUEUED} [$rd read]
+
+        # In RESP3 the reply of SUBSCRIBE is its own push, so the EXEC array holds
+        # one element per queued command. The monitor pushes follow the array, in
+        # the order the commands ran.
+        $rd exec
+        assert_equal {abc {subscribe foo 1} def} [$rd read]
+        foreach cmd {{"ping" "abc"} {"subscribe" "foo"} {"ping" "def"} {"exec"}} {
+            lassign [$rd read] kind line
+            assert_equal {monitor} $kind
+            assert_match "* $cmd" $line
+        }
+    } {} {resp3}
+
+    test {MONITOR PUSH sends the push for a command run during a busy script to the monitor that ran it} {
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        set rd2 [valkey_deferring_client]
+        test_defer [list $rd2 close]
+        test_config_set r busy-reply-threshold 10
+        # Stop the script if the test fails while it is still running.
+        test_defer_fail {catch {r script kill}}
+
+        $rd hello 3
+        $rd read ;# Discard the HELLO reply
+        $rd monitor push
+        assert_equal {OK} [$rd read]
+
+        # The push for EVAL is written once the script is busy and the server
+        # serves other clients again.
+        $rd2 eval {while true do end} 0
+        lassign [$rd read] kind line
+        assert_equal {monitor} $kind
+        assert_match {* "eval" *} $line
+        assert_error {BUSY*} {r ping}
+
+        # The monitor stops the script itself.
+        $rd script kill
+        assert_equal {OK} [$rd read]
+        assert_error {*killed by user*} {$rd2 read}
+
+        # The client that ran the script gets nothing but its own replies.
+        $rd2 ping
+        assert_equal {PONG} [$rd2 read]
+
+        # The monitor gets the push for its own command, ahead of the command
+        # that ran after it.
+        foreach cmd {{"script" "kill"} {"ping"}} {
+            lassign [$rd read] kind line
+            assert_equal {monitor} $kind
+            assert_match "* $cmd" $line
+        }
+    } {} {resp3}
+
+    test {MONITOR PUSH keeps its pushes apart from the ones pending for the client of a busy script} {
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        set rd2 [valkey_deferring_client]
+        test_defer [list $rd2 close]
+        test_config_set r busy-reply-threshold 10
+        # Stop the script if the test fails while it is still running.
+        test_defer_fail {catch {r script kill}}
+
+        $rd2 hello 3
+        $rd2 read ;# Discard the HELLO reply
+        $rd2 subscribe foo
+        assert_equal {subscribe foo 1} [$rd2 read]
+
+        $rd hello 3
+        $rd read ;# Discard the HELLO reply
+        $rd monitor push
+        assert_equal {OK} [$rd read]
+
+        # The script publishes to its own client before it gets busy. That
+        # message waits for the reply of EVAL.
+        $rd2 eval {redis.call('publish', 'foo', 'bar') while true do end} 0
+        foreach cmd {{"eval" *} {"publish" "foo" "bar"}} {
+            lassign [$rd read] kind line
+            assert_equal {monitor} $kind
+            assert_match "* $cmd" $line
+        }
+        assert_error {BUSY*} {r ping}
+
+        # EXEC is rejected while the script is busy, so the monitor is fed with
+        # it without the command being called.
+        $rd multi
+        assert_equal {OK} [$rd read]
+        lassign [$rd read] kind line
+        assert_equal {monitor} $kind
+        assert_match {* "multi"} $line
+        $rd exec
+        assert_error {EXECABORT*BUSY*} {$rd read}
+        lassign [$rd read] kind line
+        assert_equal {monitor} $kind
+        assert_match {* "exec"} $line
+
+        $rd script kill
+        assert_equal {OK} [$rd read]
+        lassign [$rd read] kind line
+        assert_equal {monitor} $kind
+        assert_match {* "script" "kill"} $line
+
+        # The client that ran the script gets its message after the reply of EVAL.
+        assert_error {*killed by user*} {$rd2 read}
+        assert_equal {message foo bar} [$rd2 read]
+
+        # Neither client got anything else.
+        $rd2 ping
+        assert_equal {PONG} [$rd2 read]
+        lassign [$rd read] kind line
+        assert_equal {monitor} $kind
+        assert_match {* "ping"} $line
+    } {} {resp3}
+
     test {CLIENT GETNAME should return NIL if name is not assigned} {
         r client getname
     } {}

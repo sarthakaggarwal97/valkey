@@ -1035,7 +1035,18 @@ void replicationFeedMonitors(client *c, list *monitors, int dictid, robj **argv,
     listRewind(monitors, &li);
     while ((ln = listNext(&li))) {
         client *monitor = ln->value;
-        addReply(monitor, cmdobj);
+        /* A MONITOR PUSH client can switch to RESP2 with HELLO afterwards. RESP2
+         * has no push type, so it gets the plain status reply while it stays there. */
+        if (monitor->flag.monitor_push && monitor->resp >= 3) {
+            struct ClientFlags old_flags = monitor->flag;
+            monitor->flag.pushing = 1;
+            addReplyPushLen(monitor, 2);
+            addReplyBulkCBuffer(monitor, "monitor", 7);
+            addReply(monitor, cmdobj);
+            if (!old_flags.pushing) monitor->flag.pushing = 0;
+        } else {
+            addReply(monitor, cmdobj);
+        }
         updateClientMemUsageAndBucket(monitor);
     }
     decrRefCount(cmdobj);
