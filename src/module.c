@@ -4330,6 +4330,10 @@ int VM_AvoidReplicaTraffic(void) {
  * before in order to restore the old DB number before returning. */
 int VM_SelectDb(ValkeyModuleCtx *ctx, int newid) {
     int retval = selectDb(ctx->client, newid);
+    /* Like SELECT, keep the DB tracked by a MULTI/EXEC transaction in sync:
+     * ValkeyModule_GetSelectedDb() and the ACL checks of the commands still
+     * queued read it. */
+    if (retval == C_OK && ctx->client->flag.multi) ctx->client->mstate->transaction_db_id = newid;
     return (retval == C_OK) ? VALKEYMODULE_OK : VALKEYMODULE_ERR;
 }
 
@@ -7116,6 +7120,9 @@ static void moduleCallCommandHelper(ValkeyModuleCtx *ctx, client *c, robj **argv
      * when running in script mode to make next commands execute in the correct db */
     if (c && (flags & VALKEYMODULE_CALL_ARGV_SCRIPT_MODE) && is_running_script && c->db != ctx->client->db) {
         ctx->client->db = c->db;
+        /* The temporary client is not part of the context client's MULTI/EXEC
+         * transaction, so the DB the transaction tracks is updated here. */
+        if (ctx->client->flag.multi) ctx->client->mstate->transaction_db_id = c->db->id;
     }
 
     /* We reset errno here because on macOS some system calls set errno even when
@@ -9817,6 +9824,14 @@ void moduleNotifyKeyspaceEvent(int type, const char *event, robj *key, int dbid)
      * wrong DB for subsequent commands. */
     client *executing_client = server.executing_client;
     int origin_dbid = (executing_client != NULL) ? executing_client->db->id : -1;
+    /* Inside MULTI/EXEC the client's transaction state tracks the selected DB
+     * as well: ValkeyModule_GetSelectedDb() reports it and
+     * ValkeyModule_SelectDb() changes it. It follows 'dbid' for each callback
+     * and is restored with the client's DB. */
+    int origin_transaction_dbid = -1;
+    if (executing_client != NULL && executing_client->flag.multi) {
+        origin_transaction_dbid = executing_client->mstate->transaction_db_id;
+    }
 
     while ((ln = listNext(&li))) {
         ValkeyModuleKeyspaceSubscriber *sub = ln->value;
@@ -9832,6 +9847,7 @@ void moduleNotifyKeyspaceEvent(int type, const char *event, robj *key, int dbid)
                 ctx.client = server.executing_client;
             }
             selectDb(ctx.client, dbid);
+            if (ctx.client->flag.multi) ctx.client->mstate->transaction_db_id = dbid;
             ctx.flags |= VALKEYMODULE_CTX_KEYSPACE_NOTIFICATION;
 
             /* mark the handler as active to avoid reentrant loops.
@@ -9847,8 +9863,12 @@ void moduleNotifyKeyspaceEvent(int type, const char *event, robj *key, int dbid)
         }
     }
 
-    /* Restore the executing client's originally selected DB. */
-    if (executing_client != NULL) selectDb(executing_client, origin_dbid);
+    /* Restore the executing client's originally selected DB, and the DB its
+     * transaction tracked. */
+    if (executing_client != NULL) {
+        selectDb(executing_client, origin_dbid);
+        if (origin_transaction_dbid != -1) executing_client->mstate->transaction_db_id = origin_transaction_dbid;
+    }
 
     exitExecutionUnit();
 }

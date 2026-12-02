@@ -49,6 +49,10 @@ ValkeyModuleDict *module_event_log = NULL;
 /** Counts how many deleted KSN we got on keys with a prefix of "count_dels_" **/
 static size_t dels = 0;
 
+/** The DB that ValkeyModule_GetSelectedDb() returned in the last 'module'
+ * keyspace notification on the key "selectdb", -1 if there was none **/
+static int notified_selected_db = -1;
+
 static int KeySpace_NotificationLoaded(ValkeyModuleCtx *ctx, int type, const char *event, ValkeyModuleString *key){
     VALKEYMODULE_NOT_USED(ctx);
     VALKEYMODULE_NOT_USED(type);
@@ -186,6 +190,25 @@ static int KeySpace_NotificationModule(ValkeyModuleCtx *ctx, int type, const cha
     if(nokey){
         ValkeyModule_DictSetC(module_event_log, (void*)keyName, strlen(keyName), ValkeyModule_HoldString(ctx, key));
     }
+
+    /* Return from the notification with another DB selected. */
+    if (strcmp(keyName, "selectdb") == 0) {
+        ValkeyModule_SelectDb(ctx, 1);
+    }
+    return VALKEYMODULE_OK;
+}
+
+/* Subscribed after KeySpace_NotificationModule, so for the key "selectdb" it
+ * runs after a subscriber that returned with another DB selected. It records
+ * the DB selected on its own context. */
+static int KeySpace_NotificationModuleSelectedDb(ValkeyModuleCtx *ctx, int type, const char *event, ValkeyModuleString *key) {
+    VALKEYMODULE_NOT_USED(type);
+    VALKEYMODULE_NOT_USED(event);
+
+    const char* keyName = ValkeyModule_StringPtrLen(key, NULL);
+    if (strcmp(keyName, "selectdb") == 0) {
+        notified_selected_db = ValkeyModule_GetSelectedDb(ctx);
+    }
     return VALKEYMODULE_OK;
 }
 
@@ -316,6 +339,12 @@ static int cmdGetDels(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc)
     return ValkeyModule_ReplyWithLongLong(ctx, dels);
 }
 
+static int cmdNotifiedSelectedDb(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc) {
+    VALKEYMODULE_NOT_USED(argv);
+    VALKEYMODULE_NOT_USED(argc);
+    return ValkeyModule_ReplyWithLongLong(ctx, notified_selected_db);
+}
+
 /* This function must be present on each module. It is used in order to
  * register the commands into the server. */
 int ValkeyModule_OnLoad(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc) {
@@ -361,6 +390,10 @@ int ValkeyModule_OnLoad(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int arg
         return VALKEYMODULE_ERR;
     }
 
+    if(ValkeyModule_SubscribeToKeyspaceEvents(ctx, VALKEYMODULE_NOTIFY_MODULE, KeySpace_NotificationModuleSelectedDb) != VALKEYMODULE_OK){
+        return VALKEYMODULE_ERR;
+    }
+
     if (ValkeyModule_CreateCommand(ctx,"keyspace.notify", cmdNotify,"",0,0,0) == VALKEYMODULE_ERR){
         return VALKEYMODULE_ERR;
     }
@@ -399,6 +432,11 @@ int ValkeyModule_OnLoad(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int arg
     }
 
     if (ValkeyModule_CreateCommand(ctx, "keyspace.get_dels", cmdGetDels,
+                                  "readonly", 0, 0, 0) == VALKEYMODULE_ERR){
+        return VALKEYMODULE_ERR;
+    }
+
+    if (ValkeyModule_CreateCommand(ctx, "keyspace.notified_selected_db", cmdNotifiedSelectedDb,
                                   "readonly", 0, 0, 0) == VALKEYMODULE_ERR){
         return VALKEYMODULE_ERR;
     }

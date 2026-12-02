@@ -260,6 +260,12 @@ void scriptResetRun(scriptRunCtx *run_ctx) {
     }
 
     run_ctx->original_client->db = run_ctx->original_db;
+    /* Inside MULTI/EXEC the DB tracked by the transaction follows the DB the
+     * script selects. The commands queued after the script are ACL checked
+     * against it, so it goes back to the client's DB as well. */
+    if (run_ctx->original_client->flag.multi) {
+        run_ctx->original_client->mstate->transaction_db_id = run_ctx->original_db->id;
+    }
 
     run_ctx->slot = -1;
 

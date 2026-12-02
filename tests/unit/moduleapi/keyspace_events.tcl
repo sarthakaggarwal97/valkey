@@ -130,6 +130,43 @@ tags "modules" {
             assert_match {*db=0*} [r client info]
         } {} {singledb:skip}
 
+        test {RM_SelectDb in a module keyspace notification does not change the transaction DB} {
+            r acl setuser ksn-user on nopass +@all ~* resetdbs db=0
+
+            set rd [valkey_client]
+            $rd select 0
+            $rd auth ksn-user pass
+
+            # The module's callback for the notification of keyspace.notify
+            # calls RM_SelectDb(1) and returns. The client stays on DB 0, so
+            # the SET queued after it must be ACL checked against DB 0.
+            assert_equal OK [$rd multi]
+            assert_equal QUEUED [$rd keyspace.notify selectdb]
+            assert_equal QUEUED [$rd set ksn-key value]
+            assert_equal {{} OK} [$rd exec]
+            assert_match {*db=0*} [$rd client info]
+            assert_equal value [$rd get ksn-key]
+            $rd close
+
+            assert_equal 1 [r acl deluser ksn-user]
+        } {} {singledb:skip}
+
+        test {RM_GetSelectedDb in a module keyspace notification returns the event DB after another subscriber called RM_SelectDb} {
+            r select 0
+
+            # Two subscribers of the module get the notification of
+            # keyspace.notify. The first calls RM_SelectDb(1) and returns. The
+            # server selects the event's DB again on the context of the
+            # second, which reports RM_GetSelectedDb().
+            r keyspace.notify selectdb
+            assert_equal 0 [r keyspace.notified_selected_db]
+
+            r multi
+            r keyspace.notify selectdb
+            assert_equal {{}} [r exec]
+            assert_equal 0 [r keyspace.notified_selected_db]
+        } {} {singledb:skip}
+
         test "Unload the module - testkeyspace" {
             assert_equal {OK} [r module unload testkeyspace]
         }

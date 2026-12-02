@@ -233,3 +233,82 @@ start_server {tags {"modules" "external:skip"} overrides {save "" forkless-infra
         waitForBgsave r
     }
 }
+
+# test.nestedcallreplyarray asserts that DB 1 holds nothing but its own key,
+# so it needs a server whose DB 1 is empty.
+start_server {tags {"modules external:skip singledb:skip"}} {
+    r module load $testmodule
+
+    test "RM_SelectDb in MULTI updates the DB used for ACL checks at EXEC" {
+        r acl setuser seldb-user on nopass +@all ~* resetdbs db=0
+
+        set rd [valkey_client]
+        $rd select 0
+        $rd auth seldb-user pass
+
+        # test.nestedcallreplyarray calls RM_SelectDb(1) and leaves the client
+        # on DB 1, so the SET queued after it runs on a DB the user cannot
+        # access.
+        assert_equal OK [$rd multi]
+        assert_equal QUEUED [$rd test.nestedcallreplyarray]
+        assert_equal QUEUED [$rd set seldb-key value]
+        catch {$rd exec} err
+        $rd close
+
+        r select 1
+        set key_exists [r exists seldb-key]
+        r select 9
+
+        assert_match "*NOPERM*" $err
+        assert_equal 0 $key_exists
+    }
+}
+
+# The EXISTS of the test above misses in DB 1, and the module's keymiss
+# subscriber then writes a hash there. test.nestedcallreplyarray needs DB 1
+# to hold nothing but its own key, so this test has its own server.
+start_server {tags {"modules external:skip singledb:skip"}} {
+    r module load $testmodule
+
+    test "RM_SelectDb from a script in MULTI updates the DB that acl_check_cmd checks" {
+        r acl setuser lua-seldb-user on nopass +@all ~* resetdbs db=0
+
+        set rd [valkey_client]
+        $rd select 0
+        $rd auth lua-seldb-user pass
+
+        # test.nestedcallreplyarray calls RM_SelectDb(1), which leaves the
+        # script on DB 1, a DB the user cannot access. The script returns
+        # whether server.acl_check_cmd() allows a SET there, and whether the
+        # SET itself ran. The two must agree, in a transaction as outside one.
+        set script {
+            redis.call('test.nestedcallreplyarray')
+            local allowed = redis.acl_check_cmd('set', 'lua-seldb-key', 'value') and 1 or 0
+            local reply = redis.pcall('set', 'lua-seldb-key', 'value')
+            local ran = (type(reply) == 'table' and reply.err) and 0 or 1
+            return {allowed, ran}
+        }
+        set outside_multi [$rd eval $script 0]
+
+        # The script's DB ends with the script, so the SET queued after it
+        # runs on DB 0.
+        assert_equal OK [$rd multi]
+        assert_equal QUEUED [$rd eval $script 0]
+        assert_equal QUEUED [$rd set lua-seldb-key value]
+        catch {$rd exec} inside_multi
+        $rd close
+
+        r select 0
+        set db0_value [r get lua-seldb-key]
+        r del lua-seldb-key
+        r select 1
+        set db1_exists [r exists lua-seldb-key]
+        r select 9
+        r acl deluser lua-seldb-user
+
+        assert_equal {0 0} $outside_multi
+        assert_equal {{0 0} OK} $inside_multi
+        assert_equal value $db0_value
+        assert_equal 0 $db1_exists
+    }
+}
