@@ -1619,8 +1619,10 @@ void streamPropagateGroupID(client *c, robj *key, streamCG *group, robj *groupna
 }
 
 /* We need this when we want to propagate creation of consumer that was created
- * by XREADGROUP with the NOACK option. In that case, the only way to create
- * the consumer at the replica is by using XGROUP CREATECONSUMER (see issue #7140)
+ * by XREADGROUP, XCLAIM or XAUTOCLAIM without any XCLAIM naming it being
+ * propagated: XREADGROUP with the NOACK option, or a command that delivered or
+ * claimed no entry. In that case, the only way to create the consumer at the
+ * replica is by using XGROUP CREATECONSUMER (see issue #7140)
  *
  *  XGROUP CREATECONSUMER <key> <groupname> <consumername>
  */
@@ -2461,6 +2463,8 @@ void xreadCommand(client *c) {
         streamID *gt = ids + i; /* ID must be greater than this. */
         int modified_stream = 0;
         int serve_synchronously = 0;
+        int consumer_created = 0;
+        size_t delivered = 0;
         int serve_history = 0;                                      /* True for XREADGROUP with ID != ">". */
         streamConsumer *consumer = NULL;                            /* Unused if XREAD */
         streamPropInfo spi = {c->argv[streams_arg + i], groupname}; /* Unused if XREAD */
@@ -2489,7 +2493,7 @@ void xreadCommand(client *c) {
             if (consumer == NULL) {
                 consumer = streamCreateConsumer(groups[i], objectGetVal(consumername), c->argv[streams_arg + i], c->db->id,
                                                 SCC_DEFAULT);
-                if (noack) streamPropagateConsumerCreation(c, spi.keyname, spi.groupname, consumer->name);
+                consumer_created = 1;
                 modified_stream = 1;
             }
             consumer->seen_time = commandTimeSnapshot();
@@ -2520,11 +2524,19 @@ void xreadCommand(client *c) {
             int flags = 0;
             if (noack) flags |= STREAM_RWR_NOACK;
             if (serve_history) flags |= STREAM_RWR_HISTORY;
-            size_t delivered = streamReplyWithRange(c, s, &start, NULL, count, 0, groups ? groups[i] : NULL, consumer, flags, &spi);
+            delivered = streamReplyWithRange(c, s, &start, NULL, count, 0, groups ? groups[i] : NULL, consumer, flags, &spi);
             if (groups && delivered > 0) {
                 server.dirty++;
                 modified_stream = 1;
             }
+        }
+
+        /* The XCLAIM propagated for each entry delivered to a new consumer
+         * creates it on the replicas and in the AOF. With NOACK, or when no
+         * entry is delivered, no XCLAIM names the consumer, so we propagate
+         * its creation explicitly. */
+        if (consumer_created && (noack || delivered == 0)) {
+            streamPropagateConsumerCreation(c, spi.keyname, spi.groupname, consumer->name);
         }
 
         if (modified_stream) signalModifiedKey(c, c->db, c->argv[streams_arg + i]);
@@ -3265,6 +3277,7 @@ void xclaimCommand(client *c) {
     int force = 0;
     int justid = 0;
     int modified = 0;
+    int consumer_created = 0;
 
     if (o) {
         if (checkType(c, o, OBJ_STREAM)) return; /* Type error. */
@@ -3361,6 +3374,7 @@ void xclaimCommand(client *c) {
     streamConsumer *consumer = streamLookupConsumer(group, objectGetVal(c->argv[3]));
     if (consumer == NULL) {
         consumer = streamCreateConsumer(group, objectGetVal(c->argv[3]), c->argv[1], c->db->id, SCC_DEFAULT);
+        consumer_created = 1;
         modified = 1;
     }
     consumer->seen_time = commandTimeSnapshot();
@@ -3454,6 +3468,12 @@ void xclaimCommand(client *c) {
             modified = 1;
         }
     }
+    /* The XCLAIM propagated for a claimed entry creates a new consumer on the
+     * replicas and in the AOF. When no entry is claimed, no XCLAIM names the
+     * consumer, so we propagate its creation explicitly. */
+    if (consumer_created && arraylen == 0) {
+        streamPropagateConsumerCreation(c, c->argv[1], c->argv[2], consumer->name);
+    }
     if (propagate_last_id) {
         streamPropagateGroupID(c, c->argv[1], group, c->argv[2]);
         server.dirty++;
@@ -3492,6 +3512,7 @@ void xautoclaimCommand(client *c) {
     int startex;
     int justid = 0;
     int modified = 0;
+    int consumer_created = 0;
 
     /* Parse idle/start/end/count arguments ASAP if needed, in order to report
      * syntax errors before any other error. */
@@ -3546,6 +3567,7 @@ void xautoclaimCommand(client *c) {
     streamConsumer *consumer = streamLookupConsumer(group, objectGetVal(c->argv[3]));
     if (consumer == NULL) {
         consumer = streamCreateConsumer(group, objectGetVal(c->argv[3]), c->argv[1], c->db->id, SCC_DEFAULT);
+        consumer_created = 1;
         modified = 1;
     }
     consumer->seen_time = commandTimeSnapshot();
@@ -3629,6 +3651,13 @@ void xautoclaimCommand(client *c) {
         decrRefCount(idstr);
         server.dirty++;
         modified = 1;
+    }
+
+    /* The XCLAIM propagated for a claimed entry creates a new consumer on the
+     * replicas and in the AOF. When no entry is claimed, no XCLAIM names the
+     * consumer, so we propagate its creation explicitly. */
+    if (consumer_created && arraylen == 0) {
+        streamPropagateConsumerCreation(c, c->argv[1], c->argv[2], consumer->name);
     }
 
     if (modified) signalModifiedKey(c, c->db, c->argv[1]);

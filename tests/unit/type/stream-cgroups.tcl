@@ -1150,6 +1150,36 @@ start_server {
             assert_equal $n_consumers 3
             $rd close
         }
+
+        test {Consumer created without delivering or claiming entries is present in AOF} {
+            r del mystream
+            r XADD mystream 1-0 f v
+            r XGROUP CREATE mystream mygroup $
+
+            # Nothing is pending and no entry is newer than the group's last ID,
+            # so none of these commands delivers or claims an entry.
+            assert_equal [r XREADGROUP GROUP mygroup Alice STREAMS mystream >] {}
+            assert_equal [r XCLAIM mystream mygroup Bob 0 1-0] {}
+            assert_equal [r XAUTOCLAIM mystream mygroup Charlie 0 0] {0-0 {} {}}
+            assert_equal [lmap consumer [r xinfo consumers mystream mygroup] {dict get $consumer name}] {Alice Bob Charlie}
+
+            r debug loadaof
+            assert_equal [lmap consumer [r xinfo consumers mystream mygroup] {dict get $consumer name}] {Alice Bob Charlie}
+        }
+
+        test {Consumer created by XREADGROUP reading an empty history is present in AOF} {
+            r del mystream
+            r XADD mystream 1-0 f v
+            r XGROUP CREATE mystream mygroup 0
+
+            # A new consumer has no pending entries, so reading its history
+            # delivers nothing even though the group has an undelivered entry.
+            assert_equal [r XREADGROUP GROUP mygroup Alice STREAMS mystream 0] {{mystream {}}}
+            assert_equal [lmap consumer [r xinfo consumers mystream mygroup] {dict get $consumer name}] {Alice}
+
+            r debug loadaof
+            assert_equal [lmap consumer [r xinfo consumers mystream mygroup] {dict get $consumer name}] {Alice}
+        }
     }
 
     test {Consumer group read counter and lag in empty streams} {
@@ -1603,6 +1633,46 @@ start_server {
             set group [lindex [dict get $reply groups] 0]
             assert_equal [dict get $group entries-read] 3
             assert_equal [dict get $group lag] 0
+        }
+
+        test {Consumer created without delivering or claiming entries is propagated to replica} {
+            $replica replicaof $master_host $master_port
+            wait_for_sync $replica
+
+            $master DEL x
+            $master XADD x 1-0 f v
+            $master XGROUP CREATE x grp $
+
+            # Nothing is pending and no entry is newer than the group's last ID,
+            # so none of these commands delivers or claims an entry.
+            assert_equal [$master XREADGROUP GROUP grp c1 STREAMS x >] {}
+            assert_equal [$master XCLAIM x grp c2 0 1-0] {}
+            assert_equal [$master XAUTOCLAIM x grp c3 0 0] {0-0 {} {}}
+            assert_equal [lmap consumer [$master XINFO CONSUMERS x grp] {dict get $consumer name}] {c1 c2 c3}
+
+            wait_for_ofs_sync $master $replica
+            assert_equal [lmap consumer [$replica XINFO CONSUMERS x grp] {dict get $consumer name}] {c1 c2 c3}
+        }
+
+        test {Consumer created by a claim that only drops deleted entries is propagated to replica} {
+            $replica replicaof $master_host $master_port
+            wait_for_sync $replica
+
+            $master DEL x
+            $master XADD x 1-0 f v
+            $master XADD x 2-0 f v
+            $master XGROUP CREATE x grp 0
+            $master XREADGROUP GROUP grp Alice STREAMS x >
+            $master XDEL x 1-0 2-0
+
+            # A pending entry that was deleted is removed from the PEL instead
+            # of being claimed, so Bob and Charlie claim nothing.
+            assert_equal [$master XCLAIM x grp Bob 0 1-0] {}
+            assert_equal [$master XAUTOCLAIM x grp Charlie 0 0] {0-0 {} 2-0}
+            assert_equal [lmap consumer [$master XINFO CONSUMERS x grp] {dict get $consumer name}] {Alice Bob Charlie}
+
+            wait_for_ofs_sync $master $replica
+            assert_equal [lmap consumer [$replica XINFO CONSUMERS x grp] {dict get $consumer name}] {Alice Bob Charlie}
         }
     }
 
