@@ -78,7 +78,7 @@ for j, v in enumerate(MEM):
     a('<rect class="%s g" x="%d" y="%d" width="%.1f" height="%d" rx="2.5"/><text class="%s f" x="%.1f" y="%d">%s</text>' % (SERIES[j][1], MX, by, w, BH, "nb" if j == 3 else "n", MX + w + 6, by + 11, "{:,}".format(v)))
 ny = my + GH + 54
 for k, line in enumerate(("Optimising valkey-json speeds it up", "but cannot shrink it: the memory is", "in the layout, which stays the same.", "",
-                          "The same design in Rust gets the", "memory saving, and comes within", "1.0× to 1.2× of the C code here.")):
+                          "The same design in Rust gets the", "memory saving, and is 3% to 25%", "slower than Built-in JSON here.")):
     a('<text class="s" x="%d" y="%d">%s</text>' % (MX, ny + k * 18, line))
 a('<text class="xs" x="%d" y="%d">Measured on an AWS Graviton3 server. The same code loaded as a module measures the same as Built-in JSON, so it is not drawn.</text>' % (LX, bot + 46))
 a('</svg>')

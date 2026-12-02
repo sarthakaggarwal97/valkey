@@ -83,7 +83,7 @@
 <text class="s" x="664" y="263">in the layout, which stays the same.</text>
 <text class="s" x="664" y="281"></text>
 <text class="s" x="664" y="299">The same design in Rust gets the</text>
-<text class="s" x="664" y="317">memory saving, and comes within</text>
-<text class="s" x="664" y="335">1.0× to 1.2× of the C code here.</text>
+<text class="s" x="664" y="317">memory saving, and is 3% to 25%</text>
+<text class="s" x="664" y="335">slower than Built-in JSON here.</text>
 <text class="xs" x="20" y="551">Measured on an AWS Graviton3 server. The same code loaded as a module measures the same as Built-in JSON, so it is not drawn.</text>
 </svg>
