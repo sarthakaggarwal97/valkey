@@ -113,6 +113,65 @@ struct Frame {
     from_doc: bool,
     scale: u8,
     str8: bool,
+    /// Nesting position (see the predicted-key cache), 0 for a frame copied from a document.
+    pos: u32,
+    /// Generation of the cache slot this object predicts from, 0 for none.
+    kc_gen: u32,
+    kc_slot: u8,
+    /// A prediction failed or there was none: remember this object's keys when it closes.
+    kc_miss: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Predicted-key cache
+// ---------------------------------------------------------------------------
+//
+// Documents of one shape repeat their member names in the same order. A
+// nesting position is a hash of the member indexes that lead to it (all
+// elements of an array share one position). The cache remembers the key ids
+// of the last object closed at a position, so the parser can confirm the
+// expected key with one comparison in place of a hash lookup.
+
+const KC_SLOTS: usize = 256;
+const KC_MAX_KEYS: u32 = 256;
+
+#[derive(Default)]
+struct KcSlot {
+    pos: u32,
+    gen: u32,
+    ids: Vec<u32>,
+}
+
+struct Kc {
+    slots: Vec<KcSlot>,
+    gen: u32,
+}
+
+thread_local! {
+    static KC: std::cell::UnsafeCell<Kc> = const { std::cell::UnsafeCell::new(Kc { slots: Vec::new(), gen: 0 }) };
+}
+
+/// The cache of this thread. The references handed out never overlap: every
+/// use is a short read or write inside one tape method.
+#[inline]
+fn kc() -> &'static mut Kc {
+    KC.with(|k| {
+        let k = unsafe { &mut *k.get() };
+        if k.slots.is_empty() {
+            k.slots.resize_with(KC_SLOTS, KcSlot::default);
+        }
+        k
+    })
+}
+
+#[inline]
+fn kc_pos(parent_pos: u32, index_in_parent: u32) -> u32 {
+    ((parent_pos ^ (index_in_parent.wrapping_add(0x9E37_79B9).wrapping_add(parent_pos << 6).wrapping_add(parent_pos >> 2))).wrapping_mul(0x85EB_CA6B)) | 1
+}
+
+#[inline]
+fn kc_slot_of(pos: u32) -> usize {
+    (pos >> 16) as usize & (KC_SLOTS - 1)
 }
 
 pub struct Tape {
@@ -123,9 +182,50 @@ pub struct Tape {
     pub depth: u32,
 }
 
+/// The buffers of a finished tape, kept for the next one. A command builds a
+/// tape or two and drops them, so reusing the buffers saves the allocations.
+struct Spare {
+    ent: Vec<T>,
+    arena: Vec<u8>,
+    stk: Vec<Frame>,
+    kstk: Vec<u32>,
+}
+
+const POOL_MAX: usize = 4;
+/// Buffers larger than this are freed, so one large document does not pin memory.
+const POOL_ENT_CAP: usize = 4096;
+const POOL_ARENA_CAP: usize = 1 << 16;
+
+thread_local! {
+    static POOL: std::cell::RefCell<Vec<Spare>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Drop for Tape {
     fn drop(&mut self) {
         self.drop_refs(0, self.ent.len());
+        if self.ent.capacity() > POOL_ENT_CAP || self.arena.capacity() > POOL_ARENA_CAP {
+            return;
+        }
+        if self.ent.capacity() == 0 && self.arena.capacity() == 0 && self.stk.capacity() == 0 {
+            return;
+        }
+        let mut s = Spare {
+            ent: std::mem::take(&mut self.ent),
+            arena: std::mem::take(&mut self.arena),
+            stk: std::mem::take(&mut self.stk),
+            kstk: std::mem::take(&mut self.kstk),
+        };
+        s.ent.clear();
+        s.arena.clear();
+        s.stk.clear();
+        s.kstk.clear();
+        // The thread may be exiting: then the buffers are simply freed.
+        let _ = POOL.try_with(|p| {
+            let mut p = p.borrow_mut();
+            if p.len() < POOL_MAX {
+                p.push(s);
+            }
+        });
     }
 }
 
@@ -197,7 +297,10 @@ impl Default for Tape {
 
 impl Tape {
     pub fn new() -> Tape {
-        let mut t = Tape { ent: Vec::new(), arena: Vec::new(), stk: Vec::with_capacity(4), kstk: Vec::new(), depth: 0 };
+        let mut t = match POOL.try_with(|p| p.borrow_mut().pop()).ok().flatten() {
+            Some(s) => Tape { ent: s.ent, arena: s.arena, stk: s.stk, kstk: s.kstk, depth: 0 },
+            None => Tape { ent: Vec::new(), arena: Vec::new(), stk: Vec::with_capacity(4), kstk: Vec::new(), depth: 0 },
+        };
         t.stk.push(Frame {
             psize: 0,
             imin: i64::MAX,
@@ -211,6 +314,10 @@ impl Tape {
             from_doc: false,
             scale: 0,
             str8: false,
+            pos: 0,
+            kc_gen: 0,
+            kc_slot: 0,
+            kc_miss: false,
         });
         t
     }
@@ -267,6 +374,7 @@ impl Tape {
         self.ent.push(T { ty: if v { T_TRUE } else { T_FALSE }, ..T::default() });
         self.count_value(1, KIND_LIT);
     }
+    #[inline]
     pub fn int(&mut self, v: i64) {
         self.ent.push(T { ty: T_INT, b: v as u64, ..T::default() });
         let f = self.top();
@@ -295,9 +403,15 @@ impl Tape {
         }
     }
     pub fn string(&mut self, s: &[u8], noesc: bool) {
-        let off = self.arena.len() as u64;
-        self.arena.extend_from_slice(s);
-        self.str_entry(off, s.len() as u32, noesc);
+        let off = self.arena.len();
+        let n = s.len();
+        self.arena.reserve(n);
+        // SAFETY: n bytes were reserved past the current length.
+        unsafe {
+            copy_short(s.as_ptr(), self.arena.as_mut_ptr().add(off), n);
+            self.arena.set_len(off + n);
+        }
+        self.str_entry(off as u64, n as u32, noesc);
     }
     /// A string whose bytes are already at the arena tail [off, off+len).
     pub fn str_at(&mut self, off: usize, len: u32, noesc: bool) {
@@ -321,7 +435,13 @@ impl Tape {
     }
 
     /// Writes a number token as the engine classifies it.
+    #[inline]
     pub fn number(&mut self, k: &num::NumTok, trusted: bool) -> Result<(), JErr> {
+        // Most numbers are integers that fit: no need to classify them.
+        if k.isint && !k.overflow && !k.neg && k.v <= i64::MAX as u64 {
+            self.int(k.v as i64);
+            return Ok(());
+        }
         let (cls, overflow) = num::classify(k);
         match cls {
             NumClass::Int(v) => self.int(v),
@@ -354,6 +474,30 @@ impl Tape {
         f.count += 1;
     }
 
+    /// A member name read from JSON text. Tries the key predicted for this
+    /// position before the hash lookup.
+    #[inline]
+    pub fn key_text(&mut self, name: &[u8], noesc: bool) {
+        let (gen, slot, count) = {
+            let f = self.top();
+            (f.kc_gen, f.kc_slot as usize, f.count)
+        };
+        if gen != 0 {
+            let c = &kc().slots[slot];
+            if c.gen == gen && (count as usize) < c.ids.len() {
+                let id = c.ids[count as usize];
+                if keys::name_is(id, name) {
+                    keys::incr_found(id);
+                    return self.key(id);
+                }
+            }
+            if count < KC_MAX_KEYS {
+                self.top().kc_miss = true;
+            }
+        }
+        self.key(keys::intern(name, noesc));
+    }
+
     /// A key copied from a document: takes a new reference.
     pub fn key_id(&mut self, id: u32) {
         keys::incr(id);
@@ -377,7 +521,26 @@ impl Tape {
             from_doc,
             scale: SCALE_NONE,
             str8: false,
+            pos: 0,
+            kc_gen: 0,
+            kc_slot: 0,
+            kc_miss: false,
         };
+        let mut f = f;
+        if !from_doc {
+            let par = self.stk.last().unwrap();
+            f.pos = kc_pos(par.pos, if par.is_obj { par.count } else { 0xFFFF });
+            if is_obj {
+                let slot = kc_slot_of(f.pos);
+                f.kc_slot = slot as u8;
+                let c = &kc().slots[slot];
+                if c.pos == f.pos && c.gen != 0 {
+                    f.kc_gen = c.gen;
+                } else {
+                    f.kc_miss = true;
+                }
+            }
+        }
         self.stk.push(f);
         let d = self.stk.len() as u32 - 1;
         if d > self.depth {
@@ -401,6 +564,22 @@ impl Tape {
         let mut psize = f.psize;
         let mut count = f.count;
         if f.is_obj {
+            if f.kc_miss && f.count <= KC_MAX_KEYS {
+                // Remember the keys in the order the text gave them.
+                let k = kc();
+                k.gen = k.gen.wrapping_add(1);
+                if k.gen == 0 {
+                    k.gen = 1; // 0 means empty
+                }
+                let gen = k.gen;
+                let c = &mut k.slots[f.kc_slot as usize];
+                c.ids.clear();
+                for &e in &self.kstk[f.kbase as usize..] {
+                    c.ids.push(self.ent[e as usize].a);
+                }
+                c.pos = f.pos;
+                c.gen = gen;
+            }
             if !f.from_doc && self.has_duplicate(f.kbase as usize) {
                 let (p, c) = self.dedupe(&f);
                 psize = p;
@@ -547,18 +726,27 @@ const SWAR_HIGHS: u64 = 0x8080_8080_8080_8080;
 /// Advances over string bytes that need no attention: everything but '"',
 /// '\\' and control bytes. Eight bytes at a time.
 #[inline]
-fn scan_plain(s: &[u8], mut i: usize) -> usize {
+/// `seen` collects the OR of the bytes passed, so the caller knows whether
+/// any was outside ASCII without reading the string a second time.
+#[inline(always)]
+fn scan_plain(s: &[u8], mut i: usize, seen: &mut u64) -> usize {
     let n = s.len();
     while i + 8 <= n {
-        let w = u64::from_le_bytes(s[i..i + 8].try_into().unwrap());
+        // SAFETY: i + 8 <= n.
+        let w = u64::from_le(unsafe { std::ptr::read_unaligned(s.as_ptr().add(i) as *const u64) });
         let quote = w ^ (SWAR_ONES * b'"' as u64);
         let bslash = w ^ (SWAR_ONES * b'\\' as u64);
         let low = (w.wrapping_sub(SWAR_ONES * 0x20) | quote.wrapping_sub(SWAR_ONES) | bslash.wrapping_sub(SWAR_ONES))
             & !w
             & SWAR_HIGHS;
         if low != 0 {
-            return i + (low.trailing_zeros() >> 3) as usize;
+            // A byte with its high bit set is never reported here (`& !w`),
+            // so every byte below the first report is a plain one.
+            let k = low.trailing_zeros() & !7;
+            *seen |= w & ((1u64 << k) - 1);
+            return i + (k >> 3) as usize;
         }
+        *seen |= w;
         i += 8;
     }
     while i < n {
@@ -566,6 +754,7 @@ fn scan_plain(s: &[u8], mut i: usize) -> usize {
         if c == b'"' || c == b'\\' || c < 0x20 {
             break;
         }
+        *seen |= c as u64;
         i += 1;
     }
     i
@@ -671,21 +860,15 @@ fn lex_string(
     let start = *p;
     let n = s.len();
     let mut i = start;
-    let mut high = 0u8;
+    let mut seen = 0u64;
     loop {
-        let j = scan_plain(s, i);
+        let j = scan_plain(s, i, &mut seen);
         if j >= n {
             return Err((JErr::Syntax, j));
         }
-        // bytes between i..j are plain
-        if !trusted {
-            for &b in &s[i..j] {
-                high |= b;
-            }
-        }
         let c = s[j];
         if c == b'"' {
-            if !trusted && high & 0x80 != 0 {
+            if !trusted && seen & SWAR_HIGHS != 0 {
                 if let Err(e) = std::str::from_utf8(&s[start..j]) {
                     return Err((JErr::Utf8, start + e.valid_up_to()));
                 }
@@ -725,7 +908,7 @@ fn lex_string(
                 return Err((JErr::Syntax, q));
             }
             seg = q;
-            q = scan_plain(s, q);
+            q = scan_plain(s, q, &mut seen);
             continue;
         }
         return Err((JErr::Syntax, q)); // control byte
@@ -832,8 +1015,11 @@ pub fn parse_into(t: &mut Tape, s: &[u8], trusted: bool, max_depth: u32) -> Resu
                 }
                 p += 1;
                 let (a, b, noesc, escaped) = lex_string(s, &mut p, trusted, &mut esc)?;
-                let id = if escaped { keys::intern(&esc[a..b], noesc) } else { keys::intern(&s[a..b], noesc) };
-                t.key(id);
+                if escaped {
+                    t.key_text(&esc[a..b], noesc);
+                } else {
+                    t.key_text(&s[a..b], noesc);
+                }
                 p = skip_ws(s, p);
                 if p >= s.len() || s[p] != b':' {
                     return Err((JErr::Syntax, p));

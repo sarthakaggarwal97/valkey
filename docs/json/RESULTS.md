@@ -355,21 +355,38 @@ The built-in is faster on all 22 workloads at both pipeline depths (1.29 to 16.5
 
 **valkey-json's own tests on the tuned commit.** On the valkey-json fork's CI, with the workflow's Python version raised from 3.9 (no longer on the runner) to 3.12, the tuned commit and its parent give the same result on server versions unstable, 8.0, 8.1 and 9.0: the build with `-Wall -Wextra -Werror` passes, the 195 unit tests pass and the 127 integration tests pass. The ASan job does not compile on either commit (a `maybe-uninitialized` warning in `keytable.h` treated as an error), so the ASan tests ran on neither.
 
-### 3.16 Why the Rust module is slower than the built-in
+### 3.16 The Rust module, tuned
 
-The Rust module of section 3.15 copies the storage design but not all of the C code's tuning, and its largest gaps trace to that. Times are server-side microseconds per call on `Graviton host A`, the Rust module first and the built-in second.
+As first measured (section 3.15) the Rust module was 1.1 to 3.7 times slower than the built-in. Profiling traced the larger gaps to tuning the C code had and the Rust module lacked. It was added and the benchmarks rerun, three interleaved rounds per side on each host. A figure below is the Rust module's server-side time divided by the built-in's, on `Graviton host A`.
 
-| What the Rust module does differently | Measured |
-|---|---|
-| On a miss, its cache of compiled paths searches all 256 entries and allocates. The built-in reuses a pooled entry | One element of a 100,000-integer array, same path every call: 0.29 µs against 0.26 µs. A new path every call: 1.21 µs against 0.34 µs. The benchmark's `$[n]` operations use a random index, so all of them are the second case |
-| A packed node is spliced only when the new value is a scalar. Replacing a value with a container, or adding a member, re-emits the node | `JSON.SET` of a string field 1.05 µs against 0.77 µs. `JSON.SET` of an object field 3.04 µs against 0.94 µs. Adding a member 2.76 µs against 0.75 µs |
-| No tape pooling (listed as left out in the module's design note): a tape is allocated per command | Allocator functions take 23% of the server's `perf` samples in `JSON.NUMINCRBY` against 15%, about 0.10 µs of the 0.24 µs gap |
+| Added to the Rust module | Operation | Before | After |
+|---|---|---:|---:|
+| A direct-mapped path cache (the first one searched all 256 entries on a miss and allocated) | `ints100k: get $[n]` | 3.59× | 1.29× |
+| Splice of containers and of new members (the first one spliced scalars only and re-emitted the node otherwise) | `set $.address (object)` | 3.20× | 1.12× |
+| The same | `add member $.extra` | 3.69× | 1.19× |
+| Tape pooling and inline small vectors on the write path | `numincrby $.age 1` | 1.44× | 1.22× |
+| The predicted-key cache of the C parser | `set profile (replace)` | 1.35× | 1.13× |
+| Integers and decimals printed straight into the output | `emb_full: get` | 2.49× | 1.29× |
+| One pass over a string while lexing | `str10k: set` | 1.75× | 1.05× |
+| Integer lexing without overflow checks for the first 18 digits | `ints100k: set` | 1.58× | 1.11× |
 
-Compiler settings are not the cause. The module is built with `opt-level = 3`, fat LTO, one codegen unit and `panic = "abort"`, and both sides use the server's allocator. The default aarch64 build calls an out-of-line helper for every atomic operation, which showed as 6% to 14% of the samples on writes, but rebuilding with inline LSE atomics left the median over 62 operations at 1.00×: the cost is the atomic operation itself, which the C code performs too.
+| | Graviton, 62 synthetic operations | x86-64, 62 synthetic operations | Graviton, 531 on public files | x86-64, 531 on public files |
+|---|---:|---:|---:|---:|
+| Rust time over built-in time, median, before | 1.33× | 1.25× | 1.21× | 1.15× |
+| The same, after | 1.15× | 1.10× | 1.17× | 1.15× |
+| Largest, before | 3.69× | 3.19× | | |
+| Largest, after | 1.49× | 1.39× | | |
+| Median speed-up over valkey-json, before | 1.98× | 2.22× | 3.02× | 3.83× |
+| The same, after | 2.36× | 2.42× | 3.21× | 4.00× |
+| The built-in's median speed-up over valkey-json in the same runs | 2.72× | 2.81× | 3.74× | 4.61× |
 
-Not explained: `JSON.GET` of a whole array of doubles (52.68 µs against 20.99 µs), the rest of the 1.1× to 1.5× on small reads and writes (the design note also lists the missing key-order prediction while parsing, which was not measured), and why the Rust module is twice as fast on `get $[*].id`. No tuned Rust module was built, so how close one would get is not known.
+Memory per key did not change: within 3% of the built-in on every shape. The tuning is about 800 changed lines, and the module has 96 `unsafe` functions of 365 (93 of 337 before).
 
-Source, raw data, profiles and the script are in [`alternatives/rust-same-design/`](alternatives/rust-same-design).
+Checks: the module's unit tests, which compare every fast path with a whole-document re-emit over random mutations, and the differential fuzzer of the module against the built-in: 12 seeds on 12 public files with replies, final documents and reloaded documents equal. Memory of the final documents is 101.5% of the built-in's, against 101.4% before the tuning.
+
+What remains is not explained. Compiler settings are not the cause: the module is built with `opt-level = 3`, fat LTO, one codegen unit and `panic = "abort"`, and both sides use the server's allocator. The default aarch64 build calls an out-of-line helper for every atomic operation, which showed as 6% to 14% of the samples on writes, but rebuilding with inline LSE atomics left the median over 62 operations at 1.00×. The operations still furthest behind are increments (up to 1.49×) and whole-document reads of records (1.36×).
+
+Source, raw data, profiles and scripts are in [`alternatives/rust-same-design/`](alternatives/rust-same-design).
 
 ## 4. What changed from the design
 

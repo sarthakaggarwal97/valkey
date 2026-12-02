@@ -255,6 +255,34 @@ fn find_in_ht(name: &[u8], hash: u32) -> Option<u32> {
     }
 }
 
+/// Whether `id` is a key whose name is `name`. Main thread only. Used to
+/// confirm a predicted key before the hash lookup.
+#[inline]
+pub fn name_is(id: u32, name: &[u8]) -> bool {
+    unsafe {
+        if id == 0 || id >= *T.next_id.get() {
+            return false;
+        }
+        let s = slot(id);
+        if s.cnt.load(Ordering::Relaxed) == FREE {
+            return false;
+        }
+        match &*s.info.get() {
+            Some(inf) => &*inf.name == name,
+            None => false,
+        }
+    }
+}
+
+/// One more reference on a key found by `name_is`. Like the hit path of
+/// `intern`, it revives a key whose count had reached zero.
+#[inline]
+pub fn incr_found(id: u32) {
+    if slot(id).cnt.fetch_add(1, Ordering::Relaxed) == 0 {
+        T.live_bytes.fetch_add(info(id).name.len() + info(id).ser.len(), Ordering::Relaxed);
+    }
+}
+
 /// Looks a name up without creating it. Does not take a reference.
 pub fn find(name: &[u8]) -> Option<u32> {
     find_in_ht(name, hash_bytes(name))

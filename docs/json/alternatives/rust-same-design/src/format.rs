@@ -531,3 +531,30 @@ pub fn object_node_size(cap: u32) -> usize {
 pub fn str_node_size(len: u32) -> usize {
     (if len <= STR_SHORT_MAX { STR_SHORT_HDR } else { STR_LONG_HDR }) + len as usize
 }
+
+/// Copies n bytes. Member names and most strings are short, and a call to
+/// memcpy costs more than the copy: up to 32 bytes go as two fixed-size moves
+/// that overlap in the middle.
+#[inline(always)]
+pub unsafe fn copy_short(s: *const u8, d: *mut u8, n: usize) {
+    use std::ptr::copy_nonoverlapping as cp;
+    if n >= 16 {
+        if n <= 32 {
+            cp(s, d, 16);
+            cp(s.add(n - 16), d.add(n - 16), 16);
+        } else {
+            cp(s, d, n);
+        }
+    } else if n >= 8 {
+        cp(s, d, 8);
+        cp(s.add(n - 8), d.add(n - 8), 8);
+    } else if n >= 4 {
+        cp(s, d, 4);
+        cp(s.add(n - 4), d.add(n - 4), 4);
+    } else if n >= 2 {
+        cp(s, d, 2);
+        cp(s.add(n - 2), d.add(n - 2), 2);
+    } else if n == 1 {
+        *d = *s;
+    }
+}

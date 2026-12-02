@@ -10,6 +10,7 @@ pub mod keys;
 pub mod num;
 pub mod path;
 pub mod read;
+pub mod small;
 pub mod tape;
 
 mod cmds;

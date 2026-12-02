@@ -33,7 +33,7 @@ def x(r):
 
 MOD, RS_MOD = ops("graviton-rust/b-module-*.json")
 BI, RS_BI = ops("graviton-rust/b-fast-*.json")
-RUST, RS_RUST = ops("graviton-rust/b-rust3-*.json")
+RUST, RS_RUST = ops("graviton-rust-tuned/b-rust3tuned-*.json")
 TUNED, RS_TUNED = ops("vj-tuned/b-tuned-*.json")
 GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 bytes) and an order (747 bytes)"),
           ("obj100: ", "An object with 100 members (1.6 KB)"),

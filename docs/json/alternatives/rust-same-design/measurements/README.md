@@ -9,3 +9,5 @@ Data for section 3.16 of [RESULTS.md](../../../RESULTS.md). Same Graviton3 host,
 | `b-rust3lse-<round>.json` | The same source built with `RUSTFLAGS="-C target-feature=+lse"`, so atomic operations are inline instructions. The median change over 62 operations is 1.00×. |
 | `pathmiss.py` | Reads one element of a 100,000-integer array 200,000 times with the same path, then with a new path each call, and prints `usec_per_call` from `INFO commandstats`. |
 | `profiles/<operation>-<c or rust>.out` | `perf` user-space samples of the server for one command in a loop: `set` and `get` of the whole profile document, `setobj` (`JSON.SET key $.address <object>`) and `incr` (`JSON.NUMINCRBY key $.age 1`). |
+| `tuned-graviton/`, `tuned-x86/` | The tuned module, three interleaved rounds on each host. `b-<side>-<round>.json` is `bench.py` and `v2-<label>.r<round>.json` is the public-file benchmark. Sides: `module` or `cpp-base` (valkey-json), `fast` (the built-in), `rust3` or `rust-v3` (the module as first measured), `rust3tuned` or `rust-v3-tuned`. |
+| `rustcmp.py` | Prints the comparison of section 3.16 from one of those directories: `python3 rustcmp.py tuned-graviton`. |

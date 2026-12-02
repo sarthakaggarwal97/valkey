@@ -551,13 +551,29 @@ pub fn serialize(r: &Ref, fmt: Option<&Fmt>, level: u32, out: &mut Vec<u8>) {
 
 // ---- compact serialiser: walks the encodings directly ----
 
+/// Appends bytes that are usually short.
+#[inline(always)]
+fn put_bytes(s: &[u8], out: &mut Vec<u8>) {
+    let n = s.len();
+    out.reserve(n);
+    unsafe {
+        copy_short(s.as_ptr(), out.as_mut_ptr().add(out.len()), n);
+        out.set_len(out.len() + n);
+    }
+}
+
 #[inline(always)]
 fn put_str(s: &[u8], noesc: bool, out: &mut Vec<u8>) {
     if noesc {
-        out.reserve(s.len() + 2);
-        out.push(b'"');
-        out.extend_from_slice(s);
-        out.push(b'"');
+        let n = s.len();
+        out.reserve(n + 2);
+        unsafe {
+            let d = out.as_mut_ptr().add(out.len());
+            *d = b'"';
+            copy_short(s.as_ptr(), d.add(1), n);
+            *d.add(n + 1) = b'"';
+            out.set_len(out.len() + n + 2);
+        }
     } else {
         write_quoted(s, false, out);
     }
@@ -606,18 +622,39 @@ unsafe fn ser_word(w: u64, out: &mut Vec<u8>) {
                         out.push(b',');
                     }
                     first = false;
-                    out.extend_from_slice(keys::ser(word_key_id(k)));
+                    put_bytes(keys::ser(word_key_id(k)), out);
                     ser_word(*words.add(i * 2 + 1), out);
                 }
                 out.push(b'}');
             }
             NK_TARRAY => ser_tarray(n, out),
+            NK_STR => {
+                let b = str_node_bytes(n);
+                if *n & STR_RAWNUM != 0 {
+                    put_bytes(b, out);
+                } else {
+                    put_str(b, *n & STR_NOESC != 0, out);
+                }
+            }
+            NK_BOXNUM => {
+                let v = ld64(n.add(BOXNUM_VALUE));
+                match *n.add(1) {
+                    BOXNUM_INT => num::print_i64(v as i64, out),
+                    BOXNUM_DOUBLE => write_scalar(&Sc::Dbl(v), out),
+                    _ => num::print_dec(v as i64, *n.add(BOXNUM_SCALE) as u32, out),
+                }
+            }
             _ => write_scalar(&scalar(&Ref::W(w)).unwrap(), out),
         }
         return;
     }
     match word_tag(w) {
         W_INT => num::print_i64((w as i64) >> W_INT_SHIFT, out),
+        W_DEC_POS | W_DEC_NEG => {
+            let mut s = 0;
+            let m = word_decimal(w, &mut s);
+            num::print_dec(m, s, out);
+        }
         _ => write_scalar(&scalar(&Ref::W(w)).unwrap(), out),
     }
 }
@@ -688,7 +725,7 @@ unsafe fn ser_packed(p: *const u8, out: &mut Vec<u8>) -> *const u8 {
                 if obj {
                     let mut id = 0;
                     q = varint_get(q, &mut id);
-                    out.extend_from_slice(keys::ser(id));
+                    put_bytes(keys::ser(id), out);
                 }
                 q = ser_packed(q, out);
             }

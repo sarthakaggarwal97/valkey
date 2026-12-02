@@ -1,4 +1,4 @@
-//! JSONPath: compiled once into a flat step array, cached (LRU, keyed by the
+//! JSONPath: compiled once into a flat step array, cached (keyed by the
 //! path text), and evaluated by walking the document in place. A match is a
 //! `Ref` into the document, so nothing is allocated per matched node; a
 //! locator is recorded only for write commands.
@@ -10,8 +10,8 @@
 use crate::edit::{bytes_no_escape, Step};
 use crate::keys;
 use crate::read::*;
+use crate::small::Small;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -258,45 +258,57 @@ pub fn compile(s: &[u8]) -> Path {
 // Cache
 // ---------------------------------------------------------------------------
 
-const CACHE_SLOTS: usize = 256;
+const CACHE_SLOTS: usize = 512;
 const CACHE_MAX_LEN: usize = 128;
 
-struct Cache {
-    map: HashMap<Vec<u8>, (Rc<Path>, u64)>,
-    tick: u64,
+/// One slot of the cache. The key buffer is kept when the slot is replaced.
+struct Slot {
+    key: Vec<u8>,
+    path: Option<Rc<Path>>,
 }
 
 thread_local! {
-    static CACHE: RefCell<Cache> = RefCell::new(Cache { map: HashMap::new(), tick: 0 });
+    static CACHE: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Compiled path for `s`; paths of up to 128 bytes are cached (LRU).
+#[inline]
+fn cache_hash(s: &[u8]) -> usize {
+    // FNV-1a: paths are short, so a byte loop is cheaper than a keyed hash.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in s {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    (h ^ (h >> 32)) as usize
+}
+
+/// Compiled path for `s`. Paths of up to 128 bytes are cached in a
+/// direct-mapped table: a hit compares one key, and a miss replaces the slot
+/// it hashes to, so neither searches the table.
 pub fn get_path(s: &[u8]) -> Rc<Path> {
     if s.len() > CACHE_MAX_LEN {
         return Rc::new(compile(s));
     }
     CACHE.with(|c| {
         let mut c = c.borrow_mut();
-        c.tick += 1;
-        let t = c.tick;
-        if let Some(e) = c.map.get_mut(s) {
-            e.1 = t;
-            return e.0.clone();
+        if c.is_empty() {
+            c.resize_with(CACHE_SLOTS, || Slot { key: Vec::new(), path: None });
         }
-        let p = Rc::new(compile(s));
-        if c.map.len() >= CACHE_SLOTS {
-            let oldest = c.map.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone());
-            if let Some(k) = oldest {
-                c.map.remove(&k);
+        let slot = &mut c[cache_hash(s) & (CACHE_SLOTS - 1)];
+        if let Some(p) = &slot.path {
+            if slot.key == s {
+                return p.clone();
             }
         }
-        c.map.insert(s.to_vec(), (p.clone(), t));
+        let p = Rc::new(compile(s));
+        slot.key.clear();
+        slot.key.extend_from_slice(s);
+        slot.path = Some(p.clone());
         p
     })
 }
 
 pub fn cache_clear() {
-    CACHE.with(|c| c.borrow_mut().map.clear());
+    CACHE.with(|c| c.borrow_mut().clear());
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +350,7 @@ struct Ev<'a> {
     m: &'a mut Matches,
     track: bool,
     mode: Mode,
-    steps: Vec<Step>,
+    steps: Small<Step, 16>,
     visits: u64,
 }
 
@@ -494,7 +506,7 @@ pub fn eval(p: &Path, d: u64, mode: Mode, track: bool, out: &mut Matches) -> Opt
         return None;
     }
     let track = track || mode == Mode::Insert;
-    let mut ev = Ev { m: out, track, mode, steps: Vec::new(), visits: 0 };
+    let mut ev = Ev { m: out, track, mode, steps: Small::new(), visits: 0 };
     ev.walk(&p.segs, doc_root(d));
     let raw = ev.m.raw_err;
     // A `$` read or update reports only syntax-class errors; a legacy path every error.

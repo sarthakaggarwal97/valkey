@@ -12,7 +12,11 @@ use crate::format::*;
 use crate::keys;
 use crate::num;
 use crate::read::*;
+use crate::small::Small;
 use crate::tape::{self, *};
+
+/// The packed bytes of one value: inline unless the value is large.
+type Buf = Small<u8, 64>;
 
 /// One step of a locator: in an array `keyid` is 0 and `pos` is the index;
 /// in an object `keyid` identifies the member.
@@ -222,7 +226,7 @@ pub fn bytes_no_escape(s: &[u8]) -> bool {
 
 /// Packed encoding of the single scalar in `t` into `buf`. None if `t` is not
 /// one scalar.
-fn encode_scalar(t: &Tape, buf: &mut Vec<u8>) -> Option<()> {
+fn encode_scalar(t: &Tape, buf: &mut Buf) -> Option<()> {
     if t.ent.len() != 1 {
         return None;
     }
@@ -267,6 +271,37 @@ fn encode_scalar(t: &Tape, buf: &mut Vec<u8>) -> Option<()> {
     Some(())
 }
 
+/// Packed encoding of the value in `t` into `buf`: a scalar, or a container
+/// that fits one packed node. None otherwise. The bytes of a container name
+/// its keys by id; the caller takes the references (`take_key_refs`) once the
+/// bytes are certain to go into a document.
+fn encode_value(t: &Tape, buf: &mut Buf) -> Option<()> {
+    let e = t.ent.first()?;
+    if !e.is_container() {
+        return encode_scalar(t, buf);
+    }
+    if !e.fits() {
+        return None;
+    }
+    let n = e.psize() as usize;
+    buf.resize(n, 0);
+    unsafe {
+        let end = pack_value(t, 0, buf.as_mut_ptr());
+        debug_assert_eq!(end as usize - buf.as_ptr() as usize, n);
+        let _ = end;
+    }
+    Some(())
+}
+
+/// One reference for the document on every key of a tape the caller keeps.
+fn take_key_refs(t: &Tape) {
+    for e in &t.ent {
+        if e.ty == T_KEY {
+            keys::incr(e.a);
+        }
+    }
+}
+
 /// Walks `rel` through the packed value at `p`; returns the target pointer.
 unsafe fn packed_walk(p: *const u8, rel: &[Step]) -> Option<Ref> {
     let mut cur = Ref::P(p);
@@ -291,7 +326,7 @@ unsafe fn packed_inplace(node: *mut u8, rel: &[Step], op: &Op) -> bool {
             if t.ent.len() != 1 || pk_is_nested(*p) || pk_is_typed(*p) {
                 return false;
             }
-            let mut buf = Vec::new();
+            let mut buf = Buf::new();
             if encode_scalar(t, &mut buf).is_none() {
                 return false;
             }
@@ -600,9 +635,10 @@ unsafe fn pk_find(p: *const u8, step: Step) -> Option<(*const u8, *const u8)> {
 struct Splice {
     at: usize,       // offset of the first changed byte, from the node start
     old_len: usize,  // bytes replaced
-    new: Vec<u8>,    // bytes written
-    ancs: Vec<usize>, // offsets of the container headers whose size changes
+    new: Buf,        // bytes written
+    ancs: Small<usize, 8>, // offsets of the container headers whose size changes
     count: Option<(usize, i64)>, // container whose count changes, and by how much
+    added_key: Option<u32>, // key interned for a new member: released if the splice is not made
 }
 
 /// Whether a splice stays within the size and count fields and the packed
@@ -614,7 +650,7 @@ unsafe fn splice_fits(node: *mut u8, sp: &Splice) -> bool {
     if root_len + delta > cap_bytes as i64 {
         return false;
     }
-    for &off in &sp.ancs {
+    for &off in sp.ancs.iter() {
         let h = node.add(off);
         let size = if *h & 1 == 0 { *h.add(1) as i64 } else { ld16(h.add(1)) as i64 } + delta;
         if size < 0 || size > if *h & 1 == 0 { 255 } else { 65535 } {
@@ -652,7 +688,7 @@ unsafe fn splice_apply(slot: *mut u64, sp: &Splice) -> bool {
         n = node_realloc(n, (total_old as i64 + delta) as usize);
     }
     st16(n.add(1), new_root as u16);
-    for &off in &sp.ancs {
+    for &off in sp.ancs.iter() {
         let h = n.add(off);
         if *h & 1 == 0 {
             *h.add(1) = (*h.add(1) as i64 + delta) as u8;
@@ -678,8 +714,8 @@ unsafe fn splice_plan(node: *mut u8, rel: &[Step], op: &Op) -> Option<Splice> {
     let base = node as usize;
     let off = |p: *const u8| p as usize - base;
     let mut p = node.add(PACKED_HDR) as *const u8;
-    let mut ancs: Vec<usize> = Vec::new();
-    let walk_to = |p: &mut *const u8, ancs: &mut Vec<usize>, rel: &[Step]| -> Option<()> {
+    let mut ancs: Small<usize, 8> = Small::new();
+    let walk_to = |p: &mut *const u8, ancs: &mut Small<usize, 8>, rel: &[Step]| -> Option<()> {
         for s in rel {
             if !pk_is_nested(**p) {
                 return None;
@@ -695,24 +731,25 @@ unsafe fn splice_plan(node: *mut u8, rel: &[Step], op: &Op) -> Option<Splice> {
                 return None;
             }
             walk_to(&mut p, &mut ancs, rel)?;
-            let mut buf = Vec::new();
-            encode_scalar(t, &mut buf)?;
+            let mut buf = Buf::new();
+            encode_value(t, &mut buf)?;
             if pk_is_typed(*p) {
                 return None;
             }
-            Some(Splice { at: off(p), old_len: pk_skip(p) as usize - p as usize, new: buf, ancs, count: None })
+            Some(Splice { at: off(p), old_len: pk_skip(p) as usize - p as usize, new: buf, ancs, count: None, added_key: None })
         }
         Op::StrAppend(b) => {
             walk_to(&mut p, &mut ancs, rel)?;
             let Some(Sc::Str(s)) = scalar(&Ref::P(p)) else { return None };
-            let mut v = Vec::with_capacity(s.bytes().len() + b.len());
+            let mut v = Buf::new();
             v.extend_from_slice(s.bytes());
             v.extend_from_slice(b);
             let noesc = s.noesc && bytes_no_escape(b);
-            let mut buf = vec![0u8; v.len() + 3];
+            let mut buf = Buf::new();
+            buf.resize(v.len() + 3, 0);
             let end = pack_string(buf.as_mut_ptr(), &v, noesc);
             buf.truncate(end as usize - buf.as_ptr() as usize);
-            Some(Splice { at: off(p), old_len: pk_skip(p) as usize - p as usize, new: buf, ancs, count: None })
+            Some(Splice { at: off(p), old_len: pk_skip(p) as usize - p as usize, new: buf, ancs, count: None, added_key: None })
         }
         Op::RemoveChild(step) => {
             walk_to(&mut p, &mut ancs, rel)?;
@@ -722,7 +759,7 @@ unsafe fn splice_plan(node: *mut u8, rel: &[Step], op: &Op) -> Option<Splice> {
             let cont_off = off(p);
             let (ks, v) = pk_find(p, *step)?;
             ancs.push(cont_off);
-            Some(Splice { at: off(ks), old_len: pk_skip(v) as usize - ks as usize, new: Vec::new(), ancs, count: Some((cont_off, -1)) })
+            Some(Splice { at: off(ks), old_len: pk_skip(v) as usize - ks as usize, new: Buf::new(), ancs, count: Some((cont_off, -1)), added_key: None })
         }
         Op::ArrInsert { index, vals } => {
             walk_to(&mut p, &mut ancs, rel)?;
@@ -738,14 +775,33 @@ unsafe fn splice_plan(node: *mut u8, rel: &[Step], op: &Op) -> Option<Splice> {
             for _ in 0..*index {
                 q = pk_skip(q);
             }
-            let mut buf = Vec::new();
+            let mut buf = Buf::new();
             for v in vals.iter() {
-                let mut one = Vec::new();
-                encode_scalar(v, &mut one)?;
+                let mut one = Buf::new();
+                encode_value(v, &mut one)?;
                 buf.extend_from_slice(&one);
             }
             ancs.push(cont_off);
-            Some(Splice { at: off(q), old_len: 0, new: buf, ancs, count: Some((cont_off, vals.len() as i64)) })
+            Some(Splice { at: off(q), old_len: 0, new: buf, ancs, count: Some((cont_off, vals.len() as i64)), added_key: None })
+        }
+        Op::ObjAdd { name, val } => {
+            walk_to(&mut p, &mut ancs, rel)?;
+            if !pk_is_object(*p) {
+                return None;
+            }
+            let cont_off = off(p);
+            let mut vbuf = Buf::new();
+            encode_value(val, &mut vbuf)?;
+            // The new member goes last, as in the re-emit.
+            let id = keys::intern(name, bytes_no_escape(name));
+            let mut buf = Buf::new();
+            buf.resize(5 + vbuf.len(), 0);
+            let klen = varint_put(buf.as_mut_ptr(), id) as usize - buf.as_ptr() as usize;
+            buf.truncate(klen);
+            buf.extend_from_slice(&vbuf);
+            let q = pk_skip(p);
+            ancs.push(cont_off);
+            Some(Splice { at: off(q), old_len: 0, new: buf, ancs, count: Some((cont_off, 1)), added_key: Some(id) })
         }
         _ => None,
     }
@@ -789,9 +845,18 @@ unsafe fn packed_edit(slot: *mut u64, rel: &[Step], op: &Op, is_root: bool) {
         // check first (nothing is changed or released when it declines)
         if splice_fits(node, &sp) {
             splice_release(node, &sp, op);
+            // The new bytes name keys by id: the document takes its references.
+            match op {
+                Op::Replace(t) => take_key_refs(t),
+                Op::ObjAdd { val, .. } => take_key_refs(val),
+                Op::ArrInsert { vals, .. } => vals.iter().for_each(take_key_refs),
+                _ => {}
+            }
             if splice_apply(slot, &sp) {
                 return;
             }
+        } else if let Some(id) = sp.added_key {
+            keys::decr(id, keys::on_main());
         }
     }
     let mut t = Tape::with_capacity(16, 64);

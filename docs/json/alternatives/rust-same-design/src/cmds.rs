@@ -9,6 +9,7 @@ use crate::keys;
 use crate::num;
 use crate::path::{self, Matches, Mode, PErr, Path};
 use crate::read::*;
+use crate::small::Small;
 use crate::tape::{self, JErr, Tape};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -291,8 +292,11 @@ fn reply_ops(c: &C, ops: &[Option<i64>], v2: bool, pick_last: bool) {
 }
 
 /// Order to apply changes in: deeper before shallower, higher indexes first.
-fn apply_order(m: &Matches) -> Vec<usize> {
-    let mut o: Vec<usize> = (0..m.refs.len()).collect();
+fn apply_order(m: &Matches) -> Small<usize, 8> {
+    let mut o: Small<usize, 8> = Small::new();
+    for i in 0..m.refs.len() {
+        o.push(i);
+    }
     if o.len() > 1 {
         o.sort_by(|&a, &b| lex(m.loc(b), m.loc(a)));
     }
@@ -936,7 +940,9 @@ fn num_tape(res: &Res) -> Tape {
     t
 }
 
+#[derive(Clone, Copy, Default)]
 enum Res {
+    #[default]
     None,
     Int(i64),
     Dbl(f64),
@@ -964,7 +970,7 @@ fn num_apply(c: &C, p: &[u8], mult: bool, by: Num) {
     if let Some(e) = legacy_check(&q, MASK_NUMBER, MSG_NOT_NUMBER) {
         return c.err(e);
     }
-    let mut res: Vec<Res> = Vec::with_capacity(q.m.refs.len());
+    let mut res: Small<Res, 4> = Small::new();
     for r in &q.m.refs {
         if bit(jtype(r)) & MASK_NUMBER == 0 {
             res.push(Res::None);
@@ -998,25 +1004,26 @@ fn num_apply(c: &C, p: &[u8], mult: bool, by: Num) {
         key.store(d);
     }
     c.publish(if mult { c"json.nummultby" } else { c"json.numincrby" }, 1);
-    let mut out = Vec::new();
     let put = |out: &mut Vec<u8>, r: &Res| match r {
         Res::Int(v) => num::print_i64(*v, out),
         Res::Dbl(v) => num::print_f64(*v, out),
         Res::None => out.extend_from_slice(b"null"),
     };
-    if q.v2 {
-        out.push(b'[');
-        for (i, r) in res.iter().enumerate() {
-            if i > 0 {
-                out.push(b',');
+    with_scratch(|out| {
+        if q.v2 {
+            out.push(b'[');
+            for (i, r) in res.iter().enumerate() {
+                if i > 0 {
+                    out.push(b',');
+                }
+                put(out, r);
             }
-            put(&mut out, r);
+            out.push(b']');
+        } else if let Some(r) = res.iter().rev().find(|r| !matches!(r, Res::None)) {
+            put(out, r);
         }
-        out.push(b']');
-    } else if let Some(r) = res.iter().rev().find(|r| !matches!(r, Res::None)) {
-        put(&mut out, r);
-    }
-    c.buf(&out);
+        c.buf(out);
+    });
 }
 
 fn cmd_strappend(c: &C) {
@@ -1075,16 +1082,14 @@ fn cmd_toggle(c: &C) {
     if let Some(e) = legacy_check(&q, MASK_BOOL, MSG_NOT_BOOL) {
         return c.err(e);
     }
-    let ops: Vec<Option<i64>> = q
-        .m
-        .refs
-        .iter()
-        .map(|r| match jtype(r) {
+    let mut ops: Small<Option<i64>, 4> = Small::new();
+    for r in &q.m.refs {
+        ops.push(match jtype(r) {
             JT::False => Some(1),
             JT::True => Some(0),
             _ => None,
-        })
-        .collect();
+        });
+    }
     let mut d = key.doc();
     let before = d;
     for k in apply_order(&q.m) {
@@ -1438,7 +1443,7 @@ fn cmd_set(c: &C) {
             edit::mutate(&mut d, q.m.loc(order[0]), &Op::Replace(&t));
         } else {
             // skip matches that lie inside another match (replaced with it)
-            let mut asc: Vec<usize> = order.clone();
+            let mut asc: Vec<usize> = order.to_vec();
             asc.reverse();
             let mut keep = vec![true; q.m.refs.len()];
             let mut last: Option<usize> = None;
@@ -1452,7 +1457,7 @@ fn cmd_set(c: &C) {
                 }
                 last = Some(i);
             }
-            for &k in &order {
+            for &k in order.iter() {
                 if keep[k] {
                     edit::mutate(&mut d, q.m.loc(k), &Op::Replace(&t));
                 }

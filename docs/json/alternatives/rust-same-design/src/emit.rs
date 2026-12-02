@@ -118,7 +118,7 @@ unsafe fn pack_typed_elements(mut o: *mut u8, t: &[T], mut j: usize, count: u32,
 }
 
 /// Writes the packed encoding of the value at tape[idx] and returns its end.
-unsafe fn pack_value(t: &Tape, idx: usize, mut o: *mut u8) -> *mut u8 {
+pub unsafe fn pack_value(t: &Tape, idx: usize, mut o: *mut u8) -> *mut u8 {
     let ent = &t.ent;
     let end = idx + ent[idx].span_of();
     let mut i = idx;
@@ -480,8 +480,9 @@ pub fn emit_root_ref(t: &Tape) -> u64 {
 
 fn finish_emit(t: Tape) {
     // Every key reference moved into the document: forget them without releasing.
-    let (mut ent, _arena) = t.into_parts();
-    ent.clear();
+    // Clearing the entries drops no reference, and the buffers go back to the pool.
+    let mut t = t;
+    t.ent.clear();
     let _ = keys::on_main;
 }
 

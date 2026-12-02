@@ -49,27 +49,27 @@
 <text class="c" x="20" y="139">JSON.SET</text><text class="s" x="20" y="157">the whole document</text>
 <rect class="b0 g" style="animation-delay:0.00s" x="190" y="112" width="321.9" height="13" rx="2.5"/><text class="n f" x="517.9" y="123">6.09</text>
 <rect class="b1 g" style="animation-delay:0.00s" x="190" y="128" width="266.9" height="13" rx="2.5"/><text class="n f" x="462.9" y="139">5.05</text>
-<rect class="b2 g" style="animation-delay:0.00s" x="190" y="144" width="167.0" height="13" rx="2.5"/><text class="n f" x="363.0" y="155">3.16</text>
+<rect class="b2 g" style="animation-delay:0.00s" x="190" y="144" width="140.1" height="13" rx="2.5"/><text class="n f" x="336.1" y="155">2.65</text>
 <rect class="b3 g" style="animation-delay:0.00s" x="190" y="160" width="124.2" height="13" rx="2.5"/><text class="nb f" x="320.2" y="171">2.35</text>
 <text class="c" x="20" y="222">JSON.GET</text><text class="s" x="20" y="240">the whole document</text>
 <rect class="b0 g" style="animation-delay:0.06s" x="190" y="195" width="121.0" height="13" rx="2.5"/><text class="n f" x="317.0" y="206">2.29</text>
 <rect class="b1 g" style="animation-delay:0.06s" x="190" y="211" width="103.6" height="13" rx="2.5"/><text class="n f" x="299.6" y="222">1.96</text>
-<rect class="b2 g" style="animation-delay:0.06s" x="190" y="227" width="50.2" height="13" rx="2.5"/><text class="n f" x="246.2" y="238">0.95</text>
+<rect class="b2 g" style="animation-delay:0.06s" x="190" y="227" width="45.5" height="13" rx="2.5"/><text class="n f" x="241.5" y="238">0.86</text>
 <rect class="b3 g" style="animation-delay:0.06s" x="190" y="243" width="37.0" height="13" rx="2.5"/><text class="nb f" x="233.0" y="254">0.70</text>
 <text class="c" x="20" y="305">JSON.GET</text><text class="s" x="20" y="323">one field</text>
 <rect class="b0 g" style="animation-delay:0.12s" x="190" y="278" width="82.5" height="13" rx="2.5"/><text class="n f" x="278.5" y="289">1.56</text>
 <rect class="b1 g" style="animation-delay:0.12s" x="190" y="294" width="40.2" height="13" rx="2.5"/><text class="n f" x="236.2" y="305">0.76</text>
-<rect class="b2 g" style="animation-delay:0.12s" x="190" y="310" width="22.2" height="13" rx="2.5"/><text class="n f" x="218.2" y="321">0.42</text>
+<rect class="b2 g" style="animation-delay:0.12s" x="190" y="310" width="21.1" height="13" rx="2.5"/><text class="n f" x="217.1" y="321">0.40</text>
 <rect class="b3 g" style="animation-delay:0.12s" x="190" y="326" width="20.6" height="13" rx="2.5"/><text class="nb f" x="216.6" y="337">0.39</text>
 <text class="c" x="20" y="388">JSON.SET</text><text class="s" x="20" y="406">one field</text>
 <rect class="b0 g" style="animation-delay:0.18s" x="190" y="361" width="111.5" height="13" rx="2.5"/><text class="n f" x="307.5" y="372">2.11</text>
 <rect class="b1 g" style="animation-delay:0.18s" x="190" y="377" width="58.7" height="13" rx="2.5"/><text class="n f" x="254.7" y="388">1.11</text>
-<rect class="b2 g" style="animation-delay:0.18s" x="190" y="393" width="55.5" height="13" rx="2.5"/><text class="n f" x="251.5" y="404">1.05</text>
+<rect class="b2 g" style="animation-delay:0.18s" x="190" y="393" width="47.0" height="13" rx="2.5"/><text class="n f" x="243.0" y="404">0.89</text>
 <rect class="b3 g" style="animation-delay:0.18s" x="190" y="409" width="40.7" height="13" rx="2.5"/><text class="nb f" x="236.7" y="420">0.77</text>
 <text class="c" x="20" y="471">JSON.NUMINCRBY</text><text class="s" x="20" y="489">one field</text>
 <rect class="b0 g" style="animation-delay:0.24s" x="190" y="444" width="82.5" height="13" rx="2.5"/><text class="n f" x="278.5" y="455">1.56</text>
 <rect class="b1 g" style="animation-delay:0.24s" x="190" y="460" width="38.6" height="13" rx="2.5"/><text class="n f" x="234.6" y="471">0.73</text>
-<rect class="b2 g" style="animation-delay:0.24s" x="190" y="476" width="40.7" height="13" rx="2.5"/><text class="n f" x="236.7" y="487">0.77</text>
+<rect class="b2 g" style="animation-delay:0.24s" x="190" y="476" width="34.9" height="13" rx="2.5"/><text class="n f" x="230.9" y="487">0.66</text>
 <rect class="b3 g" style="animation-delay:0.24s" x="190" y="492" width="28.0" height="13" rx="2.5"/><text class="nb f" x="224.0" y="503">0.53</text>
 <line class="grid" x1="664.0" y1="106" x2="664.0" y2="177"/><text class="xs" x="664.0" y="193" text-anchor="middle">0</text>
 <line class="grid" x1="734.8" y1="106" x2="734.8" y2="177"/><text class="xs" x="734.8" y="193" text-anchor="middle">500</text>
@@ -83,7 +83,7 @@
 <text class="s" x="664" y="263">in the layout, which stays the same.</text>
 <text class="s" x="664" y="281"></text>
 <text class="s" x="664" y="299">The same design in Rust gets the</text>
-<text class="s" x="664" y="317">memory saving, and most of the</text>
-<text class="s" x="664" y="335">speed on these five operations.</text>
+<text class="s" x="664" y="317">memory saving, and comes within</text>
+<text class="s" x="664" y="335">1.0× to 1.2× of the C code here.</text>
 <text class="xs" x="20" y="551">Measured on an AWS Graviton3 server. The same code loaded as a module measures the same as Built-in JSON, so it is not drawn.</text>
 </svg>

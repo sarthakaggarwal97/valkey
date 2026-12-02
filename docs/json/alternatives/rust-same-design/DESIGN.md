@@ -117,12 +117,28 @@ Paths: `$`, `.key`, `['key']`, `["key"]`, `[n]`, `[-n]`, `[*]`, `.*`, `..key`,
 | Document-dependent error timing of malformed paths | C compiles lazily while evaluating; v3 reports a malformed path before touching the document. Same text, possibly different moment. |
 | `JSON.ARRINSERT/ARRTRIM/MSET/MERGE/RESP/FORGET`, `DEBUG FIELDS/DEPTH/MAX-*` | not in the command list of the task. (`mutate` already has the ops they need.) |
 | `json.*` config (`max-document-size`, `max-path-limit`, `max-packed-bytes`, `max-packed-entries`) | fixed at the C defaults (0 = no size limit, 128, 4096, 128). `tape::set_caps` exists but nothing exposes it and no test sets other caps. |
-| Key-order prediction cache while parsing (`kcache`) | speed-only; the intern is a hash lookup instead. |
 | SipHash with a per-process seed for the key table | v3 uses a plain multiplicative fold hash (no hash-flooding protection). Upgrade if untrusted clients choose member names. |
 | Active defrag (`jsonDocDefrag`), digest (`DEBUG DIGEST-VALUE`), INFO statistics | not part of the nine properties. |
 | Non-recursive walks | `copy_ref`, `copy_edit`, `word_free`, the serialiser and the path walker recurse on document depth. Depth is bounded (128 for clients, 1024 for RDB/replication), so the stack stays small. `shortcut:` raise the load limit only together with explicit stack walks. |
-| Tape pooling | the C engine reuses tapes; v3 allocates a small tape per command (about 3 allocations for a scalar edit). |
 | Raw numbers >= 1e309 range checks on untrusted input | kept (error `NumRange` maps to the parse error); no other number limits. |
+
+## Tuning added after the first measurements
+
+The first version was 1.1 to 3.7 times slower than the C built-in. Profiling traced the
+larger gaps to tuning the C code had and this module lacked. Each item below was added,
+measured and checked against the C built-in (`measurements/`).
+
+| added | where |
+|---|---|
+| Path cache that is direct-mapped: a miss replaces one slot and searches nothing | `path.rs`, `get_path` |
+| Splice of any value that fits a packed node, of array inserts and of new object members (before: scalars only, everything else re-emitted the node) | `edit.rs`, `splice_plan`, `encode_value` |
+| Tape pooling: the buffers of a finished tape are reused | `tape.rs`, `POOL` |
+| Inline small vectors for the lists a write builds (match order, locator steps, encoded bytes, splice ancestors) | `small.rs` |
+| Predicted-key cache while parsing, as in the C parser | `tape.rs`, `key_text` |
+| Integers and decimals printed straight into the output, eight digits at a time | `num.rs`, `put_digits` |
+| Short keys and strings copied inline in the serialiser, and string and boxed-number nodes written without decoding | `read.rs`, `format.rs` `copy_short` |
+| One pass over a string while lexing (end of string and non-ASCII check together) | `tape.rs`, `scan_plain` |
+| Integer lexing without overflow checks for the first 18 digits, and the fraction folded into the mantissa | `num.rs`, `lex_number` |
 
 ## Verification
 
