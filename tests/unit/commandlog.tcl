@@ -98,7 +98,7 @@ start_server {tags {"commandlog"} overrides {commandlog-execution-slower-than 10
         # for slow
         r debug sleep 0.2
         set e [lindex [r commandlog get -1 slow] 0]
-        assert_equal [llength $e] 6
+        assert_equal [llength $e] 9
         if {!$::external} {
             assert_equal [lindex $e 0] 118
         }
@@ -110,7 +110,7 @@ start_server {tags {"commandlog"} overrides {commandlog-execution-slower-than 10
         set value [string repeat A 1024]
         r set testkey $value
         set e [lindex [r commandlog get -1 large-request] 0]
-        assert_equal [llength $e] 6
+        assert_equal [llength $e] 9
         if {!$::external} {
             assert_equal [lindex $e 0] 118
         }
@@ -125,7 +125,7 @@ start_server {tags {"commandlog"} overrides {commandlog-execution-slower-than 10
         }
         r get testkey
         set e [lindex [r commandlog get -1 large-reply] 0]
-        assert_equal [llength $e] 6
+        assert_equal [llength $e] 9
         if {!$::external} {
             assert_equal [lindex $e 0] 117
         }
@@ -138,7 +138,7 @@ start_server {tags {"commandlog"} overrides {commandlog-execution-slower-than 10
         r config set min-string-size-avoid-copy-reply 1
         r get testkey
         set e [lindex [r commandlog get -1 large-reply] 0]
-        assert_equal [llength $e] 6
+        assert_equal [llength $e] 9
         if {!$::external} {
             assert_equal [lindex $e 0] 118
         }
@@ -500,4 +500,35 @@ start_server {tags {"commandlog"} overrides {commandlog-execution-slower-than 10
         assert_equal [lindex [r config get commandlog-request-larger-than] 1] -1
         assert_equal [lindex [r config get commandlog-reply-larger-than] 1] -1
     } {} {external:skip}
+
+    test {COMMANDLOG - logged entry has argc, a zero and the ACL user} {
+        r acl setuser commandlog-user on nopass +@all ~*
+        set c [valkey_client]
+        $c auth commandlog-user pwd
+
+        r config set commandlog-execution-slower-than 0 \
+            commandlog-request-larger-than 0 \
+            commandlog-reply-larger-than 0
+        $c set foo bar
+        # Stop the three logs with one command, so that the SET stays the newest entry of each.
+        r config set commandlog-execution-slower-than -1 \
+            commandlog-request-larger-than -1 \
+            commandlog-reply-larger-than -1
+        set entries {}
+        foreach type {slow large-request large-reply} {
+            dict set entries $type [lindex [r commandlog get 1 $type] 0]
+        }
+        $c close
+        r acl deluser commandlog-user
+
+        # Each entry contains: id, timestamp, time or size, command array, ip:port,
+        # client name, argc, a zero in the slot Redis uses for the CPU time, user name.
+        dict for {type e} $entries {
+            assert_equal [lindex $e 3] {set foo bar} "type $type"
+            assert_equal [llength $e] 9 "type $type"
+            assert_equal [lindex $e 6] 3 "type $type"
+            assert_equal [lindex $e 7] 0 "type $type"
+            assert_equal [lindex $e 8] commandlog-user "type $type"
+        }
+    }
 }

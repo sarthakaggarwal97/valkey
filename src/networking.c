@@ -257,8 +257,15 @@ static void clientSetDefaultAuth(client *c) {
 /* Attach the user u to this client.
  * Also, mark the client authentication state. In case the client is marked as authenticated,
  * it will also set the ever_authenticated flag on the client in order to avoid low level
- * limiting of the client output buffer.*/
+ * limiting of the client output buffer.
+ *
+ * The commandlog reports the user a command ran as. When the command in execution
+ * replaces that user, or deletes it, the name is kept in cmd_user_name until the
+ * command is done. */
 void clientSetUser(client *c, user *u, int authenticated) {
+    if (c->flag.executing_command && !c->cmd_user_name && c->user != u) {
+        c->cmd_user_name = c->user ? sdsdup(c->user->name) : sdsempty();
+    }
     c->user = u;
     c->flag.authenticated = authenticated;
     if (authenticated)
@@ -388,6 +395,7 @@ client *createClient(connection *conn) {
     c->slot = -1;
     c->ctime = c->last_interaction = server.unixtime;
     c->duration = 0;
+    c->cmd_user_name = NULL;
     clientSetDefaultAuth(c);
     c->slot_migration_job = NULL;
     c->reply = listCreate();
@@ -2511,6 +2519,7 @@ int freeClient(client *c) {
     if (c->cob_trend) trendCalculator_free(c->cob_trend);
     sdsfree(c->peerid);
     sdsfree(c->sockname);
+    sdsfree(c->cmd_user_name);
     zfree(c);
     return 1;
 }
@@ -3854,6 +3863,10 @@ void resetClient(client *c) {
     c->flag.keyspace_notified = 0;
     c->flag.throttle_checked = 0;
     c->net_output_bytes_curr_cmd = 0;
+    if (c->cmd_user_name) {
+        sdsfree(c->cmd_user_name);
+        c->cmd_user_name = NULL;
+    }
 
     /* Make sure the duration has been recorded to some command. */
     serverAssert(c->duration == 0);

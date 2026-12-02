@@ -34,6 +34,7 @@ static commandlogEntry *commandlogCreateEntry(client *c, robj **argv, int argc, 
 
     if (ceargc > COMMANDLOG_ENTRY_MAX_ARGC) ceargc = COMMANDLOG_ENTRY_MAX_ARGC;
     ce->argc = ceargc;
+    ce->cmd_argc = argc;
     ce->argv = zmalloc(sizeof(robj *) * ceargc);
     for (j = 0; j < ceargc; j++) {
         /* Logging too many arguments is a useless memory waste, so we stop
@@ -74,6 +75,17 @@ static commandlogEntry *commandlogCreateEntry(client *c, robj **argv, int argc, 
     client *caller = scriptIsRunning() ? scriptGetCaller() : c;
     ce->peerid = sdsnew(getClientPeerId(caller));
     ce->cname = caller->name ? sdsnew(objectGetVal(caller->name)) : sdsempty();
+    /* The command ran as the user of the executing client, and a command called
+     * by a script as the user of the script's caller. That user may be replaced
+     * or deleted before the command is logged, and the client then has its name
+     * in cmd_user_name. Clients that are not subject to ACL, such as the primary,
+     * have no user. */
+    client *user_client = c->flag.script ? caller : c;
+    if (user_client->cmd_user_name) {
+        ce->username = sdsdup(user_client->cmd_user_name);
+    } else {
+        ce->username = user_client->user ? sdsdup(user_client->user->name) : sdsempty();
+    }
     return ce;
 }
 
@@ -89,6 +101,7 @@ static void commandlogFreeEntry(void *ceptr) {
     zfree(ce->argv);
     sdsfree(ce->peerid);
     sdsfree(ce->cname);
+    sdsfree(ce->username);
     zfree(ce);
 }
 
@@ -135,7 +148,7 @@ static void commandlogGetReply(client *c, int type, long count) {
 
         ln = listNext(&li);
         ce = ln->value;
-        addReplyArrayLen(c, 6);
+        addReplyArrayLen(c, 9);
         addReplyLongLong(c, ce->id);
         addReplyLongLong(c, ce->time);
         addReplyLongLong(c, ce->value);
@@ -143,6 +156,11 @@ static void commandlogGetReply(client *c, int type, long count) {
         for (j = 0; j < ce->argc; j++) addReplyBulk(c, ce->argv[j]);
         addReplyBulkCBuffer(c, ce->peerid, sdslen(ce->peerid));
         addReplyBulkCBuffer(c, ce->cname, sdslen(ce->cname));
+        addReplyLongLong(c, ce->cmd_argc);
+        /* Redis has the CPU time of the command at this position, and 0 means
+         * that it was not measured. */
+        addReplyLongLong(c, 0);
+        addReplyBulkCBuffer(c, ce->username, sdslen(ce->username));
     }
 }
 
@@ -160,7 +178,7 @@ void commandlogPushCurrentCommand(client *c, struct serverCommand *cmd) {
     /* 'c' is the client that executed the command: for a command called from a
      * script this is the fake client, whose argv, metrics and redaction bitmap
      * describe the executed command. Entry creation resolves the calling client
-     * for the connection identity fields. */
+     * for the connection identity fields and the user. */
     commandlogPushEntryIfNeeded(c, argv, argc, c->duration, COMMANDLOG_TYPE_SLOW);
     commandlogPushEntryIfNeeded(c, argv, argc, c->net_input_bytes_curr_cmd, COMMANDLOG_TYPE_LARGE_REQUEST);
     commandlogPushEntryIfNeeded(c, argv, argc, c->net_output_bytes_curr_cmd, COMMANDLOG_TYPE_LARGE_REPLY);
@@ -175,7 +193,7 @@ void slowlogCommand(client *c) {
             "    Return top <count> entries from the slowlog (default: 10, -1 mean all).",
             "    Entries are made of:",
             "    id, timestamp, time in microseconds, arguments array, client IP and port,",
-            "    client name",
+            "    client name, argument count, 0 (reserved), ACL user name",
             "LEN",
             "    Return the length of the slowlog.",
             "RESET",
@@ -232,7 +250,7 @@ void commandlogCommand(client *c) {
             "        or size in bytes for type of large-request,",
             "        or size in bytes for type of large-reply",
             "    arguments array, client IP and port,",
-            "    client name",
+            "    client name, argument count, 0 (reserved), ACL user name",
             "LEN <type>",
             "    Return the length of the specified type of commandlog.",
             "RESET <type>",

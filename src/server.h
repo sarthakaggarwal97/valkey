@@ -1518,6 +1518,7 @@ typedef struct client {
     size_t querybuf_peak;              /* Recent (100ms or more) peak of querybuf size. */
     dictEntry *cur_script;             /* Cached pointer to the dictEntry of the script being executed. */
     user *user;                        /* User associated with this connection */
+    sds cmd_user_name;                 /* Name of the user the command in execution runs as, if 'user' may not be it. */
     time_t obuf_soft_limit_reached_time;
     list *deferred_reply_errors;             /* Used for module thread safe contexts. */
     robj *name;                              /* As set by CLIENT SETNAME. */
