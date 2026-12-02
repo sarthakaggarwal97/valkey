@@ -47,13 +47,16 @@ BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust module free 
 RENAME = {"del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
           "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]", "records: get $[50000].name": "get $[n].name"}
 print("<details>\n<summary>All %d operations we measured</summary>\n" % len(names))
-print("Time the server spends on one command, in microseconds (µs) or, for the largest documents, milliseconds (ms). Measured on Graviton3. Every time and memory figure in these tables is the median of three runs. Sizes in the headings are the size of the JSON text. Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. "
-      "Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call. Optimised valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-member object. "
-      "The Rust module does not implement every command. valkey-json is at commit `60cfc5c`, and times are `usec_per_call` from `INFO commandstats`.\n")
+print("- Each figure is the time the server spends on one command (`usec_per_call` from `INFO commandstats`), in µs or, for the largest documents, in ms. It is the median of three runs on Graviton3.")
+print("- Sizes in the headings are the size of the JSON text.")
+print("- Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call.")
+print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-member object.")
+print("- The Rust module does not implement every command.")
+print("- valkey-json is at commit `60cfc5c`.\n")
 for prefix, title in GROUPS:
     rows = [n for n in names if (n.startswith(prefix) if prefix else ": " not in n)]
     print("**%s**\n" % title)
-    print("| Operation | valkey-json | valkey-json, optimised | Same design in Rust | Built-in JSON | Built-in JSON against valkey-json |")
+    print("| Operation | valkey-json | valkey-json, optimized | Same design in Rust | Built-in JSON | Built-in JSON against valkey-json |")
     print("|---|---:|---:|---:|---:|---:|")
     for n in rows:
         last = BACKGROUND if n == "records: del key (free)" else "%s× faster" % x(MOD[n] / BI[n])
@@ -78,8 +81,8 @@ def mem(rs):
 
 mm, mb, mt, mr = mem(RS_MOD), mem(RS_BI), mem(RS_TUNED), mem(RS_RUST)
 print("<details>\n<summary>Memory for each kind of document</summary>\n")
-print("Server memory per key in bytes, including the key name and its entry in the keyspace. The array of short strings is the one kind that does not shrink.\n")
-print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimised (bytes) | Same design in Rust (bytes) | Built-in JSON (bytes) | Change |")
+print("Each figure is server memory per key in bytes, including the key name and its entry in the keyspace. The array of short strings is the one kind that does not shrink.\n")
+print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimized (bytes) | Same design in Rust (bytes) | Built-in JSON (bytes) | Change |")
 print("|---|---:|---:|---:|---:|---:|---:|")
 for s, title in SHAPES.items():
     a, b = mm[s]["used_memory_per_key"], mb[s]["used_memory_per_key"]
@@ -93,7 +96,7 @@ FIVE = [("set profile (replace)", "`JSON.SET` the whole document"), ("get profil
         ("get $.address.city", "`JSON.GET` one field"), ("set $.address.city (nested)", "`JSON.SET` one field"),
         ("numincrby $.age 1", "`JSON.NUMINCRBY` one field")]
 print("<details>\n<summary>The same five operations on x86-64</summary>\n")
-print("Time the server spends on one command, in microseconds (µs), on an Intel Xeon Platinum 8275CL.\n")
+print("Each figure is the time the server spends on one command, in µs, on an Intel Xeon Platinum 8275CL.\n")
 print("| On the 596-byte user profile | valkey-json | Built-in JSON | Change |")
 print("|---|---:|---:|---:|")
 for n, title in FIVE:

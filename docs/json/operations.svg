@@ -33,7 +33,7 @@
 <rect class="bg" x=".5" y=".5" width="919" height="566" rx="8"/>
 <text class="t" x="20" y="32">Five everyday operations on a 596-byte user profile</text>
 <rect class="b0" x="20" y="50" width="12" height="12" rx="2"/><text class="s" x="38" y="61">valkey-json</text>
-<rect class="b1" x="142" y="50" width="12" height="12" rx="2"/><text class="s" x="160" y="61">valkey-json, optimised</text>
+<rect class="b1" x="142" y="50" width="12" height="12" rx="2"/><text class="s" x="160" y="61">valkey-json, optimized</text>
 <rect class="b2" x="342" y="50" width="12" height="12" rx="2"/><text class="s" x="360" y="61">Same design in Rust</text>
 <rect class="b3" x="521" y="50" width="12" height="12" rx="2"/><text class="s" x="539" y="61">Built-in JSON (proposed)</text>
 <text class="h" x="190" y="94">Time in the server per command, in microseconds</text>
@@ -78,7 +78,7 @@
 <rect class="b1 g" x="664" y="128" width="146.9" height="13" rx="2.5"/><text class="n f" x="816.9" y="139">1,037</text>
 <rect class="b2 g" x="664" y="144" width="71.7" height="13" rx="2.5"/><text class="n f" x="741.7" y="155">506</text>
 <rect class="b3 g" x="664" y="160" width="71.7" height="13" rx="2.5"/><text class="nb f" x="741.7" y="171">506</text>
-<text class="s" x="664" y="227">Optimising valkey-json speeds it up</text>
+<text class="s" x="664" y="227">Optimizing valkey-json speeds it up</text>
 <text class="s" x="664" y="245">but cannot shrink it: the memory is</text>
 <text class="s" x="664" y="263">in the layout, which stays the same.</text>
 <text class="s" x="664" y="281"></text>
