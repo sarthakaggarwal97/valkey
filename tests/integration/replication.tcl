@@ -2940,3 +2940,58 @@ start_server {tags {"repl external:skip needs:debug"} overrides {save "" forkles
         }
     }
 }
+
+# A replica that loads the RDB from the socket must find nothing after the RDB
+# EOF mark, so the primary holds the stream until the replica's first ACK.
+# The IO threads are put to use only after the handshake: a REPLCONF reply
+# handed to an IO thread can still count as pending output, and the primary
+# rejects PSYNC with pending output.
+start_server {tags {"repl external:skip tls:skip"} overrides {save {} repl-diskless-sync yes repl-diskless-sync-delay 0 io-threads 4 io-threads-always-active no}} {
+    test "IO threads send no replication stream before the first ACK of a diskless replica" {
+        set primary [srv 0 client]
+        set replica [socket [srv 0 host] [srv 0 port]]
+        fconfigure $replica -translation binary
+        puts -nonewline $replica "REPLCONF capa eof capa psync2\r\n"
+        flush $replica
+        assert_equal {+OK} [string trim [gets $replica]]
+        puts -nonewline $replica "PSYNC ? -1\r\n"
+        flush $replica
+        assert_match {+FULLRESYNC *} [string trim [gets $replica]]
+        set header [string trim [gets $replica]]
+        assert_match {$EOF:*} $header
+
+        # The payload ends with the 40 byte mark that its header announced.
+        set mark [string range $header 5 end]
+        set payload {}
+        while {[string range $payload end-39 end] ne $mark} {
+            if {[eof $replica]} {
+                fail "Primary closed the link during the RDB transfer"
+            }
+            append payload [read $replica 1]
+        }
+        wait_replica_online $primary
+
+        # Queue a command for the replica, with the IO threads in use from here on.
+        assert_equal {OK} [$primary config set io-threads-always-active yes]
+        $primary set foo bar
+
+        # A loading replica sends newlines to keep the link alive. CLIENT LIST
+        # counts the byte once the primary has handled that read.
+        set net_in [get_field_in_client_info [$primary client list type replica] tot-net-in]
+        puts -nonewline $replica "\n"
+        flush $replica
+        wait_for_condition 50 100 {
+            [get_field_in_client_info [$primary client list type replica] tot-net-in] == $net_in + 1
+        } else {
+            fail "Primary did not read the newline: [$primary client list type replica]"
+        }
+
+        # The primary closes the link only after a write that an IO thread has
+        # in flight, so what is read up to EOF is all that followed the RDB
+        # EOF mark.
+        assert_equal 1 [$primary client kill type replica]
+        set stream [read $replica]
+        close $replica
+        assert_equal {} $stream
+    }
+}
