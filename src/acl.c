@@ -2234,7 +2234,7 @@ static void cleanupACLKeyResultCache(aclKeyResultCache *cache) {
 /* Inline func to check if command should be restricted */
 static inline int shouldRestrictCmd(struct serverCommand *cmd, int argc) {
     /* EXEC only reads the active database through its condition keys. The
-     * queued commands are checked against their own database when they
+     * queued commands are checked against their own database before they
      * run, so a bare EXEC does not need access to the active database. */
     if (cmd->proc == execCommand && argc == 1) return 0;
 

@@ -196,16 +196,16 @@ start_server {tags {"acl external:skip"}} {
     } {*NOPERM*channel*}
 
     test {In transaction queue publish/subscribe/psubscribe to unauthorized channel will fail} {
-        r ACL setuser psuser +multi +discard
+        r ACL setuser psuser +multi +exec
         r MULTI
-        assert_error {*NOPERM*channel*} {r PUBLISH notexits helloworld}
-        r DISCARD
+        assert_equal {QUEUED} [r PUBLISH notexits helloworld]
+        assert_error {EXECABORT*NOPERM*channel*} {r EXEC}
         r MULTI
-        assert_error {*NOPERM*channel*} {r SUBSCRIBE notexits foo:1}
-        r DISCARD
+        assert_equal {QUEUED} [r SUBSCRIBE notexits foo:1]
+        assert_error {EXECABORT*NOPERM*channel*} {r EXEC}
         r MULTI
-        assert_error {*NOPERM*channel*} {r PSUBSCRIBE notexits:* bar:*}
-        r DISCARD
+        assert_equal {QUEUED} [r PSUBSCRIBE notexits:* bar:*]
+        assert_error {EXECABORT*NOPERM*channel*} {r EXEC}
     }
 
     test {It's possible to allow subscribing to a subset of channels} {
@@ -791,6 +791,52 @@ start_server {tags {"acl external:skip"}} {
         assert {[dict get $entry object] eq {incr}}
         assert_match {*cmd=exec*} [dict get $entry client-info]
         r ACL SETUSER antirez -incr
+    }
+
+    test {MULTI/EXEC runs no queued command when ACL denies one of them at EXEC time} {
+        # Both clients select the same database.
+        set admin [valkey_client]
+        test_defer [list $admin close]
+        $admin ACL SETUSER txuser on nopass ~tx:* +multi +exec +set +incr
+        test_defer [list $admin ACL DELUSER txuser]
+        $admin DEL tx:first tx:denied tx:last
+        test_defer [list $admin DEL tx:first tx:denied tx:last]
+        set c [valkey_client]
+        test_defer [list $c close]
+        $c AUTH txuser pass
+
+        $c MULTI
+        assert_equal {QUEUED} [$c SET tx:first 1]
+        assert_equal {QUEUED} [$c INCR tx:denied]
+        assert_equal {QUEUED} [$c SET tx:last 1]
+
+        # Revoke the permission for a queued command before EXEC.
+        $admin ACL SETUSER txuser -incr
+        catch {$c EXEC} reply
+
+        assert_equal {0} [$admin EXISTS tx:first tx:denied tx:last] "EXEC replied: $reply"
+    }
+
+    test {MULTI queues a command without checking ACL and EXEC runs it once permitted} {
+        # Both clients select the same database.
+        set admin [valkey_client]
+        test_defer [list $admin close]
+        $admin ACL SETUSER txuser on nopass ~tx:* +multi +exec +set
+        test_defer [list $admin ACL DELUSER txuser]
+        $admin DEL tx:key
+        test_defer [list $admin DEL tx:key]
+        set c [valkey_client]
+        test_defer [list $c close]
+        $c AUTH txuser pass
+
+        $c MULTI
+        assert_equal {QUEUED} [$c SET tx:key value]
+        # The user has no permission for GET while it is queued.
+        catch {$c GET tx:key} reply
+        assert_equal {QUEUED} $reply
+
+        $admin ACL SETUSER txuser +get
+        assert_equal {OK value} [$c EXEC]
     }
 
     test {ACL can log errors in the context of Lua scripting} {

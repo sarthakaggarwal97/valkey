@@ -4809,16 +4809,28 @@ int processCommand(client *c) {
         return C_OK;
     }
 
+    /* Inside MULTI, every command but EXEC, DISCARD, QUIT and RESET is queued
+     * instead of executed. */
+    int is_queued_command = c->flag.multi && c->cmd->proc != execCommand && c->cmd->proc != discardCommand &&
+                            c->cmd->proc != quitCommand && c->cmd->proc != resetCommand;
+
     /* Check if the user can run this command according to the current
-     * ACLs. */
-    int acl_errpos;
-    int acl_retval = ACLCheckAllPerm(c, &acl_errpos);
+     * ACLs. A queued command is checked when EXEC is called, and EXEC is
+     * denied unless the user can run every command of the transaction. */
+    int acl_errpos = 0;
+    sds acl_msg = NULL;
+    int acl_retval = is_queued_command ? ACL_OK : ACLCheckAllPerm(c, &acl_errpos);
     if (acl_retval != ACL_OK) {
         addACLLogEntry(c, acl_retval, (c->flag.multi) ? ACL_LOG_CTX_MULTI : ACL_LOG_CTX_TOPLEVEL, acl_errpos, NULL,
                        NULL);
-        sds msg = getAclErrorMessage(acl_retval, c->user, c->cmd, objectGetVal(c->argv[acl_errpos]), 0);
-        rejectCommandFormat(c, 0, "-NOPERM %s", msg);
-        sdsfree(msg);
+        acl_msg = getAclErrorMessage(acl_retval, c->user, c->cmd, objectGetVal(c->argv[acl_errpos]), 0);
+    } else if (is_exec) {
+        acl_retval = checkQueuedCommandsPerm(c, &acl_msg);
+        acl_errpos = -1; /* The denied argument is not one of EXEC's. */
+    }
+    if (acl_retval != ACL_OK) {
+        rejectCommandFormat(c, 0, "-NOPERM %s", acl_msg);
+        sdsfree(acl_msg);
         uint64_t acl_subevent;
         switch (acl_retval) {
         case ACL_DENIED_DB: acl_subevent = VALKEYMODULE_ACL_LOG_DB; break;
@@ -5084,9 +5096,7 @@ int processCommand(client *c) {
     if (throttle_throttleClientIfNeeded(c)) return C_OK;
 
     /* Exec the command */
-    if (c->flag.multi && c->cmd->proc != execCommand && c->cmd->proc != discardCommand &&
-        c->cmd->proc != quitCommand &&
-        c->cmd->proc != resetCommand) {
+    if (is_queued_command) {
         queueMultiCommand(c, cmd_flags);
         addReply(c, shared.queued);
     } else {

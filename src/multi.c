@@ -114,21 +114,6 @@ void queueMultiCommand(client *c, uint64_t cmd_flags) {
     mc->argv_len = c->argv_len;
     mc->slot = c->slot;
 
-    if (mc->cmd->get_dbid_args && mc->cmd->proc == selectCommand) {
-        int count = 0;
-        int *positions = mc->cmd->get_dbid_args(mc->argv, mc->argc, &count);
-        if (positions) {
-            if (count > 0) {
-                long long dbid;
-                /* The helper has already validated argv[positions[i]] as a
-                 * valid in-range dbid, so this should never fail. */
-                serverAssert(getLongLongFromObject(mc->argv[positions[0]], &dbid) == C_OK);
-                c->mstate->transaction_db_id = (int)dbid;
-            }
-            zfree(positions);
-        }
-    }
-
     c->mstate->count++;
     c->mstate->cmd_flags |= cmd_flags;
     c->mstate->cmd_inv_flags |= ~cmd_flags;
@@ -310,6 +295,63 @@ static int checkExecConditions(client *c) {
     return 1;
 }
 
+/* Check that the user can run every queued command according to the current
+ * ACLs, so that EXEC runs either all of them or none. Each command is checked
+ * against the database selected by the SELECT commands queued before it, and
+ * against the user and the rules in effect when EXEC is called: a queued AUTH
+ * or ACL SETUSER doesn't change the permissions of the commands queued after
+ * it.
+ *
+ * Returns ACL_OK if the user can run all the commands. Otherwise the denial of
+ * the first command the user can't run is added to the ACL log and returned,
+ * and 'errmsg' is set to its error message, which the caller must free. */
+int checkQueuedCommandsPerm(client *c, sds *errmsg) {
+    int acl_retval = ACL_OK;
+    robj **orig_argv = c->argv;
+    int orig_argc = c->argc;
+    struct serverCommand *orig_cmd = c->cmd;
+
+    c->mstate->transaction_db_id = c->db->id;
+    for (int j = 0; j < c->mstate->count; j++) {
+        multiCmd *mc = c->mstate->commands + j;
+
+        /* The ACL check and the ACL log read the command from the client. */
+        c->argc = mc->argc;
+        c->argv = mc->argv;
+        c->cmd = mc->cmd;
+
+        int acl_errpos;
+        acl_retval = ACLCheckAllPerm(c, &acl_errpos);
+        if (acl_retval != ACL_OK) {
+            addACLLogEntry(c, acl_retval, ACL_LOG_CTX_MULTI, acl_errpos, NULL, NULL);
+            *errmsg = getAclErrorMessage(acl_retval, c->user, c->cmd, objectGetVal(c->argv[acl_errpos]), 0);
+            break;
+        }
+
+        /* The commands queued after a SELECT run in the database it selects. */
+        if (mc->cmd->get_dbid_args && mc->cmd->proc == selectCommand) {
+            int count = 0;
+            int *positions = mc->cmd->get_dbid_args(mc->argv, mc->argc, &count);
+            if (positions) {
+                if (count > 0) {
+                    long long dbid;
+                    /* The helper has already validated argv[positions[i]] as a
+                     * valid in-range dbid, so this should never fail. */
+                    serverAssert(getLongLongFromObject(mc->argv[positions[0]], &dbid) == C_OK);
+                    c->mstate->transaction_db_id = (int)dbid;
+                }
+                zfree(positions);
+            }
+        }
+    }
+
+    c->argc = orig_argc;
+    c->argv = orig_argv;
+    c->cmd = orig_cmd;
+    c->mstate->transaction_db_id = c->db->id;
+    return acl_retval;
+}
+
 void execCommand(client *c) {
     int j;
     robj **orig_argv;
@@ -374,36 +416,12 @@ void execCommand(client *c) {
         c->argv_len = c->mstate->commands[j].argv_len;
         c->cmd = c->realcmd = c->mstate->commands[j].cmd;
 
-        /* ACL permissions are also checked at the time of execution in case
-         * they were changed after the commands were queued. */
-        int acl_errpos;
-        int acl_retval = ACLCheckAllPerm(c, &acl_errpos);
-        if (acl_retval != ACL_OK) {
-            char *reason;
-            switch (acl_retval) {
-            case ACL_DENIED_CMD: reason = "no permission to execute the command or subcommand"; break;
-            case ACL_DENIED_KEY: reason = "no permission to touch the specified keys"; break;
-            case ACL_DENIED_CHANNEL:
-                reason = "no permission to access one of the channels used "
-                         "as arguments";
-                break;
-            default: reason = "no permission"; break;
-            }
-            addACLLogEntry(c, acl_retval, ACL_LOG_CTX_MULTI, acl_errpos, NULL, NULL);
-            addReplyErrorFormat(c,
-                                "-NOPERM ACLs rules changed between the moment the "
-                                "transaction was accumulated and the EXEC call. "
-                                "This command is no longer allowed for the "
-                                "following reason: %s",
-                                reason);
-        } else {
-            if (c->id == CLIENT_ID_AOF)
-                call(c, CMD_CALL_NONE);
-            else
-                call(c, CMD_CALL_FULL);
+        if (c->id == CLIENT_ID_AOF)
+            call(c, CMD_CALL_NONE);
+        else
+            call(c, CMD_CALL_FULL);
 
-            serverAssert(c->flag.blocked == 0);
-        }
+        serverAssert(c->flag.blocked == 0);
 
         /* Commands may alter argc/argv, restore mstate. */
         c->mstate->commands[j].argc = c->argc;
