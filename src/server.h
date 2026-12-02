@@ -2967,6 +2967,8 @@ struct serverCommand {
 
 struct serverError {
     long long count;
+    rax *commands; /* How many times each command returned the error, by the
+                    * command's fullname. NULL if no command returned it. */
 };
 
 struct serverFunctionSym {
@@ -3799,7 +3801,7 @@ void populateCommandTable(void);
 void resetCommandTableStats(hashtable *commands);
 void resetErrorTableStats(void);
 void adjustOpenFilesLimit(void);
-void incrementErrorCount(const char *fullerr, size_t namelen);
+void incrementErrorCount(const char *fullerr, size_t namelen, struct serverCommand *cmd);
 void closeListeningSockets(int unlink_unix_socket);
 void updateCachedTime(int update_daylight_info);
 void bytesToHuman(char *s, size_t size, unsigned long long n);

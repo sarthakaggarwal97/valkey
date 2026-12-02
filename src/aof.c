@@ -2047,7 +2047,7 @@ loadCommandResult loadCommandFromArgv(client *fakeClient, robj **argv, int argc,
     fakeClient->argv = argv;
     fakeClient->argv_len = argc;
 
-    fakeClient->cmd = fakeClient->lastcmd = cmd = lookupCommand(argv, argc);
+    fakeClient->cmd = fakeClient->lastcmd = fakeClient->realcmd = cmd = lookupCommand(argv, argc);
     if ((!cmd && !commandCheckExistence(fakeClient, err)) || (cmd && !commandCheckArity(cmd, argc, err))) {
         /* An unknown command's error text can echo user data; an arity error
          * cannot. Report them distinctly so the caller can redact. */

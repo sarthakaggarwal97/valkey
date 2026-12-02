@@ -40,6 +40,25 @@ test "errorstats: rejected call due to MOVED Redirection" {
     assert_match {*calls=0,*,rejected_calls=1,failed_calls=0} [cmdstat $perr set]
 }
 
+test "errorstats: MOVED and CROSSSLOT list the rejected command and its count" {
+    $primary1 config resetstat
+    $primary2 config resetstat
+    # one primary owns the slot of the key, the other one replies with MOVED
+    catch {$primary1 set key b} replyP1
+    catch {$primary2 set key b} replyP2
+    if {$replyP1 eq {OK}} {
+        assert_match {MOVED*} $replyP2
+        set perr $primary2
+    } else {
+        assert_match {MOVED*} $replyP1
+        set perr $primary1
+    }
+    assert_equal "count=1(SET=1)" [errorstat $perr MOVED]
+    # foo and bar hash to different slots
+    assert_error {CROSSSLOT*} {$perr zdiff 2 foo bar}
+    assert_equal "count=1(ZDIFF=1)" [errorstat $perr CROSSSLOT]
+}
+
 } ;# start_cluster
 
 start_cluster 3 0 {tags {external:skip cluster} overrides {cluster-node-timeout 1000}} {

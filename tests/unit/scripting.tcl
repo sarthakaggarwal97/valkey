@@ -2944,7 +2944,7 @@ start_server {tags {"scripting"}} {
         assert_error {OOM command not allowed when used memory > 'maxmemory'*} {
             r eval {return redis.call('set','x','y')} 1 x
         }
-        assert_equal [errorrstat OOM r] {count=1}
+        assert_equal [errorrstat OOM r] {count=1(SET=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=0*rejected_calls=1,failed_calls=0*} [cmdrstat set r]
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat eval r]
@@ -2963,7 +2963,7 @@ start_server {tags {"scripting"}} {
         ] 1
         # error stats were not incremented
         assert_equal [errorrstat ERR r] {}
-        assert_equal [errorrstat OOM r] {count=1}
+        assert_equal [errorrstat OOM r] {count=1(SET=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=0*rejected_calls=1,failed_calls=0*} [cmdrstat set r]
         assert_match {calls=1*rejected_calls=0,failed_calls=0*} [cmdrstat eval r]
@@ -2974,7 +2974,7 @@ start_server {tags {"scripting"}} {
             r eval { return redis.pcall('set','x','y') } 1 x
         }
         assert_equal [errorrstat ERR r] {}
-        assert_equal [errorrstat OOM r] {count=1}
+        assert_equal [errorrstat OOM r] {count=1(SET=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=0*rejected_calls=1,failed_calls=0*} [cmdrstat set r]
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat eval r]
@@ -2985,7 +2985,7 @@ start_server {tags {"scripting"}} {
         assert_error {ERR DB index is out of range*} {
             r eval {return redis.call('select',99)} 0
         }
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(SELECT=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat select r]
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat eval r]
@@ -3002,7 +3002,7 @@ start_server {tags {"scripting"}} {
                 end
             } 0
         ] 1
-        assert_equal [errorrstat ERR r] {count=1} ;
+        assert_equal [errorrstat ERR r] {count=1(SELECT=1)} ;
         assert_equal [s total_error_replies] {1}
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat select r]
         assert_match {calls=1*rejected_calls=0,failed_calls=0*} [cmdrstat eval r]
@@ -3012,7 +3012,7 @@ start_server {tags {"scripting"}} {
         assert_error {ERR Write commands are not allowed from read-only scripts*} {
             r eval_ro {return redis.call('set','x','y')} 1 x
         }
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(SET=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=0*rejected_calls=1,failed_calls=0*} [cmdrstat set r]
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat eval_ro r]
@@ -3029,7 +3029,7 @@ start_server {tags {"scripting"}} {
                 end
             } 1 x
         ] 1
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(SET=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=0*rejected_calls=1,failed_calls=0*} [cmdrstat set r]
         assert_match {calls=1*rejected_calls=0,failed_calls=0*} [cmdrstat eval_ro r]
@@ -3040,7 +3040,7 @@ start_server {tags {"scripting"}} {
         assert_error {WRONGTYPE Operation against a key holding the wrong kind of value*} {
             r eval {return redis.call('GEOADD', 'Sicily', '13.361389', '38.115556', 'Palermo', '15.087269', '37.502669', 'Catania')} 1 x
         }
-        assert_equal [errorrstat WRONGTYPE r] {count=1}
+        assert_equal [errorrstat WRONGTYPE r] {count=1(GEOADD=1)}
         assert_equal [s total_error_replies] {1}
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat geoadd r]
         assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdrstat eval r]
@@ -3051,7 +3051,7 @@ start_server {tags {"scripting"}} {
         assert_error {MY_ERR_CODE custom msg} {
             r eval {return redis.error_reply("MY_ERR_CODE custom msg")} 0
         }
-        assert_equal [errorrstat MY_ERR_CODE r] {count=1}
+        assert_equal [errorrstat MY_ERR_CODE r] {count=1(EVAL=1)}
     }
 
     test "LUA redis.error_reply API with empty string" {
@@ -3059,7 +3059,7 @@ start_server {tags {"scripting"}} {
         assert_error {ERR} {
             r eval {return redis.error_reply("")} 0
         }
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(EVAL=1)}
     }
 
     test "LUA redis.status_reply API" {
@@ -3078,7 +3078,7 @@ start_server {tags {"scripting"}} {
             r eval {error(redis.error_reply("-ERR\r\n-ERR FAKE"))} 0
         }
         assert_equal PONG [r ping]
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(EVAL=1)}
     }
 
     test "LUA error function API sanitation" {
@@ -3087,7 +3087,7 @@ start_server {tags {"scripting"}} {
             r eval {error("-ERR\r\n-ERR FAKE")} 0
         }
         assert_equal PONG [r ping]
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(EVAL=1)}
     }
 
     test "LUA test pcall" {

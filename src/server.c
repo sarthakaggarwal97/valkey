@@ -5099,15 +5099,31 @@ int processCommand(client *c) {
 
 /* ====================== Error lookup and execution ===================== */
 
-void incrementErrorCount(const char *fullerr, size_t namelen) {
+/* Count an error reply in the error stats. 'cmd' is the command that returned
+ * the error, or NULL if no command did, as for an unknown command. */
+void incrementErrorCount(const char *fullerr, size_t namelen, struct serverCommand *cmd) {
     void *result;
+    struct serverError *error;
     if (!raxFind(server.errors, (unsigned char *)fullerr, namelen, &result)) {
-        struct serverError *error = zmalloc(sizeof(*error));
+        error = zmalloc(sizeof(*error));
         error->count = 1;
+        error->commands = NULL;
         raxInsert(server.errors, (unsigned char *)fullerr, namelen, error, NULL);
     } else {
-        struct serverError *error = result;
+        error = result;
         error->count++;
+    }
+    if (cmd == NULL) return;
+
+    long long *cmd_count;
+    if (error->commands == NULL) error->commands = raxNew();
+    if (!raxFind(error->commands, (unsigned char *)cmd->fullname, sdslen(cmd->fullname), &result)) {
+        cmd_count = zmalloc(sizeof(*cmd_count));
+        *cmd_count = 1;
+        raxInsert(error->commands, (unsigned char *)cmd->fullname, sdslen(cmd->fullname), cmd_count, NULL);
+    } else {
+        cmd_count = result;
+        (*cmd_count)++;
     }
 }
 
@@ -6349,6 +6365,26 @@ sds genValkeyInfoStringCommandStats(sds info, hashtable *commands) {
     return info;
 }
 
+/* Appends to 'info' the commands that returned an error and how many times
+ * each of them did, as "(CMD1=count,CMD2=count)". The commands have the names
+ * of their cmdstat_ fields, in upper case. */
+static sds genValkeyInfoStringErrorCommands(sds info, rax *commands) {
+    raxIterator ri;
+    raxStart(&ri, commands);
+    raxSeek(&ri, "^", NULL, 0);
+    const char *sep = "(";
+    while (raxNext(&ri)) {
+        sds name = sdsnewlen(ri.key, ri.key_len);
+        sdsmapchars(name, unsafe_info_chars, unsafe_info_chars_substs, sizeof(unsafe_info_chars) - 1);
+        sdstoupper(name);
+        info = sdscatfmt(info, "%s%S=%I", sep, name, *(long long *)ri.data);
+        sdsfree(name);
+        sep = ",";
+    }
+    raxStop(&ri);
+    return sdscat(info, ")");
+}
+
 /* Writes the ACL metrics to the info */
 sds genValkeyInfoStringACLStats(sds info) {
     info = sdscatprintf(info,
@@ -7192,9 +7228,11 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
         while (raxNext(&ri)) {
             char *tmpsafe;
             e = (struct serverError *)ri.data;
-            info = sdscatprintf(info, "errorstat_%.*s:count=%lld\r\n", (int)ri.key_len,
+            info = sdscatprintf(info, "errorstat_%.*s:count=%lld", (int)ri.key_len,
                                 getSafeInfoString((char *)ri.key, ri.key_len, &tmpsafe), e->count);
             if (tmpsafe != NULL) zfree(tmpsafe);
+            if (e->commands) info = genValkeyInfoStringErrorCommands(info, e->commands);
+            info = sdscat(info, "\r\n");
         }
         raxStop(&ri);
     }

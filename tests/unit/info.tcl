@@ -6,6 +6,13 @@ proc errorstat {cmd} {
     return [errorrstat $cmd r]
 }
 
+# The commands that an errorstat field lists with their counts, sorted,
+# as the field lists them in no specified order.
+proc errorstat_commands {cmd} {
+    regexp {\((.*)\)} [errorstat $cmd] -> commands
+    return [lsort [split $commands ,]]
+}
+
 proc latency_percentiles_usec {cmd} {
     return [latencyrstat_percentiles $cmd r]
 }
@@ -283,29 +290,126 @@ start_server {tags {"info" "external:skip" "debug_defrag:skip"}} {
             }
             # Validate that custom LUA errors are tracked in `ERRORSTATS_OVERFLOW` when errors
             # has 128 entries.
-            assert_equal "count=972" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=972(EVAL=972)" [errorstat ERRORSTATS_OVERFLOW]
             # Validate that non LUA errors continue to be tracked even when we have >=128 entries.
             assert_error {ERR syntax error} {r set a b c d e f g}
-            assert_equal "count=1" [errorstat ERR]
+            assert_equal "count=1(SET=1)" [errorstat ERR]
             # Validate that custom errors that were already tracked continue to increment when past 128 entries.
-            assert_equal "count=1" [errorstat 1]
+            assert_equal "count=1(EVAL=1)" [errorstat 1]
             assert_error "1 my error message" {
                 r eval {return server.error_reply(string.format('1 my error message', ARGV[1]))} 0
             }
-            assert_equal "count=2" [errorstat 1]
+            assert_equal "count=2(EVAL=2)" [errorstat 1]
             # Test LUA error variants.
             assert_error "My error message" {r eval {return server.error_reply('My error message')} 0}
             assert_error "My error message" {r eval {return {err = 'My error message'}} 0}
-            assert_equal "count=974" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=974(EVAL=974)" [errorstat ERRORSTATS_OVERFLOW]
             # Function calls that contain custom error messages should call be included in overflow counter
             r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('customerrorfn', function() return server.error_reply('My error message') end)"]
             assert_error "My error message" {r fcall customerrorfn 0}
-            assert_equal "count=975" [errorstat ERRORSTATS_OVERFLOW]
+            assert_match "count=975(*)" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal {EVAL=974 FCALL=1} [errorstat_commands ERRORSTATS_OVERFLOW]
             # Function calls that contain non lua errors should continue to be tracked normally (in a separate counter).
             r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('invalidgetcmd', function() return server.call('get', 'x', 'x', 'x') end)"]
             assert_error "ERR Wrong number of args*" {r fcall invalidgetcmd 0}
-            assert_equal "count=975" [errorstat ERRORSTATS_OVERFLOW]
-            assert_equal "count=2" [errorstat ERR]
+            assert_match "count=975(*)" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal {EVAL=974 FCALL=1} [errorstat_commands ERRORSTATS_OVERFLOW]
+            # The script's call of GET is the command that was rejected.
+            assert_match "count=2(*)" [errorstat ERR]
+            assert_equal {GET=1 SET=1} [errorstat_commands ERR]
+        }
+
+        test {errorstats: commands that returned an error are listed with their counts} {
+            r config resetstat
+            assert_match {} [errorstat WRONGTYPE]
+            r set str{t} abc
+            assert_error {WRONGTYPE*} {r zdiff 1 str{t}}
+            assert_equal "count=1(ZDIFF=1)" [errorstat WRONGTYPE]
+            assert_error {WRONGTYPE*} {r smove str{t} dst{t} member}
+            assert_error {WRONGTYPE*} {r smove str{t} dst{t} member}
+            # The commands are listed in no specified order, and their counts add up to the total.
+            set stat [errorstat WRONGTYPE]
+            assert_match {count=3(*)} $stat
+            regexp {\((.*)\)} $stat -> commands
+            assert_equal {SMOVE=2 ZDIFF=1} [lsort [split $commands ,]]
+        }
+
+        test {errorstats: CONFIG RESETSTAT clears the per-command counts} {
+            r config resetstat
+            r set str{t} abc
+            assert_error {WRONGTYPE*} {r zdiff 1 str{t}}
+            assert_error {WRONGTYPE*} {r zdiff 1 str{t}}
+            assert_error {WRONGTYPE*} {r smove str{t} dst{t} member}
+            assert_match {count=3(*)} [errorstat WRONGTYPE]
+            r config resetstat
+            assert_match {} [errorstat WRONGTYPE]
+            # Neither the earlier ZDIFF count nor SMOVE is carried over.
+            assert_error {WRONGTYPE*} {r zdiff 1 str{t}}
+            assert_equal "count=1(ZDIFF=1)" [errorstat WRONGTYPE]
+        }
+
+        test {errorstats: an error that no command returned is counted but not listed} {
+            r config resetstat
+            assert_error {ERR unknown command*} {r asdf}
+            assert_equal "count=1" [errorstat ERR]
+            assert_error {ERR syntax error} {r set a b c d e f g}
+            assert_equal "count=2(SET=1)" [errorstat ERR]
+        }
+
+        test {errorstats: a subcommand is listed with the name of its cmdstat field} {
+            r config resetstat
+            r del mystream
+            r XADD mystream * f v
+            assert_error {NOGROUP*} {r XGROUP CREATECONSUMER mystream mygroup consumer}
+            assert_equal "count=1(XGROUP|CREATECONSUMER=1)" [errorstat NOGROUP]
+            assert_match {*calls=1,*,rejected_calls=0,failed_calls=1} [cmdstat xgroup\\|createconsumer]
+        }
+
+        test {errorstats: the error of a script that calls an unknown command is listed with a command} {
+            r config resetstat
+            assert_error {*Unknown command*} {r eval {return redis.call('nosuchcommand')} 0}
+            # EVAL replied with the error and is charged with the failed call.
+            assert_equal [s total_error_replies] 1
+            assert_match {calls=1*rejected_calls=0,failed_calls=1*} [cmdstat eval]
+            # The per-command counts add up to the count, whichever name the error is listed under.
+            assert_match {count=1(*=1)} [errorstat ERR]
+        }
+
+        test {errorstats: a script's call of an unknown command is listed under the command that ran the script} {
+            r config resetstat
+            assert_error {*Unknown command*} {r eval {return redis.call('nosuchcommand')} 0}
+            assert_equal "count=1(EVAL=1)" [errorstat ERR]
+            r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('unknowncmdfn', function() return server.call('nosuchcommand') end)"]
+            assert_error {*Unknown command*} {r fcall unknowncmdfn 0}
+            assert_match "count=2(*)" [errorstat ERR]
+            assert_equal {EVAL=1 FCALL=1} [errorstat_commands ERR]
+            assert_match {*calls=1,*,rejected_calls=0,failed_calls=1} [cmdstat fcall]
+        }
+
+        test {errorstats: an unknown subcommand of a known command is listed with a command} {
+            r config resetstat
+            assert_error {ERR unknown subcommand*} {r config nosuchsubcommand}
+            assert_error {ERR unknown subcommand*} {r config othernosuchsubcommand}
+            assert_equal [s total_error_replies] 2
+            # CONFIG is a command the server knows, so both errors are listed and the
+            # per-command counts add up to the count. They are listed under one name,
+            # whichever it is: the name does not depend on the subcommand the client sent.
+            set stat [errorstat ERR]
+            assert_match {count=2(*=2)} $stat
+            assert_no_match {*,*} $stat
+        }
+
+        test {errorstats: an unknown subcommand is listed under its container command} {
+            r config resetstat
+            assert_error {ERR unknown subcommand*} {r config nosuchsubcommand}
+            assert_equal "count=1(CONFIG=1)" [errorstat ERR]
+            # A script's call of an unknown subcommand is listed the same way.
+            assert_error {*unknown subcommand*} {r eval {return redis.call('config', 'nosuchsubcommand')} 0}
+            assert_equal "count=2(CONFIG=2)" [errorstat ERR]
+            assert_equal [s total_error_replies] 2
+            # An unknown command has no container command to be listed under.
+            assert_error {ERR unknown command*} {r nosuchcommand nosuchsubcommand}
+            assert_equal "count=3(CONFIG=2)" [errorstat ERR]
         }
 
         test {stats: eventloop metrics} {

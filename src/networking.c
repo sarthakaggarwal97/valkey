@@ -932,7 +932,19 @@ void afterErrorReply(client *c, const char *s, size_t len, int flags) {
             err_prefix = ERRORSTATS_OVERFLOW_ERR;
             prefix_len = strlen(ERRORSTATS_OVERFLOW_ERR);
         }
-        incrementErrorCount(err_prefix, prefix_len);
+        /* The error is counted for the command the client sent, also when
+         * c->cmd was changed (like in GEOADD). c->realcmd is only up to date
+         * while c->cmd is set, that is, while a command is being processed. */
+        struct serverCommand *cmd = c->cmd ? c->realcmd : NULL;
+        /* No command was found for what the client sent or a script called.
+         * An unknown subcommand is counted for its container command, which
+         * is the only command that the first argument alone can still be. */
+        int lookup_failed = c->flag.script || (c->read_flags & READ_FLAGS_COMMAND_NOT_FOUND);
+        if (cmd == NULL && lookup_failed && c->argc > 0) cmd = lookupCommand(c->argv, 1);
+        /* A call from a script that fails without a command, like the call of
+         * an unknown command, is counted for the command that runs the script. */
+        if (cmd == NULL && c->flag.script && scriptIsRunning()) cmd = scriptGetCaller()->realcmd;
+        incrementErrorCount(err_prefix, prefix_len, cmd);
     } else {
         /* stat_total_error_replies will not be updated, which means that
          * the cmd stats will not be updated as well, we still want this command

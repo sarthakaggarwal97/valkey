@@ -44,11 +44,18 @@ void lazyFreeTrackingTable(void *args[]) {
     atomic_fetch_add_explicit(&lazyfreed_objects, len, memory_order_relaxed);
 }
 
+/* Free an error of the error stats rax tree, with its per-command counts. */
+static void freeErrorStatsEntry(void *ptr) {
+    struct serverError *error = ptr;
+    if (error->commands) raxFreeWithCallback(error->commands, zfree);
+    zfree(error);
+}
+
 /* Release the error stats rax tree. */
 void lazyFreeErrors(void *args[]) {
     rax *errors = args[0];
     size_t len = errors->numele;
-    raxFreeWithCallback(errors, zfree);
+    raxFreeWithCallback(errors, freeErrorStatsEntry);
     atomic_fetch_sub_explicit(&lazyfree_objects, len, memory_order_relaxed);
     atomic_fetch_add_explicit(&lazyfreed_objects, len, memory_order_relaxed);
 }
@@ -245,7 +252,7 @@ void freeErrorsRadixTreeAsync(rax *errors) {
         atomic_fetch_add_explicit(&lazyfree_objects, errors->numele, memory_order_relaxed);
         bioCreateLazyFreeJob(lazyFreeErrors, 1, errors);
     } else {
-        raxFreeWithCallback(errors, zfree);
+        raxFreeWithCallback(errors, freeErrorStatsEntry);
     }
 }
 

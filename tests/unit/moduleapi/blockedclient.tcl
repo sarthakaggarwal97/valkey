@@ -238,29 +238,33 @@ foreach call_type {nested normal} {
 
         # simple module command that replies with string error
         assert_error "ERR unknown command 'hgetalllll', with args beginning with:" {r do_rm_call hgetalllll}
-        assert_equal [errorrstat ERR r] {count=1}
+        assert_equal [errorrstat ERR r] {count=1(DO_RM_CALL=1)}
 
         # simple module command that replies with string error
         assert_error "ERR unknown subcommand 'bla'. Try CONFIG HELP." {r do_rm_call config bla}
-        assert_equal [errorrstat ERR r] {count=2}
+        assert_equal [errorrstat ERR r] {count=2(DO_RM_CALL=2)}
 
         # module command that replies with string error from bg thread
         assert_error "NULL reply returned" {r do_bg_rm_call hgetalllll}
-        assert_equal [errorrstat NULL r] {count=1}
+        assert_equal [errorrstat NULL r] {count=1(DO_BG_RM_CALL=1)}
 
         # module command that returns an arity error
         r do_rm_call set x x
         assert_error "ERR wrong number of arguments for 'do_rm_call' command" {r do_rm_call}
-        assert_equal [errorrstat ERR r] {count=3}
+        assert_equal [errorrstat ERR r] {count=3(DO_RM_CALL=3)}
 
         # RM_Call that propagates an error
         assert_error "WRONGTYPE*" {r do_rm_call hgetall x}
-        assert_equal [errorrstat WRONGTYPE r] {count=1}
+        assert_equal [errorrstat WRONGTYPE r] {count=1(DO_RM_CALL=1)}
         assert_match {*calls=1,*,rejected_calls=0,failed_calls=1} [cmdrstat hgetall r]
 
         # RM_Call from bg thread that propagates an error
         assert_error "WRONGTYPE*" {r do_bg_rm_call hgetall x}
-        assert_equal [errorrstat WRONGTYPE r] {count=2}
+        # The error is listed for the module command that replied with it, in no specified order.
+        set stat [errorrstat WRONGTYPE r]
+        assert_match {count=2(*)} $stat
+        regexp {\((.*)\)} $stat -> commands
+        assert_equal {DO_BG_RM_CALL=1 DO_RM_CALL=1} [lsort [split $commands ,]]
         assert_match {*calls=2,*,rejected_calls=0,failed_calls=2} [cmdrstat hgetall r]
 
         assert_equal [s total_error_replies] 6
