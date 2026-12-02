@@ -1035,3 +1035,73 @@ size_t zmalloc_get_memory_size(void) {
     return 0L; /* Unknown OS. */
 #endif
 }
+
+/* Returns the memory limit of this process in bytes: the size of the physical
+ * memory, or the memory limit of the cgroup the process runs in when that is
+ * lower. The cgroup limit is memory.max in cgroup v2 and memory.limit_in_bytes
+ * in cgroup v1, read from the hierarchies mounted at /sys/fs/cgroup. Returns 0
+ * if the size of the physical memory is unknown. */
+size_t zmalloc_get_memory_limit(void) {
+    size_t limit = zmalloc_get_memory_size();
+#ifdef __linux__
+    char line[4096];
+    FILE *fp = fopen("/proc/self/cgroup", "r");
+    if (!fp) return limit;
+
+    /* Each line is "hierarchy-ID:controller-list:cgroup-path". */
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        char *controllers = strchr(line, ':');
+        char *cgroup = controllers ? strchr(controllers + 1, ':') : NULL;
+        if (!cgroup) continue;
+        controllers++;
+        *cgroup++ = '\0';
+
+        const char *root, *file;
+        if (controllers[0] == '\0') {
+            /* The controller list of the cgroup v2 hierarchy is empty. */
+            root = "/sys/fs/cgroup";
+            file = "memory.max";
+        } else {
+            char *saveptr;
+            char *controller = strtok_r(controllers, ",", &saveptr);
+            while (controller && strcmp(controller, "memory")) controller = strtok_r(NULL, ",", &saveptr);
+            if (!controller) continue;
+            root = "/sys/fs/cgroup/memory";
+            file = "memory.limit_in_bytes";
+        }
+
+        /* The path of the root cgroup is "/", which adds nothing to the mount point. */
+        size_t len = strcspn(cgroup, "\n");
+        while (len > 0 && cgroup[len - 1] == '/') len--;
+        cgroup[len] = '\0';
+
+        /* The limit of a cgroup applies to the cgroups below it too, so read the
+         * limit of the cgroup of the process and of each one above it, up to the
+         * mount point. In a container without a cgroup namespace the path is the
+         * one on the host, and the limit of the container is at the mount point. */
+        char dir[sizeof(line) + 32];
+        size_t rootlen = strlen(root);
+        snprintf(dir, sizeof(dir), "%s%s", root, cgroup);
+        while (1) {
+            char name[sizeof(dir) + 32];
+            snprintf(name, sizeof(name), "%s/%s", dir, file);
+            FILE *limit_fp = fopen(name, "r");
+            if (limit_fp) {
+                char buf[64];
+                if (fgets(buf, sizeof(buf), limit_fp) != NULL) {
+                    /* The value is "max" when the cgroup has no limit. */
+                    char *end;
+                    unsigned long long val = strtoull(buf, &end, 10);
+                    if (end != buf && val < limit) limit = (size_t)val;
+                }
+                fclose(limit_fp);
+            }
+            char *slash = strrchr(dir, '/');
+            if (!slash || (size_t)(slash - dir) < rootlen) break;
+            *slash = '\0';
+        }
+    }
+    fclose(fp);
+#endif
+    return limit;
+}

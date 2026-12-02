@@ -2400,6 +2400,7 @@ struct valkeyServer {
     anetSubnet *priority_subnets_array;         /* Compiled priority subnets array */
     int priority_subnets_count;                 /* Count of compiled priority subnets */
     unsigned long long maxmemory;               /* Max number of memory bytes to use */
+    int maxmemory_percent;                      /* maxmemory as a percent of the memory limit, 0 if set in bytes */
     ssize_t maxmemory_clients;                  /* Memory limit for total client buffers */
     ssize_t maxmemory_scripts;                  /* Memory limit for cached EVAL scripts */
     int maxmemory_policy;                       /* Policy for key eviction */

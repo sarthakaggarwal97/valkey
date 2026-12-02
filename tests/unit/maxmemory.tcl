@@ -646,3 +646,51 @@ start_server {tags {"maxmemory external:skip"}} {
         }
     }
 }
+
+start_server {tags {"maxmemory external:skip"}} {
+    test {maxmemory accepts a percentage of the effective memory limit} {
+        # The effective limit is the cgroup memory limit, or the physical
+        # memory when there is none, so it is never above the physical memory.
+        set physical [s total_system_memory]
+
+        catch {r config set maxmemory 75%} reply
+        assert_equal $reply "OK"
+        set three_quarters [s maxmemory]
+        assert_range $three_quarters 1 [expr {$physical * 3 / 4 + 1}]
+
+        # 25% of the same limit is a third of that, give or take the rounding.
+        assert_equal [r config set maxmemory 25%] "OK"
+        set quarter [s maxmemory]
+        assert_range [expr {$quarter * 3}] [expr {$three_quarters - 3}] [expr {$three_quarters + 3}]
+
+        # A byte value replaces the percentage and is used as given.
+        assert_equal [r config set maxmemory 100mb] "OK"
+        assert_equal [s maxmemory] 104857600
+        assert_equal [lindex [r config get maxmemory] 1] 104857600
+    }
+}
+
+start_server {tags {"maxmemory external:skip"}} {
+    test {maxmemory keeps a percentage across CONFIG GET and CONFIG REWRITE} {
+        assert_equal [r config set maxmemory 50%] "OK"
+        assert_equal [lindex [r config get maxmemory] 1] 50%
+        set half [s maxmemory]
+        assert_morethan $half 0
+
+        # The percentage is written to the config file, and is turned into
+        # bytes again when the server starts.
+        assert_equal [r config rewrite] "OK"
+        restart_server 0 true false
+        assert_equal [lindex [r config get maxmemory] 1] 50%
+        assert_equal [s maxmemory] $half
+    }
+
+    test {maxmemory rejects an invalid percentage and keeps its value} {
+        assert_equal [r config set maxmemory 100mb] "OK"
+        assert_error "*percentage argument must be less or equal to 100*" {r config set maxmemory 101%}
+        assert_error "*argument must be a memory or percent value*" {r config set maxmemory -1%}
+        assert_error "*argument must be a memory or percent value*" {r config set maxmemory x%}
+        assert_equal [lindex [r config get maxmemory] 1] 104857600
+        assert_equal [s maxmemory] 104857600
+    }
+}

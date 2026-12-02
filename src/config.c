@@ -3421,6 +3421,55 @@ void rewriteConfigLatencyTrackingInfoPercentilesOutputOption(standardConfig *con
     rewriteConfigRewriteLine(state, name, line, 1);
 }
 
+/* maxmemory is a memory value, or a percentage of the memory limit of the
+ * process, see zmalloc_get_memory_limit(). A percentage is kept in
+ * server.maxmemory_percent, and server.maxmemory is the number of bytes it
+ * stands for at the time it is set. */
+static int setConfigMaxmemoryOption(standardConfig *config, sds *argv, int argc, const char **err) {
+    UNUSED(config);
+    UNUSED(argc);
+    sds value = argv[0];
+    size_t len = sdslen(value);
+    long long percent = 0;
+    int memerr;
+    unsigned long long bytes = memtoull(value, &memerr);
+
+    if (memerr) {
+        if (len < 2 || value[len - 1] != '%' || !string2ll(value, len - 1, &percent) || percent < 0) {
+            *err = "argument must be a memory or percent value";
+            return 0;
+        }
+        if (percent > 100) {
+            *err = "percentage argument must be less or equal to 100";
+            return 0;
+        }
+        size_t limit = zmalloc_get_memory_limit();
+        if (percent && !limit) {
+            /* Without this, the percentage would silently mean no limit at all. */
+            *err = "percentage argument can't be used, the memory limit of the system is unknown";
+            return 0;
+        }
+        bytes = (unsigned long long)limit * percent / 100;
+    }
+    if (bytes == server.maxmemory && percent == server.maxmemory_percent) return 2;
+    server.maxmemory = bytes;
+    server.maxmemory_percent = percent;
+    return 1;
+}
+
+static sds getConfigMaxmemoryOption(standardConfig *config) {
+    if (server.maxmemory_percent) return sdscatprintf(sdsempty(), "%d%%", server.maxmemory_percent);
+    return numericConfigGet(config);
+}
+
+static void rewriteConfigMaxmemoryOption(standardConfig *config, const char *name, struct rewriteConfigState *state) {
+    if (server.maxmemory_percent) {
+        rewriteConfigPercentOption(state, name, server.maxmemory_percent, 0);
+    } else {
+        numericConfigRewrite(config, name, state);
+    }
+}
+
 static int applyClientMaxMemoryUsage(const char **err) {
     UNUSED(err);
     listIter li;
@@ -3677,7 +3726,8 @@ standardConfig static_configs[] = {
     createLongLongConfig("cluster-manual-failover-timeout", NULL, MODIFIABLE_CONFIG, 1, INT_MAX, server.cluster_mf_timeout, 5000, INTEGER_CONFIG, NULL, NULL),
 
     /* Unsigned Long Long configs */
-    createULongLongConfig("maxmemory", NULL, MODIFIABLE_CONFIG, 0, ULLONG_MAX, server.maxmemory, 0, MEMORY_CONFIG, NULL, updateMaxmemory),
+    /* maxmemory is spelled out because it has its own set, get and rewrite functions to accept a percentage as well. */
+    {.name = "maxmemory", .flags = MODIFIABLE_CONFIG, .interface = {.init = numericConfigInit, .set = setConfigMaxmemoryOption, .get = getConfigMaxmemoryOption, .rewrite = rewriteConfigMaxmemoryOption, .apply = updateMaxmemory}, .type = NUMERIC_CONFIG, .data.numeric = {.config.ull = &server.maxmemory, .flags = MEMORY_CONFIG, .numeric_type = NUMERIC_TYPE_ULONG_LONG, .lower_bound = 0, .upper_bound = ULLONG_MAX, .default_value = 0}},
     createULongLongConfig("cluster-link-sendbuf-limit", NULL, MODIFIABLE_CONFIG, 0, ULLONG_MAX, server.cluster_link_msg_queue_limit_bytes, 0, MEMORY_CONFIG, NULL, NULL),
 
     /* Size_t configs */
