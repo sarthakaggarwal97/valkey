@@ -6401,6 +6401,27 @@ void failoverCommand(client *c) {
     addReply(c, shared.ok);
 }
 
+/* Start a coordinated failover to any replica for a standalone primary that is
+ * shutting down, the way FAILOVER without arguments does. The shutdown waits
+ * for the failover and bounds it with the shutdown timeout.
+ *
+ * Returns true if a failover is in progress, and false if this server has no
+ * replica to hand over to. */
+bool startFailoverOnShutdown(void) {
+    if (server.failover_state != NO_FAILOVER) return true;
+    if (server.primary_host) return false;
+
+    if (listLength(server.replicas) == 0) {
+        serverLog(LL_NOTICE, "Unable to find a replica to perform the failover on shutdown.");
+        return false;
+    }
+
+    serverLog(LL_NOTICE, "FAILOVER requested to any replica on shutdown.");
+    server.failover_state = FAILOVER_WAIT_FOR_SYNC;
+    pauseActions(PAUSE_DURING_FAILOVER, LLONG_MAX, PAUSE_ACTIONS_CLIENT_WRITE_SET);
+    return true;
+}
+
 /* Failover cron function, checks coordinated failover state.
  *
  * Implementation note: The current implementation calls replicationSetPrimary()

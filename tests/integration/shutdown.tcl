@@ -313,3 +313,160 @@ test "Shutting down primary wait for replica after previous block" {
         }
     }
 } {} {repl external:skip}
+
+# Shut down a standalone primary with the failover flag while its replica is in
+# sync, and check that the replica takes over with the data and the primary
+# exits.
+proc test_standalone_failover_on_shutdown {how} {
+    start_server {overrides {save ""}} {
+        start_server {overrides {save ""}} {
+            set primary [srv -1 client]
+            set primary_host [srv -1 host]
+            set primary_port [srv -1 port]
+            set primary_pid [srv -1 pid]
+            set replica [srv 0 client]
+            set replica_host [srv 0 host]
+            set replica_port [srv 0 port]
+
+            $replica replicaof $primary_host $primary_port
+            wait_for_sync $replica
+
+            # Without replication pings the primary's offset only moves on a
+            # write, so the replica stays in sync once it has acked them all.
+            $primary config set repl-ping-replica-period 3600
+            for {set i 0} {$i < 10} {incr i} {
+                $primary incr k
+            }
+            wait_for_condition 100 100 {
+                [check_replica_acked_ofs $primary $replica_host $replica_port]
+            } else {
+                fail "Replica did not ack the primary's offset: [$primary info replication]"
+            }
+
+            switch $how {
+                sigterm {
+                    $primary config set shutdown-on-sigterm failover
+                    exec kill -SIGTERM $primary_pid
+                }
+                shutdown {
+                    set rd [valkey_deferring_client -1]
+                    $rd shutdown failover
+                }
+            }
+
+            # Generous budget for loaded CI runners.
+            wait_for_condition 100 200 {
+                [s 0 role] eq {master}
+            } else {
+                fail "Replica was not promoted, role: [s 0 role], master_link_status: [s 0 master_link_status]"
+            }
+            assert_equal 10 [$replica get k]
+
+            wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 100
+
+            if {$how eq "shutdown"} {
+                $rd close
+            }
+        }
+    }
+}
+
+test "Shutting down standalone primary with failover promotes replica (shutdown)" {
+    test_standalone_failover_on_shutdown shutdown
+} {} {repl external:skip}
+
+test "Shutting down standalone primary with failover promotes replica (sigterm)" {
+    test_standalone_failover_on_shutdown sigterm
+} {} {repl external:skip}
+
+test "Shutting down standalone primary with failover waits for replica to catch up" {
+    start_server {overrides {save ""}} {
+        start_server {overrides {save ""}} {
+            set primary [srv -1 client]
+            set primary_host [srv -1 host]
+            set primary_port [srv -1 port]
+            set replica [srv 0 client]
+            set replica_pid [srv 0 pid]
+
+            $primary config set shutdown-timeout 300; # 5min for slow CI
+            $replica replicaof $primary_host $primary_port
+            wait_for_sync $replica
+
+            # Pause the replica and write a key on the primary, so that the
+            # replica lags when the shutdown starts.
+            pause_process $replica_pid
+            $primary incr k
+
+            set rd [valkey_deferring_client -1]
+            $rd shutdown failover
+            wait_for_condition 50 100 {
+                [s -1 master_failover_state] eq {waiting-for-sync}
+            } else {
+                fail "Failover on shutdown did not start, master_failover_state: [s -1 master_failover_state]"
+            }
+
+            # Wake up the replica: it catches up and takes over.
+            resume_process $replica_pid
+            wait_for_condition 100 200 {
+                [s 0 role] eq {master}
+            } else {
+                fail "Replica was not promoted, role: [s 0 role], master_link_status: [s 0 master_link_status]"
+            }
+            assert_equal 1 [$replica get k]
+
+            # The client blocked on SHUTDOWN gets no reply: the primary closes
+            # the connection when it exits.
+            catch { $rd read } e
+            assert_match {I/O error reading reply} $e
+            $rd close
+            wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 100
+        }
+    }
+} {} {repl external:skip}
+
+test "Shutting down standalone primary with failover waits for replica then aborted" {
+    start_server {overrides {save ""}} {
+        start_server {overrides {save ""}} {
+            set primary [srv -1 client]
+            set primary_host [srv -1 host]
+            set primary_port [srv -1 port]
+            set replica [srv 0 client]
+            set replica_pid [srv 0 pid]
+
+            $primary config set shutdown-timeout 300; # 5min for slow CI
+            $replica replicaof $primary_host $primary_port
+            wait_for_sync $replica
+
+            # Pause the replica and write a key on the primary, so that the
+            # failover has no replica in sync to hand over to.
+            pause_process $replica_pid
+            $primary incr k
+
+            set rd [valkey_deferring_client -1]
+            $rd shutdown failover
+            wait_for_condition 50 100 {
+                [s -1 master_failover_state] eq {waiting-for-sync}
+            } else {
+                fail "Failover on shutdown did not start, master_failover_state: [s -1 master_failover_state]"
+            }
+
+            # Aborting the shutdown aborts its failover too.
+            assert_equal {OK} [$primary shutdown abort]
+            assert_equal {no-failover} [s -1 master_failover_state]
+            catch { $rd read } e
+            assert_match "*Errors trying to SHUTDOWN. Check logs*" $e
+            $rd close
+
+            # The primary keeps its role and accepts writes again.
+            assert_equal 2 [$primary incr k]
+            resume_process $replica_pid
+            wait_for_condition 100 100 {
+                [$replica get k] eq 2
+            } else {
+                fail "Replica did not catch up with the primary, k: [$replica get k]"
+            }
+            assert_equal {master} [s -1 role]
+            assert_equal {slave} [s 0 role]
+        }
+    }
+} {} {repl external:skip}

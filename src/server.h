@@ -3522,6 +3522,7 @@ void slotMigrationPipeReadHandler(struct aeEventLoop *eventLoop, int fd, void *c
 void clearFailoverState(bool success);
 void updateFailoverStatus(void);
 void abortFailover(const char *err);
+bool startFailoverOnShutdown(void);
 const char *getFailoverStateString(void);
 sds getReplicaPortString(void);
 int sendCurrentOffsetToReplica(client *replica);

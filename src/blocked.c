@@ -367,6 +367,10 @@ void disconnectOrRedirectAllBlockedClients(void) {
              * by the caller. Sending error replies here would be incorrect. */
             if (c->bstate->btype == BLOCKED_INUSE) continue;
 
+            /* Clients blocked on SHUTDOWN wait for the server to exit whatever
+             * its role, and get their error reply if the shutdown fails. */
+            if (c->bstate->btype == BLOCKED_SHUTDOWN) continue;
+
             if (server.cluster_enabled) {
                 if (clusterRedirectBlockedClientIfNeeded(c))
                     unblockClientOnError(c, NULL);

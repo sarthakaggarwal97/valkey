@@ -5158,9 +5158,17 @@ void closeListeningSockets(int unlink_unix_socket) {
  *   * In cluster mode, it is unsafe to shut down a primary with slots, and may
  *     cause the cluster to go down.
  *
+ * - SHUTDOWN_FAILOVER: Hand over to a replica when shutting down a primary.
+ *   * In cluster mode, a fully synchronized replica is asked to start a manual
+ *     failover when the shutdown finishes.
+ *   * In standalone mode, a coordinated failover to a replica, like the one
+ *     FAILOVER starts, runs within the grace period described below. It is
+ *     skipped when there is none (SHUTDOWN_NOW or a zero shutdown-timeout).
+ *
  * Unless SHUTDOWN_NOW is set and if any replicas are lagging behind, C_ERR is
  * returned and server.shutdown_mstime is set to a timestamp to allow a grace
- * period for the replicas to catch up. This is checked and handled by
+ * period for the replicas to catch up. The same happens while a standalone
+ * primary fails over to a replica. This is checked and handled by
  * serverCron() which completes the shutdown as soon as possible.
  *
  * If shutting down fails due to errors writing RDB or AOF files, C_ERR is
@@ -5190,14 +5198,23 @@ int prepareForShutdown(client *c, int flags) {
     }
     if (server.supervised_mode == SUPERVISED_SYSTEMD) serverCommunicateSystemd("STOPPING=1\n");
 
-    /* If we have any replicas, let them catch up the replication offset before
-     * we shut down, to avoid data loss. */
-    if (!(flags & SHUTDOWN_NOW) && server.shutdown_timeout != 0 && !isReadyToShutdown()) {
-        server.shutdown_mstime = server.mstime + server.shutdown_timeout * 1000;
-        if (!isPausedActions(PAUSE_ACTION_REPLICA)) sendGetackToReplicas();
-        pauseActions(PAUSE_DURING_SHUTDOWN, LLONG_MAX, PAUSE_ACTIONS_CLIENT_WRITE_SET);
-        serverLog(LL_NOTICE, "Waiting for replicas before shutting down.");
-        return C_ERR;
+    if (!(flags & SHUTDOWN_NOW) && server.shutdown_timeout != 0) {
+        /* If we have any replicas, let them catch up the replication offset
+         * before we shut down, to avoid data loss. */
+        bool waiting = !isReadyToShutdown();
+        if (waiting && !isPausedActions(PAUSE_ACTION_REPLICA)) sendGetackToReplicas();
+
+        /* A standalone primary hands over to one of its replicas before it
+         * exits. The failover pauses the replication stream, so it starts
+         * after the GETACK. */
+        if ((flags & SHUTDOWN_FAILOVER) && !server.cluster_enabled && startFailoverOnShutdown()) waiting = true;
+
+        if (waiting) {
+            server.shutdown_mstime = server.mstime + server.shutdown_timeout * 1000;
+            pauseActions(PAUSE_DURING_SHUTDOWN, LLONG_MAX, PAUSE_ACTIONS_CLIENT_WRITE_SET);
+            serverLog(LL_NOTICE, "Waiting for replicas before shutting down.");
+            return C_ERR;
+        }
     }
 
     return finishShutdown();
@@ -5208,9 +5225,11 @@ static inline int isShutdownInitiated(void) {
 }
 
 /* Returns 0 if there are any replicas which are lagging in replication which we
- * need to wait for before shutting down. Returns 1 if we're ready to shut
+ * need to wait for before shutting down, or if the failover of a shutdown with
+ * SHUTDOWN_FAILOVER is still in progress. Returns 1 if we're ready to shut
  * down now. */
 int isReadyToShutdown(void) {
+    if ((server.shutdown_flags & SHUTDOWN_FAILOVER) && server.failover_state != NO_FAILOVER) return 0;
     if (listLength(server.replicas) == 0) return 1; /* No replicas. */
 
     listIter li;
@@ -5224,6 +5243,8 @@ int isReadyToShutdown(void) {
 }
 
 static void cancelShutdown(void) {
+    /* The failover of a standalone primary is part of its shutdown. */
+    if (server.shutdown_flags & SHUTDOWN_FAILOVER) abortFailover("Shutdown canceled");
     server.shutdown_asap = 0;
     server.shutdown_flags = 0;
     server.shutdown_mstime = 0;
@@ -5277,6 +5298,10 @@ int finishShutdown(void) {
     if (num_replicas > 0) {
         serverLog(LL_NOTICE, "%d of %d replicas are in sync when shutting down.", num_replicas - num_lagging_replicas,
                   num_replicas);
+    }
+
+    if (failover && server.failover_state != NO_FAILOVER) {
+        serverLog(LL_NOTICE, "Unable to complete the failover to a replica before shutting down.");
     }
 
     if (safe && server.cluster_enabled && clusterNodeIsVotingPrimary(getMyClusterNode())) {

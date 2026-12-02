@@ -1517,11 +1517,6 @@ void shutdownCommand(client *c) {
         return;
     }
 
-    if (flags & SHUTDOWN_FAILOVER && !server.cluster_enabled) {
-        addReplyError(c, "SHUTDOWN FAILOVER is only supported in cluster mode.");
-        return;
-    }
-
     if (abort) {
         if (abortShutdown() == C_OK)
             addReply(c, shared.ok);
