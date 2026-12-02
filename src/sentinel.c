@@ -1869,6 +1869,27 @@ loaderr:
     exit(1);
 }
 
+/* Parse the epoch in the sds string 's'. Sentinels write an epoch as an
+ * unsigned decimal number, so a string with any byte that is not a digit is
+ * not an epoch. A negative number in particular is not converted to a huge
+ * epoch that no real one can exceed.
+ *
+ * Returns 1 and sets 'epoch' if the string is a valid epoch, otherwise returns
+ * 0 and leaves 'epoch' untouched. */
+static int sentinelParseEpoch(sds s, uint64_t *epoch) {
+    size_t len = sdslen(s);
+    unsigned long long value;
+
+    /* string2ull() can fall back to strtoull(), which accepts a sign and
+     * leading spaces, and stops at a NUL byte inside the string. */
+    for (size_t j = 0; j < len; j++) {
+        if (s[j] < '0' || s[j] > '9') return 0;
+    }
+    if (!string2ull(s, len, &value)) return 0;
+    *epoch = value;
+    return 1;
+}
+
 const char *sentinelHandleConfiguration(char **argv, int argc) {
     sentinelValkeyInstance *ri;
 
@@ -1924,7 +1945,8 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         ri->auth_user = sdsnew(argv[2]);
     } else if (!strcasecmp(argv[0], "current-epoch") && argc == 2) {
         /* current-epoch <epoch> */
-        unsigned long long current_epoch = strtoull(argv[1], NULL, 10);
+        uint64_t current_epoch;
+        if (!sentinelParseEpoch(argv[1], &current_epoch)) return "Epoch must be a non-negative integer.";
         if (current_epoch > sentinel.current_epoch) sentinel.current_epoch = current_epoch;
     } else if (!strcasecmp(argv[0], "myid") && argc == 2) {
         if (strlen(argv[1]) != CONFIG_RUN_ID_SIZE) return "Malformed Sentinel id in myid option.";
@@ -1933,7 +1955,7 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         /* config-epoch <name> <epoch> */
         ri = sentinelGetPrimaryByName(argv[1]);
         if (!ri) return "No such master with specified name.";
-        ri->config_epoch = strtoull(argv[2], NULL, 10);
+        if (!sentinelParseEpoch(argv[2], &ri->config_epoch)) return "Epoch must be a non-negative integer.";
         /* The following update of current_epoch is not really useful as
          * now the current epoch is persisted on the config file, but
          * we leave this check here for redundancy. */
@@ -1942,7 +1964,7 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         /* leader-epoch <name> <epoch> */
         ri = sentinelGetPrimaryByName(argv[1]);
         if (!ri) return "No such master with specified name.";
-        ri->leader_epoch = strtoull(argv[2], NULL, 10);
+        if (!sentinelParseEpoch(argv[2], &ri->leader_epoch)) return "Epoch must be a non-negative integer.";
     } else if ((!strcasecmp(argv[0], "known-slave") || !strcasecmp(argv[0], "known-replica")) && argc == 4) {
         sentinelValkeyInstance *replica;
 
@@ -2824,8 +2846,9 @@ void sentinelProcessHelloMessage(char *hello, int hello_len) {
         port = atoi(token[1]);
         primary_port = atoi(token[6]);
         si = getSentinelValkeyInstanceByAddrAndRunID(primary->sentinels, token[0], port, token[2]);
-        current_epoch = strtoull(token[3], NULL, 10);
-        primary_config_epoch = strtoull(token[7], NULL, 10);
+        if (!sentinelParseEpoch(token[3], &current_epoch) ||
+            !sentinelParseEpoch(token[7], &primary_config_epoch))
+            goto cleanup; /* Invalid epoch, skip the message. */
 
         if (!si) {
             /* If not, remove all the sentinels that have the same runid
