@@ -131,6 +131,49 @@ tags {"check-rdb external:skip logreqres:skip"} {
         assert_equal 1 [lindex $errorcode 2]
         assert_match {*DB ID 268435455 is too large for --stats (max 268435454)*} $result
     }
+
+    test {Check RDB with an inline replication command} {
+        # Inline command opcode (242) followed by RESP "SET w 1", as a forkless
+        # sync writes it, then string key "k" -> "v", EOF, zero checksum.
+        set rdb [tmpfile inline-command.rdb]
+        set inline "*3\r\n\$3\r\nSET\r\n\$1\r\nw\r\n\$1\r\n1\r\n"
+        write_binary_file $rdb [binary format a9H2a*H* VALKEY081 f2 $inline 00016b0176ff0000000000000000]
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_equal 0 $status "valkey-check-rdb output: $result"
+        assert_match {*RDB looks OK!*} $result
+        # The key after the command is read only if the command was skipped exactly.
+        assert_match {*\[info\] 1 keys read*} $result
+    }
+
+    test {Check RDB with a malformed inline replication command} {
+        # Inline command opcode (242) followed by RESP "SET" whose argument does
+        # not end with CRLF, EOF, zero checksum.
+        set rdb [tmpfile malformed-inline-command.rdb]
+        set inline "*1\r\n\$3\r\nSETxx"
+        write_binary_file $rdb [binary format a9H2a*H* VALKEY081 f2 $inline ff0000000000000000]
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_equal 1 $status
+        assert_match {*Malformed inline replication command in RDB*} $result
+        assert_match {*While doing: read-inline-command*} $result
+        assert_no_match {*RDB looks OK*} $result
+    }
+
+    test {Check RDB with an inline replication command before RDB 81} {
+        # RDB 80 has no inline command opcode (242), and the server rejects it.
+        set rdb [tmpfile inline-command-rdb80.rdb]
+        set inline "*3\r\n\$3\r\nSET\r\n\$1\r\nw\r\n\$1\r\n1\r\n"
+        write_binary_file $rdb [binary format a9H2a*H* VALKEY080 f2 $inline ff0000000000000000]
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_equal 1 $status
+        assert_match {*Invalid object type: 242*} $result
+        assert_no_match {*RDB looks OK*} $result
+    }
 }
 
 tags {"check-rdb network external:skip logreqres:skip"} {

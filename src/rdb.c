@@ -3748,6 +3748,12 @@ static char *rdbRioReadLine(void *ctx, char *buf, int size) {
     return buf;
 }
 
+/* Read the RESP-encoded command that follows RDB_OPCODE_UPDATE. The result and
+ * the ownership of argv are those of parseRespCommandFromReader. */
+respParseResult rdbLoadInlineCommand(rio *rdb, int *argc, robj ***argv) {
+    return parseRespCommandFromReader(rdbRioReader, rdbRioReadLine, rdb, argc, argv);
+}
+
 /* Load an RDB file from the rio stream 'rdb'. We return one of the following:
  * - RDB_OK On success
  * - RDB_INCOMPATIBLE If the RDB has an invalid signature or version
@@ -3831,7 +3837,7 @@ static int rdbLoadRioInternal(rio *rdb, int rdbflags, rdbSaveInfo *rsi, rdbLoadi
             }
             robj **argv = NULL;
             int argc = 0;
-            respParseResult pr = parseRespCommandFromReader(rdbRioReader, rdbRioReadLine, rdb, &argc, &argv);
+            respParseResult pr = rdbLoadInlineCommand(rdb, &argc, &argv);
             if (pr == RESP_PARSE_EOF) goto eoferr;
             if (pr == RESP_PARSE_FMTERR) goto inlinefmterr;
             if (pr == RESP_PARSE_OOM) goto inlineoomerr;
