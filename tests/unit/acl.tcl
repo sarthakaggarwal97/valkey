@@ -641,6 +641,33 @@ start_server {tags {"acl external:skip"}} {
         assert_equal [lsearch [r acl cat stream] "get"] -1
     }
 
+    test "CLUSTER KEYSLOT is in the fast ACL category" {
+        assert_not_equal [lsearch [r acl cat fast] "cluster|keyslot"] -1
+        assert_equal [lsearch [r acl cat slow] "cluster|keyslot"] -1
+    }
+
+    test "CLUSTER KEYSLOT stays allowed when the slow ACL category is removed" {
+        r ACL SETUSER keyslot-noslow on nopass +@all -@slow
+        set keyslot [r ACL DRYRUN keyslot-noslow CLUSTER KEYSLOT foo]
+        set info [r ACL DRYRUN keyslot-noslow CLUSTER INFO]
+        r ACL DELUSER keyslot-noslow
+
+        # CLUSTER INFO is in the slow category, CLUSTER KEYSLOT is not.
+        assert_match {*has no permissions to run the 'cluster|info' command*} $info
+        assert_equal OK $keyslot
+    }
+
+    test "CLUSTER KEYSLOT is not granted by the slow ACL category" {
+        r ACL SETUSER keyslot-slowonly on nopass -@all +@slow
+        set keyslot [r ACL DRYRUN keyslot-slowonly CLUSTER KEYSLOT foo]
+        set info [r ACL DRYRUN keyslot-slowonly CLUSTER INFO]
+        r ACL DELUSER keyslot-slowonly
+
+        # CLUSTER INFO is in the slow category, CLUSTER KEYSLOT is not.
+        assert_equal OK $info
+        assert_match {*has no permissions to run the 'cluster|keyslot' command*} $keyslot
+    }
+
     test "ACL requires explicit permission for scripting for EVAL_RO, EVALSHA_RO and FCALL_RO" {
         r ACL SETUSER scripter on nopass +readonly
         assert_match {*has no permissions to run the 'eval_ro' command*} [r ACL DRYRUN scripter EVAL_RO "" 0]

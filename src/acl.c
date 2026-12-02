@@ -947,7 +947,11 @@ static void ACLChangeSelectorPerm(aclSelector *selector, struct serverCommand *c
  * and will set all the bits corresponding to such commands to the specified
  * value. Since the category passed by the user may be nonexistent, the
  * function returns C_ERR if the category was not found, or C_OK if it was
- * found and the operation was performed. */
+ * found and the operation was performed.
+ *
+ * A subcommand is matched on its own categories, not on the ones of its
+ * container, so that the commands a category rule applies to are the ones
+ * ACL CAT lists for that category. */
 static void ACLSetSelectorCommandBitsForCategory(hashtable *commands, aclSelector *selector, uint64_t cflag, int value) {
     hashtableIterator iter;
     hashtableInitIterator(&iter, commands, 0);
@@ -955,7 +959,8 @@ static void ACLSetSelectorCommandBitsForCategory(hashtable *commands, aclSelecto
     while (hashtableNext(&iter, &next)) {
         struct serverCommand *cmd = next;
         if (cmd->acl_categories & cflag) {
-            ACLChangeSelectorPerm(selector, cmd, value);
+            ACLSetSelectorCommandBit(selector, cmd->id, value);
+            ACLResetFirstArgsForCommand(selector, cmd->id);
         }
         if (cmd->subcommands_ht) {
             ACLSetSelectorCommandBitsForCategory(cmd->subcommands_ht, selector, cflag, value);
