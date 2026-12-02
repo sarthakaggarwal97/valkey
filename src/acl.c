@@ -33,6 +33,7 @@
 #include "intset.h"
 #include <fcntl.h>
 #include <ctype.h>
+#include <sys/stat.h>
 
 #include "script.h"
 
@@ -3359,12 +3360,18 @@ static sds ACLLoadFromFile(const char *filename) {
 
 /* Generate a copy of the ACLs currently in memory in the specified filename.
  * Returns C_OK on success or C_ERR if there was an error during the I/O.
- * When C_ERR is returned a log is produced with hints about the issue. */
+ * When C_ERR is returned a log is produced with hints about the issue.
+ * An existing file that the server is not allowed to write is left untouched
+ * and C_ERR is returned. The saved file keeps the mode of the file it
+ * replaces. */
 static int ACLSaveToFile(const char *filename) {
     sds acl = sdsempty();
     int fd = -1;
     sds tmpfilename = NULL;
     int retval = C_ERR;
+    struct stat st;
+    mode_t mode = 0644;
+    bool keep_mode = false;
 
     /* Let's generate an SDS string containing the new version of the
      * ACL file. */
@@ -3405,11 +3412,34 @@ static int ACLSaveToFile(const char *filename) {
     }
     raxStop(&ri);
 
+    /* The rename below replaces the ACL file whatever its permissions are,
+     * since it only needs write access to the directory. Honor the permissions
+     * of an existing file by checking that we are allowed to write it. */
+    if (access(filename, W_OK) == -1 && errno != ENOENT) {
+        serverLog(LL_WARNING, "Checking write access to ACL file for ACL SAVE: %s", strerror(errno));
+        goto cleanup;
+    }
+
+    /* The rename also replaces the mode of the ACL file with the mode of the
+     * temp file, so the temp file takes the mode of the file it replaces. */
+    if (stat(filename, &st) == 0) {
+        mode = st.st_mode & 0777;
+        keep_mode = true;
+    } else if (errno != ENOENT) {
+        serverLog(LL_WARNING, "Reading ACL file permissions for ACL SAVE: %s", strerror(errno));
+        goto cleanup;
+    }
+
     /* Create a temp file with the new content. */
     tmpfilename = sdsnew(filename);
     tmpfilename = sdscatfmt(tmpfilename, ".tmp-%i-%I", (int)getpid(), commandTimeSnapshot());
-    if ((fd = open(tmpfilename, O_WRONLY | O_CREAT, 0644)) == -1) {
+    if ((fd = open(tmpfilename, O_WRONLY | O_CREAT, mode)) == -1) {
         serverLog(LL_WARNING, "Opening temp ACL file for ACL SAVE: %s", strerror(errno));
+        goto cleanup;
+    }
+    /* open() applies the umask to the mode, which may drop bits of it. */
+    if (keep_mode && fchmod(fd, mode) == -1) {
+        serverLog(LL_WARNING, "Setting temp ACL file permissions for ACL SAVE: %s", strerror(errno));
         goto cleanup;
     }
 

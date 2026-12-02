@@ -1404,6 +1404,72 @@ start_server [list overrides [list "dir" $server_path "acl-pubsub-default" "allc
         # Verify server is still running
         assert_equal [r PING] "PONG"
     }
+
+    # Root bypasses file permissions.
+    if {[exec id -u] != 0} {
+        test {ACL SAVE fails when the ACL file is not writable} {
+            set aclfile [file join \
+                [lindex [r CONFIG GET dir] 1] \
+                [lindex [r CONFIG GET aclfile] 1]]
+            set fd [open $aclfile r]
+            set content [read $fd]
+            close $fd
+            set perm [file attributes $aclfile -permissions]
+
+            r ACL SETUSER unsaved-user on nopass +@all ~*
+            file attributes $aclfile -permissions 0440
+            assert_error "ERR*" {r ACL SAVE}
+
+            # The file keeps its permissions and its content.
+            assert_equal 440 [string range [file attributes $aclfile -permissions] end-2 end]
+            set fd [open $aclfile r]
+            assert_equal $content [read $fd]
+            close $fd
+
+            file attributes $aclfile -permissions $perm
+            r ACL DELUSER unsaved-user
+        }
+    }
+
+    test {ACL SAVE creates the ACL file when it is missing} {
+        set aclfile [file join \
+            [lindex [r CONFIG GET dir] 1] \
+            [lindex [r CONFIG GET aclfile] 1]]
+        file delete $aclfile
+
+        r ACL SETUSER saved-user on nopass +@all ~*
+        assert_equal OK [r ACL SAVE]
+        assert_equal 1 [count_message_lines $aclfile "user saved-user "]
+
+        r ACL DELUSER saved-user
+        assert_equal OK [r ACL SAVE]
+        assert_equal 0 [count_message_lines $aclfile "user saved-user "]
+    }
+
+    test {ACL SAVE keeps the permissions of a writable ACL file} {
+        set aclfile [file join \
+            [lindex [r CONFIG GET dir] 1] \
+            [lindex [r CONFIG GET aclfile] 1]]
+        set perm [file attributes $aclfile -permissions]
+
+        # 600 hides the password hashes from other users. 660 has a group
+        # write bit that no umask leaves on a file the server creates.
+        foreach mode {600 660} {
+            file attributes $aclfile -permissions 0$mode
+            r ACL SETUSER kept-mode-user on nopass +@all ~*
+            assert_equal OK [r ACL SAVE]
+            assert_equal 1 [count_message_lines $aclfile "user kept-mode-user "]
+            assert_equal $mode [string range [file attributes $aclfile -permissions] end-2 end]
+
+            # A second save of the same file keeps them too.
+            r ACL DELUSER kept-mode-user
+            assert_equal OK [r ACL SAVE]
+            assert_equal 0 [count_message_lines $aclfile "user kept-mode-user "]
+            assert_equal $mode [string range [file attributes $aclfile -permissions] end-2 end]
+        }
+
+        file attributes $aclfile -permissions $perm
+    }
 }
 
 set server_path [tmpdir "digest.acl"]
