@@ -110,6 +110,7 @@ int scriptPrepareForRun(scriptRunCtx *r_ctx,
 void scriptResetRun(scriptRunCtx *r_ctx);
 int scriptInterrupt(scriptRunCtx *r_ctx);
 void scriptKill(client *c, int is_eval);
+bool scriptKillOnShutdown(void);
 int scriptIsRunning(void);
 const char *scriptCurrFunction(void);
 int scriptIsEval(void);

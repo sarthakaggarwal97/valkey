@@ -1580,6 +1580,14 @@ void cronUpdateMemoryStats(void) {
     }
 }
 
+/* Returns the shutdown flags configured for the signal that requested the
+ * shutdown. */
+static int getSignalShutdownFlags(void) {
+    if (server.last_sig_received == SIGINT) return server.shutdown_on_sigint;
+    if (server.last_sig_received == SIGTERM) return server.shutdown_on_sigterm;
+    return SHUTDOWN_NOFLAGS;
+}
+
 /* This is our timer interrupt, called server.hz times per second.
  * Here is where we do a number of things that need to be done asynchronously.
  * For instance:
@@ -1643,13 +1651,7 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
     /* We received a SIGTERM or SIGINT, shutting down here in a safe way, as it is
      * not ok doing so inside the signal handler. */
     if (server.shutdown_asap && !isShutdownInitiated()) {
-        int shutdownFlags = SHUTDOWN_NOFLAGS;
-        if (server.last_sig_received == SIGINT && server.shutdown_on_sigint)
-            shutdownFlags = server.shutdown_on_sigint;
-        else if (server.last_sig_received == SIGTERM && server.shutdown_on_sigterm)
-            shutdownFlags = server.shutdown_on_sigterm;
-
-        if (prepareForShutdown(NULL, shutdownFlags) == C_OK) exit(0);
+        if (prepareForShutdown(NULL, getSignalShutdownFlags()) == C_OK) exit(0);
     } else if (isShutdownInitiated()) {
         if (server.mstime >= server.shutdown_mstime || isReadyToShutdown()) {
             if (finishShutdown() == C_OK) exit(0);
@@ -1901,6 +1903,21 @@ void whileBlockedCron(void) {
                   "SIGTERM received but errors trying to shut down the server, check the logs for more information");
         server.shutdown_asap = 0;
         server.last_sig_received = 0;
+    }
+
+    /* We received a SIGTERM or SIGINT during a busy script, and serverCron
+     * doesn't run before the script returns. Kill the script if it's safe to
+     * do so, and serverCron shuts down once the script has returned. A script
+     * that can't be killed delays the shutdown until it returns, unless the
+     * shutdown doesn't save the dataset: that one is done here, as SHUTDOWN
+     * NOSAVE is during a busy script. It doesn't wait for lagging replicas,
+     * since the wait pauses replication and the writes of the script are
+     * propagated when it returns. */
+    if (server.shutdown_asap && scriptIsTimedOut() && !scriptKillOnShutdown()) {
+        int flags = getSignalShutdownFlags();
+        if ((flags & SHUTDOWN_NOSAVE) && !isShutdownInitiated()) {
+            if (prepareForShutdown(NULL, flags | SHUTDOWN_NOW) == C_OK) exit(0);
+        }
     }
 }
 

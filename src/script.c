@@ -316,6 +316,20 @@ void scriptKill(client *c, int is_eval) {
     addReply(c, shared.ok);
 }
 
+/* Kill the timed out script for a shutdown requested by a signal. The shutdown
+ * is performed by serverCron, which doesn't run before the script returns.
+ * Returns false if the script keeps running because SCRIPT KILL or FUNCTION
+ * KILL would refuse to kill it: it already performed writes, or it comes from
+ * the primary or the AOF. */
+bool scriptKillOnShutdown(void) {
+    serverAssert(scriptIsTimedOut());
+    if (curr_run_ctx->flags & SCRIPT_KILLED) return true;
+    if (mustObeyClient(curr_run_ctx->original_client) || (curr_run_ctx->flags & SCRIPT_WRITE_DIRTY)) return false;
+    serverLog(LL_NOTICE, "Killing the busy script to shut down. Script name is: %s.", curr_run_ctx->funcname);
+    curr_run_ctx->flags |= SCRIPT_KILLED;
+    return true;
+}
+
 long long scriptRunDuration(void) {
     serverAssert(scriptIsRunning());
     return elapsedMs(curr_run_ctx->start_time);
