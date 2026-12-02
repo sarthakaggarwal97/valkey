@@ -1033,6 +1033,62 @@ start_server {overrides {forkless-infrastructure-enabled yes save ""}} {
 }
 
 start_server {overrides {forkless-infrastructure-enabled yes save ""}} {
+    test "MOVE and COPY of keys written during forkless bgsave" {
+        # The save iterates db 0 first and the filler keeps it there, so it has
+        # not reached the keys of db 1 when the commands below run.
+        r select 0
+        r debug populate 10000
+        r select 1
+        r set k before-save
+        r set k2 before-save
+
+        # Start slow forkless save
+        r config set rdb-key-save-delay 10000
+        r config set forkless-policy prefer-forkless
+        r bgsave
+        wait_for_condition 50 100 {
+            [s rdb_bgsave_in_progress] == 1
+        } else {
+            fail "forkless bgsave did not start"
+        }
+        assert_equal [s rdb_current_bgsave_type] forkless
+
+        # A key created during the save, then moved
+        r set n created-after-bgsave
+        assert_equal [r move n 2] 1
+
+        # Keys deleted and recreated during the save, then moved or copied
+        r del k
+        r set k recreated
+        assert_equal [r move k 2] 1
+        r del k2
+        r set k2 recreated
+        assert_equal [r copy k2 k3] 1
+
+        assert_equal [s rdb_bgsave_in_progress] 1
+
+        # Speed up and complete save
+        r config set rdb-key-save-delay 0
+        waitForBgsave r
+        assert_equal [s rdb_last_bgsave_status] ok
+
+        # The snapshot holds the keys from when the save started, each of them
+        # once. MERGE loads a key that was saved twice instead of panicking, so
+        # that the number of keys loaded shows it.
+        r debug reload nosave merge
+        assert_equal [s rdb_last_load_keys_loaded] 10002
+        r select 0
+        assert_equal [r dbsize] 10000
+        r select 1
+        assert_equal [lsort [r keys *]] {k k2}
+        assert_equal [r get k] before-save
+        assert_equal [r get k2] before-save
+        r select 2
+        assert_equal [r dbsize] 0
+    } {} {needs:debug}
+}
+
+start_server {overrides {forkless-infrastructure-enabled yes save ""}} {
     test "blocking commands during forkless bgsave" {
         
         # Create initial dataset with 100 keys

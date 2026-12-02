@@ -1152,7 +1152,11 @@ static bool expediteSingleKeyWithoutOptimization(bgIterator *it,
     sds key = objectGetVal(oKey);
     dbEntry *de = (server.db[dbid]) ? dbFind(server.db[dbid], key) : NULL;
     if (de != NULL) {
-        if (!iteratorHasPassedKey(it, dbid, key, de)) {
+        /* A consistent iteration takes each entry as it was when the iteration started.  An entry
+         * modified since then is either new, or was iterated before it was modified. */
+        bool modifiedSinceStart = (it->iteration_flags & BGITERATOR_FLAG_CONSISTENT) &&
+                                  ((bgIterationEntryMetadata *)objectGetMetadata(de))->iterator_epoch > it->consistent_modification_id;
+        if (!modifiedSinceStart && !iteratorHasPassedKey(it, dbid, key, de)) {
             if (addEarlyIterationKey(it, de, dbid)) {
                 mustBlock = true;
                 hashtableAdd(waitingOnKeys, oKey);
