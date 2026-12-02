@@ -23,12 +23,12 @@ def t(us):
     if us is None:
         return "not implemented"
     if us >= 1000:
-        return ("%.2f ms" if us < 100000 else "%.0f ms") % (us / 1000)
+        return "%.2f ms" % (us / 1000)
     return "%.2f µs" % us
 
 
 def x(r):
-    return "%.1f" % r if r < 10 else "{:,}".format(round(r))
+    return "%.1f" % r
 
 
 MOD, RS_MOD = ops("graviton-rust/b-module-*.json")
@@ -36,21 +36,22 @@ BI, RS_BI = ops("graviton-rust/b-fast-*.json")
 RUST, RS_RUST = ops("graviton-rust-tuned/b-rust3tuned-*.json")
 TUNED, RS_TUNED = ops("vj-tuned/b-tuned-*.json")
 GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 bytes) and an order (747 bytes)"),
-          ("obj100: ", "An object with 100 members (1.6 KB)"),
+          ("obj100: ", "An object with 100 fields (1.6 KB)"),
           ("records: ", "An array of 100,000 records (8.1 MB)"),
           ("emb_full: ", "An array of 1,536 floating-point numbers at full precision (32 KB)"),
           ("emb_short: ", "An array of 1,536 numbers with six decimals (15 KB)"),
           ("ints100k: ", "An array of 100,000 integers (1 MB)"),
           ("str10k: ", "An array of 10,000 short strings (135 KB)")]
 names = [n for n in MOD if not n.startswith("core: ")]
-BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust module free the memory afterwards on a background thread"
-RENAME = {"del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
+BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust module free the memory afterward on a background thread"
+RENAME = {"add member $.extra": "add field $.extra", "del member $.extra": "del field $.extra", "get $.bio (last member)": "get $.bio (last field)",
+          "del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
           "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]", "records: get $[50000].name": "get $[n].name"}
 print("<details>\n<summary>All %d operations we measured</summary>\n" % len(names))
-print("- Each figure is the time the server spends on one command (`usec_per_call` from `INFO commandstats`), in µs or, for the largest documents, in ms. It is the median of three runs on Graviton3.")
+print("- Times are `usec_per_call` from `INFO commandstats`, in µs or, for the largest documents, in ms.")
 print("- Sizes in the headings are the size of the JSON text.")
 print("- Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call.")
-print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-member object.")
+print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-field object.")
 print("- The Rust module does not implement every command.")
 print("- valkey-json is at commit `60cfc5c`.\n")
 for prefix, title in GROUPS:
@@ -65,7 +66,7 @@ for prefix, title in GROUPS:
 print("</details>\n")
 
 SHAPES = {"session": "Session record", "profile": "User profile", "order": "Order with line items",
-          "obj100": "Object with 100 integer members", "records100k": "Array of 100,000 records",
+          "obj100": "Object with 100 integer fields", "records100k": "Array of 100,000 records",
           "emb_full": "1,536 floating-point numbers at full precision", "emb_short": "1,536 numbers with six decimals",
           "ints100k": "Array of 100,000 integers", "str10k": "Array of 10,000 short strings"}
 def less(a, b):

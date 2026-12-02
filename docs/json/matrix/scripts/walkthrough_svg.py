@@ -125,7 +125,7 @@ def build(animated):
         x = mx + i * 140
         d.a('<rect class="key" x="%d" y="%d" width="52" height="34" rx="3"/><text class="kn" x="%d" y="%d" text-anchor="middle">%s</text>' % (x, ty, x + 26, ty + 21, k))
         d.a('<rect class="val" x="%d" y="%d" width="88" height="34" rx="3"/><text class="c" x="%d" y="%d" text-anchor="middle">%s</text>' % (x + 52, ty, x + 96, ty + 21, v))
-    d.a('<text class="xs" x="%d" y="%d" text-anchor="middle">3 members of 24 bytes each, in an 80-byte allocation</text>' % (mx + 210, ty + 50))
+    d.a('<text class="xs" x="%d" y="%d" text-anchor="middle">3 fields of 24 bytes each, in an 80-byte allocation</text>' % (mx + 210, ty + 50))
     ax = mx + 420 + 44
     d.a('<circle cx="%d" cy="%d" r="3.5" fill="#8a8984"/>' % (mx + 280 + 96, ty + 17))
     d.a('<path class="ln" marker-end="url(#ar)" d="M%d,%d L%d,%d"/>' % (mx + 280 + 96, ty + 17, ax - 2, ty + 17))
@@ -142,11 +142,11 @@ def build(animated):
     by = y + 44
     block(d, by)
     lx, ly = 716, by - 8
-    for i, (cls, txt) in enumerate((('hdr', 'container: type, size, count'), ('key', 'member name, as a 1-byte ID'), ('val', 'value'))):
+    for i, (cls, txt) in enumerate((('hdr', 'container: type, size, count'), ('key', 'field name, as a 1-byte ID'), ('val', 'value'))):
         d.a('<rect class="%s" x="%d" y="%d" width="12" height="12" rx="2"/><text class="xs" x="%d" y="%d">%s</text>' % (cls, lx, ly + i * 18, lx + 18, ly + i * 18 + 10, txt))
     d.a('<text class="big" x="54" y="%d">40 bytes</text><text class="s" x="170" y="%d">in one allocation: the 25 bytes shown and a small header, rounded up. '
         'No pointers inside.</text>' % (by + 88, by + 86))
-    d.a('<text class="s" x="54" y="%d">Both designs keep member names in a table shared by all keys. Using a name costs 1 byte here and 8 bytes in valkey-json.</text>' % (by + 116))
+    d.a('<text class="s" x="54" y="%d">Both designs keep field names in a table shared by all keys. Using a name costs 1 byte here and 8 bytes in valkey-json.</text>' % (by + 116))
     d.a('</g>')
 
     # 4. a read

@@ -59,7 +59,7 @@
 <rect class="val" x="378" y="200" width="88" height="34" rx="3"/><text class="c" x="422" y="221" text-anchor="middle">36</text>
 <rect class="key" x="466" y="200" width="52" height="34" rx="3"/><text class="kn" x="492" y="221" text-anchor="middle">tags</text>
 <rect class="val" x="518" y="200" width="88" height="34" rx="3"/><text class="c" x="562" y="221" text-anchor="middle"></text>
-<text class="xs" x="396" y="250" text-anchor="middle">3 members of 24 bytes each, in an 80-byte allocation</text>
+<text class="xs" x="396" y="250" text-anchor="middle">3 fields of 24 bytes each, in an 80-byte allocation</text>
 <circle cx="562" cy="217" r="3.5" fill="#8a8984"/>
 <path class="ln" marker-end="url(#ar)" d="M562,217 L648,217"/>
 <rect class="val" x="650" y="200" width="88" height="34" rx="3"/><text class="c" x="694" y="221" text-anchor="middle">"admin"</text>
@@ -108,10 +108,10 @@
 <text class="xs" x="638.0" y="378" text-anchor="middle">4 B</text>
 </g>
 <rect class="hdr" x="716" y="376" width="12" height="12" rx="2"/><text class="xs" x="734" y="386">container: type, size, count</text>
-<rect class="key" x="716" y="394" width="12" height="12" rx="2"/><text class="xs" x="734" y="404">member name, as a 1-byte ID</text>
+<rect class="key" x="716" y="394" width="12" height="12" rx="2"/><text class="xs" x="734" y="404">field name, as a 1-byte ID</text>
 <rect class="val" x="716" y="412" width="12" height="12" rx="2"/><text class="xs" x="734" y="422">value</text>
 <text class="big" x="54" y="472">40 bytes</text><text class="s" x="170" y="470">in one allocation: the 25 bytes shown and a small header, rounded up. No pointers inside.</text>
-<text class="s" x="54" y="500">Both designs keep member names in a table shared by all keys. Using a name costs 1 byte here and 8 bytes in valkey-json.</text>
+<text class="s" x="54" y="500">Both designs keep field names in a table shared by all keys. Using a name costs 1 byte here and 8 bytes in valkey-json.</text>
 </g>
 <g>
 <line class="sep" x1="20" y1="526" x2="900" y2="526"/>
