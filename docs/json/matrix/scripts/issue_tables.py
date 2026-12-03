@@ -43,7 +43,7 @@ GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 byte
           ("ints100k: ", "An array of 100,000 integers (1 MB)"),
           ("str10k: ", "An array of 10,000 short strings (135 KB)")]
 names = [n for n in MOD if not n.startswith("core: ")]
-BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust module free the memory afterward on a background thread"
+BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust port free the memory afterward on a background thread"
 RENAME = {"add member $.extra": "add field $.extra", "del member $.extra": "del field $.extra", "get $.bio (last member)": "get $.bio (last field)",
           "del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
           "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]", "records: get $[50000].name": "get $[n].name"}
@@ -52,12 +52,12 @@ print("- Times are `usec_per_call` from `INFO commandstats`, in µs or, for the 
 print("- Sizes in the headings are the size of the JSON text.")
 print("- Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call.")
 print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-field object.")
-print("- The Rust module does not implement every command.")
-print("- valkey-json is at its current `unstable`, commit `b0b6b63`. The optimized build starts from commit `60cfc5c` of April 2026, which measures the same as the current one (a median difference of 1%).\n")
+print("- \"valkey-json, optimized\" is option 1 below: valkey-json with faster code. \"Rust port of Built-in JSON\" is option 4: Built-in JSON's layout and byte formats, written in Rust as a module. It does not implement every command.")
+print("- valkey-json is its `unstable` branch as of November 2026. The optimized build is based on the April 2026 branch, which measures within 1% of it.\n")
 for prefix, title in GROUPS:
     rows = [n for n in names if (n.startswith(prefix) if prefix else ": " not in n)]
     print("**%s**\n" % title)
-    print("| Operation | valkey-json | valkey-json, optimized | Same design in Rust | Built-in JSON | Built-in JSON against valkey-json |")
+    print("| Operation | valkey-json | valkey-json, optimized | Rust port of Built-in JSON | Built-in JSON | Built-in JSON against valkey-json |")
     print("|---|---:|---:|---:|---:|---:|")
     for n in rows:
         last = BACKGROUND if n == "records: del key (free)" else "%s× faster" % x(MOD[n] / BI[n])
@@ -82,8 +82,8 @@ def mem(rs):
 
 mm, mb, mt, mr = mem(RS_MOD), mem(RS_BI), mem(RS_TUNED), mem(RS_RUST)
 print("<details>\n<summary>Memory for each kind of document</summary>\n")
-print("Each figure is server memory per key in bytes, including the key name and its entry in the keyspace. The array of short strings is the one kind that does not shrink.\n")
-print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimized (bytes) | Same design in Rust (bytes) | Built-in JSON (bytes) | Change |")
+print("Each figure is server memory per key in bytes, including the key name and its entry in the keyspace. Field names live in a table shared by all keys, and these documents repeat their field names from key to key. We did not measure documents whose field names are all different, which would save less.\n")
+print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimized (bytes) | Rust port of Built-in JSON (bytes) | Built-in JSON (bytes) | Change |")
 print("|---|---:|---:|---:|---:|---:|---:|")
 for s, title in SHAPES.items():
     a, b = mm[s]["used_memory_per_key"], mb[s]["used_memory_per_key"]
@@ -97,7 +97,7 @@ FIVE = [("set profile (replace)", "`JSON.SET` the whole document"), ("get profil
         ("get $.address.city", "`JSON.GET` one field"), ("set $.address.city (nested)", "`JSON.SET` one field"),
         ("numincrby $.age 1", "`JSON.NUMINCRBY` one field")]
 print("<details>\n<summary>The same five operations on x86-64</summary>\n")
-print("Each figure is the time the server spends on one command, in µs, on an Intel Xeon Platinum 8275CL. valkey-json is at commit `60cfc5c` here.\n")
+print("Each figure is server time per command, in µs, on an Intel Xeon Platinum 8275CL, against valkey-json as of April 2026.\n")
 print("| On the 596-byte user profile | valkey-json | Built-in JSON | Change |")
 print("|---|---:|---:|---:|")
 for n, title in FIVE:
