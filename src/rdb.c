@@ -2224,10 +2224,11 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
         if ((len = rdbLoadLen(rdb, NULL)) == RDB_LENERR) return NULL;
         if (len == 0) goto emptykey;
 
-        /* Use a regular set when there are too many entries. */
+        /* Use a regular set when there are too many entries, or when the
+         * set keeps the hash table encoding it was saved with. */
         size_t max_entries = server.set_max_intset_entries;
         if (max_entries >= 1 << 30) max_entries = 1 << 30;
-        if (len > max_entries) {
+        if (len > max_entries || server.rdb_load_maintain_encoding) {
             o = createSetObject();
             /* It's faster to expand the dict to the right size asap in order
              * to avoid rehashing */
@@ -2378,8 +2379,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
         }
 
         /* Convert *after* loading, since sorted sets are not stored ordered. */
-        if (zsetLength(o) <= server.zset_max_listpack_entries && maxelelen <= server.zset_max_listpack_value &&
-            lpSafeToAdd(NULL, totelelen)) {
+        if (!server.rdb_load_maintain_encoding && zsetLength(o) <= server.zset_max_listpack_entries &&
+            maxelelen <= server.zset_max_listpack_value && lpSafeToAdd(NULL, totelelen)) {
             zsetConvert(o, OBJ_ENCODING_LISTPACK);
         }
     } else if (rdbtype == RDB_TYPE_HASH || rdbtype == RDB_TYPE_HASH_2) {
@@ -2397,8 +2398,12 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
          * hash (field TTLs) that is small enough is loaded as a listpack with
          * tagged metadata entries: the triplet format already carries the
          * expiry, so no dedicated RDB type is needed to preserve the listpack
-         * encoding across a save/load cycle. */
-        if (len > server.hash_max_listpack_entries)
+         * encoding across a save/load cycle. The HASH_2 type therefore does
+         * not tell which encoding the hash was saved with, while the HASH type
+         * is only written for a hash table, which rdb-load-maintain-encoding
+         * keeps. */
+        if (len > server.hash_max_listpack_entries ||
+            (server.rdb_load_maintain_encoding && rdbtype == RDB_TYPE_HASH))
             hashTypeConvert(o, OBJ_ENCODING_HASHTABLE);
         else {
             /* Guarantee that the server won't crash later when the listpack
@@ -2746,7 +2751,19 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
             goto emptykey;
         }
 
-        listTypeTryConversion(o, LIST_CONV_AUTO, NULL, NULL);
+        quicklist *ql = objectGetVal(o);
+        if (server.rdb_load_maintain_encoding && ql->len == 1 &&
+            ql->head->container == QUICKLIST_NODE_CONTAINER_PACKED) {
+            /* A listpack encoded list is saved as a quicklist with a single
+             * packed node: make it a listpack again, whatever the current
+             * node size limit is. */
+            objectSetVal(o, ql->head->entry);
+            ql->head->entry = NULL;
+            quicklistRelease(ql);
+            objectSetEncoding(o, OBJ_ENCODING_LISTPACK);
+        } else {
+            listTypeTryConversion(o, LIST_CONV_AUTO, NULL, NULL);
+        }
     } else if (rdbtype == RDB_TYPE_HASH_ZIPMAP || rdbtype == RDB_TYPE_LIST_ZIPLIST || rdbtype == RDB_TYPE_SET_INTSET ||
                rdbtype == RDB_TYPE_SET_LISTPACK || rdbtype == RDB_TYPE_ZSET_ZIPLIST ||
                rdbtype == RDB_TYPE_ZSET_LISTPACK || rdbtype == RDB_TYPE_HASH_ZIPLIST ||
@@ -2762,7 +2779,9 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
          * configuration there are too many elements in the encoded data
          * type. Note that we only check the length and not max element
          * size as this is an O(N) scan. Eventually everything will get
-         * converted. */
+         * converted. With rdb-load-maintain-encoding the configuration is
+         * not checked: an intset or a listpack stays as it is, and a zipmap
+         * or a ziplist only becomes the listpack that replaces it. */
         switch (rdbtype) {
         case RDB_TYPE_HASH_ZIPMAP:
             /* Since we don't keep zipmaps anymore, the rdb loading for these
@@ -2812,7 +2831,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
                 objectSetType(o, OBJ_HASH);
                 objectSetEncoding(o, OBJ_ENCODING_LISTPACK);
 
-                if (hashTypeLength(o) > server.hash_max_listpack_entries || maxlen > server.hash_max_listpack_value) {
+                if (!server.rdb_load_maintain_encoding &&
+                    (hashTypeLength(o) > server.hash_max_listpack_entries || maxlen > server.hash_max_listpack_value)) {
                     hashTypeConvert(o, OBJ_ENCODING_HASHTABLE);
                 }
             }
@@ -2854,7 +2874,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
             }
             objectSetType(o, OBJ_SET);
             objectSetEncoding(o, OBJ_ENCODING_INTSET);
-            if (intsetLen(objectGetVal(o)) > server.set_max_intset_entries) setTypeConvert(o, OBJ_ENCODING_HASHTABLE);
+            if (!server.rdb_load_maintain_encoding && intsetLen(objectGetVal(o)) > server.set_max_intset_entries)
+                setTypeConvert(o, OBJ_ENCODING_HASHTABLE);
             break;
         case RDB_TYPE_SET_LISTPACK:
             server.stat_dump_payload_sanitizations++;
@@ -2874,7 +2895,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
                 decrRefCount(o);
                 goto emptykey;
             }
-            if (setTypeSize(o) > server.set_max_listpack_entries) setTypeConvert(o, OBJ_ENCODING_HASHTABLE);
+            if (!server.rdb_load_maintain_encoding && setTypeSize(o) > server.set_max_listpack_entries)
+                setTypeConvert(o, OBJ_ENCODING_HASHTABLE);
             break;
         case RDB_TYPE_ZSET_ZIPLIST: {
             unsigned char *lp = lpNew(encoded_len);
@@ -2908,7 +2930,7 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
                 goto emptykey;
             }
 
-            if (zsetLength(o) > server.zset_max_listpack_entries)
+            if (!server.rdb_load_maintain_encoding && zsetLength(o) > server.zset_max_listpack_entries)
                 zsetConvert(o, OBJ_ENCODING_BTREE);
             else
                 objectSetVal(o, lpShrinkToFit(objectGetVal(o)));
@@ -2942,7 +2964,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
                 goto emptykey;
             }
 
-            if (zsetLength(o) > server.zset_max_listpack_entries) zsetConvert(o, OBJ_ENCODING_BTREE);
+            if (!server.rdb_load_maintain_encoding && zsetLength(o) > server.zset_max_listpack_entries)
+                zsetConvert(o, OBJ_ENCODING_BTREE);
             break;
         case RDB_TYPE_HASH_ZIPLIST: {
             unsigned char *lp = lpNew(encoded_len);
@@ -2964,7 +2987,7 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
                 goto emptykey;
             }
 
-            if (hashTypeLength(o) > server.hash_max_listpack_entries)
+            if (!server.rdb_load_maintain_encoding && hashTypeLength(o) > server.hash_max_listpack_entries)
                 hashTypeConvert(o, OBJ_ENCODING_HASHTABLE);
             else
                 objectSetVal(o, lpShrinkToFit(objectGetVal(o)));
@@ -2991,7 +3014,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
                 goto emptykey;
             }
 
-            if (hashTypeLength(o) > server.hash_max_listpack_entries) hashTypeConvert(o, OBJ_ENCODING_HASHTABLE);
+            if (!server.rdb_load_maintain_encoding && hashTypeLength(o) > server.hash_max_listpack_entries)
+                hashTypeConvert(o, OBJ_ENCODING_HASHTABLE);
             break;
         }
         default:
