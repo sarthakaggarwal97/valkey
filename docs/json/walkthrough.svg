@@ -116,7 +116,7 @@
 <g>
 <line class="sep" x1="20" y1="526" x2="900" y2="526"/>
 <circle class="badge" cx="32" cy="548" r="12"/><text class="bn" x="32" y="553" text-anchor="middle">4</text>
-<text class="h" x="54" y="553">A read still goes straight to the value</text>
+<text class="h" x="54" y="553">Reading one value</text>
 <text class="m" x="54" y="580">JSON.GET user:1 $.tags[1]</text>
 <g><rect class="hdr" x="40" y="628" width="78" height="34" rx="3"/>
 <text class="c" x="79.0" y="649" text-anchor="middle">object</text>
@@ -155,7 +155,7 @@
 <g>
 <line class="sep" x1="20" y1="746" x2="900" y2="746"/>
 <circle class="badge" cx="32" cy="768" r="12"/><text class="bn" x="32" y="773" text-anchor="middle">5</text>
-<text class="h" x="54" y="773">An update still changes only the bytes it needs</text>
+<text class="h" x="54" y="773">Updating one value</text>
 <text class="m" x="54" y="800">JSON.NUMINCRBY user:1 $.age 1</text>
 <g class="dim"><rect class="hdr" x="40" y="830" width="78" height="34" rx="3"/>
 <text class="c" x="79.0" y="851" text-anchor="middle">object</text>

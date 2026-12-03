@@ -151,7 +151,7 @@ def build(animated):
 
     # 4. a read
     y = 548
-    step(d, 4, y, 'A read still goes straight to the value', 13.5)
+    step(d, 4, y, 'Reading one value', 13.5)
     d.a('<text class="m" x="54" y="%d">JSON.GET user:1 $.tags[1]</text>' % (y + 32))
     by = y + 80
     block(d, by, dim=(2, 4, 7), sizes=False)
@@ -167,7 +167,7 @@ def build(animated):
 
     # 5. an update
     y = 768
-    step(d, 5, y, 'An update still changes only the bytes it needs', 21.0)
+    step(d, 5, y, 'Updating one value', 21.0)
     d.a('<text class="m" x="54" y="%d">JSON.NUMINCRBY user:1 $.age 1</text>' % (y + 32))
     by = y + 62
     block(d, by, dim=(0, 1, 2, 5, 6, 7, 8), relabel={4: '37'}, sizes=False)

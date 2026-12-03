@@ -78,9 +78,9 @@
 <rect class="b1 g" x="664" y="128" width="146.9" height="13" rx="2.5"/><text class="n f" x="816.9" y="139">1,037</text>
 <rect class="b2 g" x="664" y="144" width="71.7" height="13" rx="2.5"/><text class="n f" x="741.7" y="155">506</text>
 <rect class="b3 g" x="664" y="160" width="71.7" height="13" rx="2.5"/><text class="nb f" x="741.7" y="171">506</text>
-<text class="s" x="664" y="227">Optimizing valkey-json speeds it up</text>
-<text class="s" x="664" y="245">but cannot shrink it: the memory is</text>
-<text class="s" x="664" y="263">in the layout, which stays the same.</text>
+<text class="s" x="664" y="227">Optimizing valkey-json's code speeds</text>
+<text class="s" x="664" y="245">it up but does not shrink it: the</text>
+<text class="s" x="664" y="263">memory is in the layout.</text>
 <text class="s" x="664" y="281"></text>
 <text class="s" x="664" y="299">The Rust port gets the same</text>
 <text class="s" x="664" y="317">memory saving, and is 3% to 25%</text>
