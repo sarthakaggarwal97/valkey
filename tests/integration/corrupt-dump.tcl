@@ -235,6 +235,28 @@ test {corrupt payload: stream with duplicate consumers} {
     }
 }
 
+test {corrupt payload: stream with non-minimal integer flags encoding} {
+    # The flags of the first record are stored as a 16-bit integer even though
+    # the value fits in a 7-bit integer. While marking an entry deleted,
+    # streamTrim() re-encodes the flags in their shorter canonical form, which
+    # shrinks the listpack; a cursor restored from a byte offset taken before
+    # that replacement then reads past the next entry and parses the wrong
+    # bytes as an integer. XTRIM must trim the entry, or RESTORE must reject the
+    # payload, but the server must not crash.
+    start_server [list overrides [list loglevel verbose use-exit-on-panic yes crash-memcheck-enabled no] ] {
+        r debug set-skip-checksum-validation 1
+        set payload "\x0F\x01\x10\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x01\x2C\x2C\x00\x00\x00\x0F\x00\x02\x01\x00\x01\x01\x01\x81\x66\x02\x00\x01\xF1\x02\x00\x03\x00\x01\x00\x01\x82\x76\x31\x03\x04\x01\x02\x01\x01\x01\x01\x01\x82\x76\x32\x03\x04\x01\xFF\x02\x02\x02\x00\x0B\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        if {[catch {r restore key 0 $payload} err]} {
+            assert_match "*Bad data format*" $err
+        } else {
+            assert_equal [r xtrim key maxlen 1] 1
+            assert_equal [r xlen key] 1
+            assert_equal [r xrange key - +] {{2-2 {f v2}}}
+        }
+        assert_equal [r ping] PONG
+    }
+}
+
 test {corrupt payload: hash ziplist with duplicate records} {
     # when we do perform full sanitization, we expect duplicate records to fail the restore
     start_server [list overrides [list loglevel verbose use-exit-on-panic yes crash-memcheck-enabled no] ] {
