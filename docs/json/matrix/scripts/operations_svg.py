@@ -1,6 +1,6 @@
 # Server time per command in microseconds on Graviton3, median of three rounds.
-# Order of values: valkey-json, valkey-json optimized, Rust port of Built-in JSON, built-in.
-SERIES = [("valkey-json", "b0"), ("valkey-json, optimized", "b1"), ("Rust port of Built-in JSON", "b2"), ("Built-in JSON (proposed)", "b3")]
+# Order of values: valkey-json, Optimized valkey-json, Rust port, Built-in JSON.
+SERIES = [("valkey-json", "b0"), ("Optimized valkey-json", "b1"), ("Rust port", "b2"), ("Built-in JSON (proposed)", "b3")]
 OPS = [
     ("JSON.SET", "the whole document", [6.13, 5.05, 2.65, 2.35]),
     ("JSON.GET", "the whole document", [2.37, 1.96, 0.86, 0.70]),
@@ -80,6 +80,6 @@ ny = my + GH + 54
 for k, line in enumerate(("Optimizing valkey-json speeds it up", "but cannot shrink it: the memory is", "in the layout, which stays the same.", "",
                           "The Rust port gets the same", "memory saving, and is 3% to 25%", "slower than Built-in JSON here.")):
     a('<text class="s" x="%d" y="%d">%s</text>' % (MX, ny + k * 18, line))
-a('<text class="xs" x="%d" y="%d">Measured on an AWS Graviton3 server. Built-in JSON loaded as a module measures the same, so it is not drawn.</text>' % (LX, bot + 46))
+a('<text class="xs" x="%d" y="%d">Measured on an AWS Graviton3 server. Built-in JSON as a module measures within 2%% of Built-in JSON, so it is not drawn.</text>' % (LX, bot + 46))
 a('</svg>')
 open("operations.svg", "w").write("\n".join(o) + "\n")

@@ -52,12 +52,12 @@ print("- Times are `usec_per_call` from `INFO commandstats`, in µs or, for the 
 print("- Sizes in the headings are the size of the JSON text.")
 print("- Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call.")
 print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-field object.")
-print("- \"valkey-json, optimized\" is option 1 below: valkey-json with faster code. \"Rust port of Built-in JSON\" is option 4: Built-in JSON's layout and byte formats, written in Rust as a module. It does not implement every command.")
-print("- valkey-json is its `unstable` branch as of November 2026. The optimized build is based on the April 2026 branch, which measures within 1% of it.\n")
+print("- Optimized valkey-json and the Rust port are alternatives described below. The Rust port does not implement every command.")
+print("- valkey-json is its `unstable` branch as of November 2026. Optimized valkey-json is based on the April 2026 branch, which measures within 1% of it.\n")
 for prefix, title in GROUPS:
     rows = [n for n in names if (n.startswith(prefix) if prefix else ": " not in n)]
     print("**%s**\n" % title)
-    print("| Operation | valkey-json | valkey-json, optimized | Rust port of Built-in JSON | Built-in JSON | Built-in JSON against valkey-json |")
+    print("| Operation | valkey-json | Optimized valkey-json | Rust port | Built-in JSON | Built-in JSON against valkey-json |")
     print("|---|---:|---:|---:|---:|---:|")
     for n in rows:
         last = BACKGROUND if n == "records: del key (free)" else "%s× faster" % x(MOD[n] / BI[n])
@@ -83,7 +83,7 @@ def mem(rs):
 mm, mb, mt, mr = mem(RS_MOD), mem(RS_BI), mem(RS_TUNED), mem(RS_RUST)
 print("<details>\n<summary>Memory for each kind of document</summary>\n")
 print("Each figure is server memory per key in bytes, including the key name and its entry in the keyspace. Field names live in a table shared by all keys, and these documents repeat their field names from key to key. We did not measure documents whose field names are all different, which would save less.\n")
-print("| Document | JSON text (bytes) | valkey-json (bytes) | valkey-json, optimized (bytes) | Rust port of Built-in JSON (bytes) | Built-in JSON (bytes) | Change |")
+print("| Document | JSON text (bytes) | valkey-json (bytes) | Optimized valkey-json (bytes) | Rust port (bytes) | Built-in JSON (bytes) | Change |")
 print("|---|---:|---:|---:|---:|---:|---:|")
 for s, title in SHAPES.items():
     a, b = mm[s]["used_memory_per_key"], mb[s]["used_memory_per_key"]

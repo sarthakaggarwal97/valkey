@@ -33,9 +33,9 @@
 <rect class="bg" x=".5" y=".5" width="919" height="566" rx="8"/>
 <text class="t" x="20" y="32">Five everyday operations on a 596-byte user profile</text>
 <rect class="b0" x="20" y="50" width="12" height="12" rx="2"/><text class="s" x="38" y="61">valkey-json</text>
-<rect class="b1" x="142" y="50" width="12" height="12" rx="2"/><text class="s" x="160" y="61">valkey-json, optimized</text>
-<rect class="b2" x="342" y="50" width="12" height="12" rx="2"/><text class="s" x="360" y="61">Rust port of Built-in JSON</text>
-<rect class="b3" x="570" y="50" width="12" height="12" rx="2"/><text class="s" x="588" y="61">Built-in JSON (proposed)</text>
+<rect class="b1" x="142" y="50" width="12" height="12" rx="2"/><text class="s" x="160" y="61">Optimized valkey-json</text>
+<rect class="b2" x="335" y="50" width="12" height="12" rx="2"/><text class="s" x="353" y="61">Rust port</text>
+<rect class="b3" x="443" y="50" width="12" height="12" rx="2"/><text class="s" x="461" y="61">Built-in JSON (proposed)</text>
 <text class="h" x="190" y="94">Time in the server per command, in microseconds</text>
 <text class="h" x="664" y="94">Memory per key, bytes</text>
 <line class="grid" x1="190.0" y1="106" x2="190.0" y2="509"/><text class="xs" x="190.0" y="525" text-anchor="middle">0</text>
@@ -85,5 +85,5 @@
 <text class="s" x="664" y="299">The Rust port gets the same</text>
 <text class="s" x="664" y="317">memory saving, and is 3% to 25%</text>
 <text class="s" x="664" y="335">slower than Built-in JSON here.</text>
-<text class="xs" x="20" y="551">Measured on an AWS Graviton3 server. Built-in JSON loaded as a module measures the same, so it is not drawn.</text>
+<text class="xs" x="20" y="551">Measured on an AWS Graviton3 server. Built-in JSON as a module measures within 2% of Built-in JSON, so it is not drawn.</text>
 </svg>
