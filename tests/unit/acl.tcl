@@ -196,16 +196,16 @@ start_server {tags {"acl external:skip"}} {
     } {*NOPERM*channel*}
 
     test {In transaction queue publish/subscribe/psubscribe to unauthorized channel will fail} {
-        r ACL setuser psuser +multi +discard
+        r ACL setuser psuser +multi +exec
         r MULTI
-        assert_error {*NOPERM*channel*} {r PUBLISH notexits helloworld}
-        r DISCARD
+        assert_equal {QUEUED} [r PUBLISH notexits helloworld]
+        assert_error {EXECABORT*NOPERM*channel*} {r EXEC}
         r MULTI
-        assert_error {*NOPERM*channel*} {r SUBSCRIBE notexits foo:1}
-        r DISCARD
+        assert_equal {QUEUED} [r SUBSCRIBE notexits foo:1]
+        assert_error {EXECABORT*NOPERM*channel*} {r EXEC}
         r MULTI
-        assert_error {*NOPERM*channel*} {r PSUBSCRIBE notexits:* bar:*}
-        r DISCARD
+        assert_equal {QUEUED} [r PSUBSCRIBE notexits:* bar:*]
+        assert_error {EXECABORT*NOPERM*channel*} {r EXEC}
     }
 
     test {It's possible to allow subscribing to a subset of channels} {
@@ -791,6 +791,62 @@ start_server {tags {"acl external:skip"}} {
         assert {[dict get $entry object] eq {incr}}
         assert_match {*cmd=exec*} [dict get $entry client-info]
         r ACL SETUSER antirez -incr
+    }
+
+    test {MULTI queues a command the user has no permission to run} {
+        r ACL SETUSER txuser on nopass ~* +@all -incr
+        test_defer {r ACL DELUSER txuser}
+        set r2 [valkey_client]
+        test_defer [list $r2 close]
+        $r2 DEL tx:a tx:b
+        $r2 AUTH txuser pass
+
+        $r2 MULTI
+        assert_equal {QUEUED} [$r2 SET tx:a 1]
+        catch {$r2 INCR tx:b} reply
+        assert_equal {QUEUED} $reply
+
+        # The permission is checked by EXEC, which runs neither command.
+        catch {$r2 EXEC}
+        assert_equal {0 0} [list [$r2 EXISTS tx:a] [$r2 EXISTS tx:b]]
+    }
+
+    test {EXEC runs no queued command when one of them fails the ACL check} {
+        r ACL SETUSER txuser on nopass ~* +@all
+        test_defer {r ACL DELUSER txuser}
+        set r2 [valkey_client]
+        test_defer [list $r2 close]
+        $r2 DEL tx:a tx:b tx:c
+        $r2 AUTH txuser pass
+
+        $r2 MULTI
+        assert_equal {QUEUED} [$r2 SET tx:a 1]
+        assert_equal {QUEUED} [$r2 INCR tx:b]
+        assert_equal {QUEUED} [$r2 SET tx:c 1]
+
+        # Revoke the permission for the queued INCR before EXEC.
+        r ACL SETUSER txuser -incr
+        catch {$r2 EXEC}
+        assert_equal {0 0 0} [list [$r2 EXISTS tx:a] [$r2 EXISTS tx:b] [$r2 EXISTS tx:c]]
+    }
+
+    test {EXEC checks the ACLs again after a queued command changed them} {
+        r ACL SETUSER txuser on nopass ~* +@all
+        test_defer {r ACL DELUSER txuser}
+        set r2 [valkey_client]
+        test_defer [list $r2 close]
+        $r2 DEL tx:a tx:b
+        test_defer [list $r2 DEL tx:a tx:b]
+        $r2 AUTH txuser pass
+
+        # Every command is allowed when EXEC starts, so the transaction runs.
+        # The queued ACL SETUSER revokes the permission of the INCR after it.
+        $r2 MULTI
+        assert_equal {QUEUED} [$r2 SET tx:a 1]
+        assert_equal {QUEUED} [$r2 ACL SETUSER txuser -incr]
+        assert_equal {QUEUED} [$r2 INCR tx:b]
+        assert_error {NOPERM*} {$r2 EXEC}
+        assert_equal {1 0} [list [$r2 EXISTS tx:a] [$r2 EXISTS tx:b]]
     }
 
     test {ACL can log errors in the context of Lua scripting} {

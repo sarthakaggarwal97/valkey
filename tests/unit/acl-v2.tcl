@@ -856,11 +856,10 @@ start_server {tags {"acl external:skip"}} {
         assert_equal "OK" [$r2 select 0]
         assert_equal "OK" [$r2 multi]
         assert_equal "QUEUED" [$r2 set key1 value1]
-        catch {$r2 select 4} err
-        assert_match "*NOPERM*command*" $err
-        
+        assert_equal "QUEUED" [$r2 select 4]
+
         catch {$r2 exec} err
-        assert_match "*EXECABORT*" $err
+        assert_match "*EXECABORT*NOPERM*command*" $err
     }
     
     test {Test transaction with command permissions in different DBs} {
@@ -1293,11 +1292,10 @@ start_server {tags {"acl external:skip"}} {
         assert_equal "OK" [$r2 multi]
         assert_equal "QUEUED" [$r2 set key1 value1]
         
-        catch {$r2 select 2} err
-        assert_match "*NOPERM*database*" $err
-        
+        assert_equal "QUEUED" [$r2 select 2]
+
         catch {$r2 exec} err
-        assert_match "*EXECABORT*" $err
+        assert_match "*EXECABORT*NOPERM*database*" $err
         
         assert_equal {} [$r2 get key1]
     }
@@ -1436,10 +1434,13 @@ start_server {tags {"acl external:skip"}} {
         assert_equal "QUEUED" [$r2 set key2 value2]
         
         r ACL SETUSER db-acl-change db=0
-        
+
         catch {$r2 exec} err
         assert_match "*NOPERM*" $err
-        
+
+        # The SET queued before the denied SELECT did not run either.
+        assert_equal {} [$r2 get key1]
+
         # Cleanup
         r ACL SETUSER db-acl-change db=0,1
     }

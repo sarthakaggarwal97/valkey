@@ -4801,6 +4801,10 @@ int processCommand(client *c) {
 
     const int obey_client = mustObeyClient(c);
 
+    /* Inside MULTI every command but these is queued instead of executed. */
+    const int queue_command = c->flag.multi && c->cmd->proc != execCommand && c->cmd->proc != discardCommand &&
+                              c->cmd->proc != quitCommand && c->cmd->proc != resetCommand;
+
     if (c->flag.multi && c->cmd->flags & CMD_NO_MULTI) {
         sds nomulti_err =
             sdscatprintf(sdsempty(), "Command '%s' not allowed inside a transaction", c->cmd->fullname);
@@ -4810,10 +4814,11 @@ int processCommand(client *c) {
     }
 
     /* Check if the user can run this command according to the current
-     * ACLs. */
+     * ACLs. A command that is queued is checked by EXEC instead, which checks
+     * the whole transaction before it runs any of its commands. */
     int acl_errpos;
-    int acl_retval = ACLCheckAllPerm(c, &acl_errpos);
-    if (acl_retval != ACL_OK) {
+    int acl_retval;
+    if (!queue_command && (acl_retval = ACLCheckAllPerm(c, &acl_errpos)) != ACL_OK) {
         addACLLogEntry(c, acl_retval, (c->flag.multi) ? ACL_LOG_CTX_MULTI : ACL_LOG_CTX_TOPLEVEL, acl_errpos, NULL,
                        NULL);
         sds msg = getAclErrorMessage(acl_retval, c->user, c->cmd, objectGetVal(c->argv[acl_errpos]), 0);
@@ -5084,9 +5089,7 @@ int processCommand(client *c) {
     if (throttle_throttleClientIfNeeded(c)) return C_OK;
 
     /* Exec the command */
-    if (c->flag.multi && c->cmd->proc != execCommand && c->cmd->proc != discardCommand &&
-        c->cmd->proc != quitCommand &&
-        c->cmd->proc != resetCommand) {
+    if (queue_command) {
         queueMultiCommand(c, cmd_flags);
         addReply(c, shared.queued);
     } else {
