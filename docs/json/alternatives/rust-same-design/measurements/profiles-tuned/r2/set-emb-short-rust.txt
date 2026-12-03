@@ -1,0 +1,22 @@
+op set-emb-short  tag rust  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rs/libvalkey_json_rs_v3_final.so
+stat window: usec_per_call 62.35  calls 85507  failed 0
+  instructions:u                 586214.8 per call
+  cycles:u                       160571.5 per call
+  br_mis_pred_retired:u            1570.3 per call
+  l1d_cache_refill:u                454.7 per call
+  l1i_cache_refill:u                424.3 per call
+  stall_frontend:u                 9658.7 per call
+  stall_backend:u                 46351.9 per call
+  stall_backend_mem:u                35.3 per call
+record window: usec_per_call 66.09  calls 83180  failed 0
+-- by dso
+    96.48%  libvalkey_json_rs_v3_final.so
+     2.67%  valkey-server                
+     0.78%  libc.so.6                    
+-- by dso,sym
+    32.79%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::num::lex_number
+    31.96%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::tape::parse_into
+    18.38%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::num::classify
+    11.68%  libvalkey_json_rs_v3_final.so  [.] <valkey_json_rs_v3::tape::Tape>::dec
+     1.43%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::emit::pack_typed_elements
+     0.65%  libc.so.6                      [.] __GI___memcpy_sve

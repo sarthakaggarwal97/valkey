@@ -1,0 +1,65 @@
+op get-profile  tag rustv82  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rs/libvalkey_json_rs_v3_v82.so
+stat window: usec_per_call 0.79  calls 1759900  failed 0
+  instructions:u                   9482.0 per call
+  cycles:u                         3052.8 per call
+  br_mis_pred_retired:u              10.7 per call
+  l1d_cache_refill:u                 33.9 per call
+  l1i_cache_refill:u                 32.8 per call
+  stall_frontend:u                  414.6 per call
+  stall_backend:u                   495.9 per call
+  stall_backend_mem:u                93.3 per call
+record window: usec_per_call 0.89  calls 1920700  failed 0
+-- by dso
+    50.54%  valkey-server              
+    45.31%  libvalkey_json_rs_v3_v82.so
+     4.04%  libc.so.6                  
+-- by dso,sym
+    26.34%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::ser_packed
+     5.41%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::num::print_dec
+     4.30%  valkey-server                [.] je_malloc_usable_size
+     4.09%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::append_get
+     3.37%  valkey-server                [.] processInputBuffer
+     3.08%  valkey-server                [.] findBucket.lto_priv.0
+     2.80%  valkey-server                [.] call
+     2.65%  valkey-server                [.] VM_ModuleTypeGetType
+     2.46%  libc.so.6                    [.] __GI___memcpy_sve
+     2.01%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::json_get
+     1.89%  valkey-server                [.] parseMultibulk
+     1.71%  valkey-server                [.] je_malloc
+     1.70%  valkey-server                [.] processCommand
+     1.69%  valkey-server                [.] je_sdallocx
+     1.53%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::write_scalar
+     1.10%  valkey-server                [.] _addReplyToBufferOrList
+     1.09%  valkey-server                [.] _addReplyPayloadToList.lto_priv.0
+     1.08%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::cmds::Query as core::ops::drop::Drop>::drop
+     1.03%  valkey-server                [.] ValkeyModuleCommandDispatcher
+     0.98%  valkey-server                [.] ustime
+     0.93%  valkey-server                [.] addKeysToIncrFindBatch
+     0.92%  valkey-server                [.] commandlogPushEntryIfNeeded.lto_priv.0
+     0.89%  valkey-server                [.] ull2string
+     0.86%  valkey-server                [.] siphash
+     0.85%  valkey-server                [.] resetClient
+     0.85%  valkey-server                [.] lookupKey
+     0.84%  valkey-server                [.] lookupCommandLogic
+     0.82%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::path::Ev>::walk
+     0.82%  valkey-server                [.] hashtableObjectGetKey
+     0.81%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::format::pk_skip
+     0.79%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::path::eval
+     0.73%  valkey-server                [.] freeClientArgv
+     0.69%  valkey-server                [.] commitDeferredReplyBuffer
+     0.69%  valkey-server                [.] hdr_record_values
+     0.67%  valkey-server                [.] dictSdsKeyCompare
+     0.63%  valkey-server                [.] throttle_throttleClientIfNeeded
+     0.60%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::num::print_i64
+     0.57%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::packed_scalar
+     0.56%  libc.so.6                    [.] __memchr_generic
+     0.53%  valkey-server                [.] ACLSelectorCheckCmd.lto_priv.0
+     0.51%  valkey-server                [.] objectGetVal
+     0.48%  libc.so.6                    [.] __strcasecmp
+     0.47%  valkey-server                [.] moduleFireCommandResultEvent
+     0.46%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::path::get_path
+     0.44%  valkey-server                [.] addReplyBulkCBuffer
+     0.44%  valkey-server                [.] _addReplyLongLongWithPrefix.lto_priv.0
+     0.44%  valkey-server                [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     0.42%  valkey-server                [.] valkey_free
+     0.41%  valkey-server                [.] ACLSelectorIteratorNext.part.0.lto_priv.0

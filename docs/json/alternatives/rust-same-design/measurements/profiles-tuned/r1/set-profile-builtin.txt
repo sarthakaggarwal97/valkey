@@ -1,0 +1,54 @@
+op set-profile  tag builtin  server /dev/shm/jw/fd-fast/src/valkey-server  module None
+stat window: usec_per_call 2.29  calls 1470300  failed 0
+  instructions:u                  25115.9 per call
+  cycles:u                         7355.0 per call
+  br_mis_pred_retired:u              22.2 per call
+  l1d_cache_refill:u                 63.2 per call
+  l1i_cache_refill:u                130.7 per call
+  stall_frontend:u                  869.1 per call
+  stall_backend:u                  1295.2 per call
+  stall_backend_mem:u                77.6 per call
+record window: usec_per_call 2.45  calls 1600537  failed 0
+-- by dso
+    97.27%  valkey-server   
+     2.62%  libc.so.6       
+-- by dso,sym
+    19.43%  valkey-server     [.] lexMemberName
+     9.13%  valkey-server     [.] lexString
+     7.36%  valkey-server     [.] packedReleaseKeys
+     5.62%  valkey-server     [.] jsonValParse
+     5.20%  valkey-server     [.] packValue
+     4.70%  valkey-server     [.] je_malloc_usable_size
+     3.85%  valkey-server     [.] tapeClose
+     2.49%  valkey-server     [.] findBucket.lto_priv.0
+     2.22%  valkey-server     [.] je_malloc
+     2.04%  valkey-server     [.] parseMultibulk
+     1.75%  valkey-server     [.] je_sdallocx
+     1.59%  valkey-server     [.] jsonDocFreeEffort
+     1.44%  valkey-server     [.] processInputBuffer
+     1.38%  valkey-server     [.] tapeNumber
+     1.26%  libc.so.6         [.] __GI___memcpy_sve
+     1.14%  valkey-server     [.] VM_ModuleTypeGetType
+     1.11%  valkey-server     [.] call
+     0.93%  valkey-server     [.] processCommand
+     0.84%  valkey-server     [.] objectGetVal
+     0.80%  valkey-server     [.] siphash
+     0.70%  valkey-server     [.] hashtableObjectGetKey
+     0.64%  valkey-server     [.] lexNumberToken
+     0.61%  valkey-server     [.] createUnembeddedObjectWithKeyAndExpire.lto_priv.0
+     0.56%  libc.so.6         [.] __memchr_generic
+     0.53%  valkey-server     [.] commitDeferredReplyBuffer
+     0.53%  valkey-server     [.] findBucketForInsert.lto_priv.0
+     0.47%  valkey-server     [.] ustime
+     0.46%  valkey-server     [.] commandlogPushEntryIfNeeded.lto_priv.0
+     0.46%  valkey-server     [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     0.45%  valkey-server     [.] lookupKey
+     0.44%  valkey-server     [.] sdswrite
+     0.44%  valkey-server     [.] zmalloc_usable
+     0.43%  valkey-server     [.] addKeysToIncrFindBatch
+     0.42%  valkey-server     [.] string2llScalar.lto_priv.0
+     0.41%  valkey-server     [.] _addReplyToBufferOrList
+     0.41%  valkey-server     [.] jsonStatsOnInsert
+     0.41%  valkey-server     [.] VM_StringPtrLen
+     0.41%  valkey-server     [.] dictSdsKeyCompare
+     0.41%  valkey-server     [.] valkey_free

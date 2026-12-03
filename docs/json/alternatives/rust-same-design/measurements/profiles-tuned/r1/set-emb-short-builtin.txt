@@ -1,0 +1,20 @@
+op set-emb-short  tag builtin  server /dev/shm/jw/fd-fast/src/valkey-server  module None
+stat window: usec_per_call 46.03  calls 111434  failed 0
+  instructions:u                 524310.2 per call
+  cycles:u                       118760.7 per call
+  br_mis_pred_retired:u            1540.5 per call
+  l1d_cache_refill:u                450.1 per call
+  l1i_cache_refill:u                381.4 per call
+  stall_frontend:u                 9541.8 per call
+  stall_backend:u                 13344.4 per call
+  stall_backend_mem:u                14.1 per call
+record window: usec_per_call 48.55  calls 109900  failed 0
+-- by dso
+    99.06%  valkey-server   
+     0.83%  libc.so.6       
+-- by dso,sym
+    54.38%  valkey-server     [.] tapeNumber
+    22.95%  valkey-server     [.] lexNumberToken
+    14.33%  valkey-server     [.] jsonValParse
+     3.56%  valkey-server     [.] packTypedElements
+     0.73%  libc.so.6         [.] __GI___memcpy_sve

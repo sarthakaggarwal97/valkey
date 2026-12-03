@@ -1,0 +1,21 @@
+op set-emb-short  tag cso  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rp2/libjson-fd.so
+stat window: usec_per_call 46.02  calls 111219  failed 0
+  instructions:u                 525530.3 per call
+  cycles:u                       119002.0 per call
+  br_mis_pred_retired:u            1535.2 per call
+  l1d_cache_refill:u                457.7 per call
+  l1i_cache_refill:u                416.5 per call
+  stall_frontend:u                 9080.5 per call
+  stall_backend:u                 14338.8 per call
+  stall_backend_mem:u                15.2 per call
+record window: usec_per_call 48.54  calls 109940  failed 0
+-- by dso
+    95.84%  libjson-fd.so   
+     3.24%  valkey-server   
+     0.82%  libc.so.6       
+-- by dso,sym
+    54.80%  libjson-fd.so     [.] tapeNumber
+    22.75%  libjson-fd.so     [.] lexNumberToken
+    14.45%  libjson-fd.so     [.] jsonValParse
+     3.53%  libjson-fd.so     [.] packTypedElements
+     0.67%  libc.so.6         [.] __GI___memcpy_sve

@@ -1,0 +1,84 @@
+op incr-age  tag rustv82  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rs/libvalkey_json_rs_v3_v82.so
+stat window: usec_per_call 0.6  calls 1893000  failed 0
+  instructions:u                   8306.2 per call
+  cycles:u                         2922.6 per call
+  br_mis_pred_retired:u               6.8 per call
+  l1d_cache_refill:u                 13.4 per call
+  l1i_cache_refill:u                 83.8 per call
+  stall_frontend:u                  582.3 per call
+  stall_backend:u                   329.7 per call
+  stall_backend_mem:u                61.4 per call
+record window: usec_per_call 0.67  calls 2093200  failed 0
+-- by dso
+    67.18%  valkey-server              
+    28.84%  libvalkey_json_rs_v3_v82.so
+     3.76%  libc.so.6                  
+-- by dso,sym
+     6.91%  valkey-server                [.] je_malloc_usable_size
+     4.46%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::num_apply
+     4.22%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::path::Ev>::apply
+     4.01%  valkey-server                [.] parseMultibulk
+     3.40%  valkey-server                [.] call
+     3.30%  valkey-server                [.] processInputBuffer
+     3.13%  valkey-server                [.] je_malloc
+     2.90%  valkey-server                [.] findBucket.lto_priv.0
+     2.67%  valkey-server                [.] VM_ModuleTypeGetType
+     2.56%  valkey-server                [.] je_sdallocx
+     2.08%  valkey-server                [.] processCommand
+     1.78%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::object_get
+     1.47%  valkey-server                [.] objectGetVal
+     1.42%  valkey-server                [.] _addReplyToBufferOrList
+     1.34%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::write_query
+     1.29%  valkey-server                [.] lookupKey
+     1.29%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::tape::Tape>::new
+     1.27%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::num::print_i64
+     1.27%  valkey-server                [.] ustime
+     1.26%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::edit::packed_edit
+     1.15%  libc.so.6                    [.] __GI___memcpy_sve
+     1.12%  libc.so.6                    [.] __memchr_generic
+     1.10%  valkey-server                [.] resetClient
+     1.03%  valkey-server                [.] ACLSelectorCheckCmd.lto_priv.0
+     1.02%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::parse_number_arg
+     0.99%  valkey-server                [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     0.95%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::num::lex_number
+     0.93%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::path::Ev>::walk
+     0.93%  valkey-server                [.] commitDeferredReplyBuffer
+     0.93%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::tape::Tape>::drop_refs
+     0.92%  valkey-server                [.] commandlogPushEntryIfNeeded.lto_priv.0
+     0.89%  valkey-server                [.] moduleFireCommandResultEvent
+     0.88%  valkey-server                [.] hashtableObjectGetKey
+     0.87%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::cmds::Query as core::ops::drop::Drop>::drop
+     0.87%  valkey-server                [.] addKeysToIncrFindBatch
+     0.85%  valkey-server                [.] siphash
+     0.85%  libvalkey_json_rs_v3_v82.so  [.] <valkey_json_rs_v3::tape::Tape as core::ops::drop::Drop>::drop
+     0.82%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::edit::encode_scalar
+     0.81%  valkey-server                [.] lookupCommandLogic
+     0.78%  valkey-server                [.] freeClientArgv
+     0.78%  valkey-server                [.] hdr_record_values
+     0.75%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::path::eval
+     0.75%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::path::get_path
+     0.75%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::apply_order
+     0.70%  libc.so.6                    [.] __strcasecmp
+     0.68%  valkey-server                [.] touchWatchedKey
+     0.68%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::edit::mutate_in
+     0.67%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::packed_scalar
+     0.66%  valkey-server                [.] sdswrite
+     0.65%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::cmd_num
+     0.64%  valkey-server                [.] throttle_throttleClientIfNeeded
+     0.63%  valkey-server                [.] moduleCloseKey.lto_priv.0
+     0.62%  valkey-server                [.] dictSdsKeyCompare
+     0.62%  valkey-server                [.] siphash_nocase
+     0.60%  valkey-server                [.] zmalloc_usable
+     0.60%  valkey-server                [.] doesCommandHaveKeys
+     0.58%  valkey-server                [.] alsoPropagate.constprop.0
+     0.57%  valkey-server                [.] notifyKeyspaceEvent
+     0.55%  valkey-server                [.] ValkeyModuleCommandDispatcher
+     0.55%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::edit::mutate
+     0.53%  valkey-server                [.] valkey_free
+     0.49%  valkey-server                [.] VM_StringPtrLen
+     0.48%  valkey-server                [.] ACLCheckAllUserCommandPerm.part.0
+     0.43%  valkey-server                [.] addReplyBulkCBuffer
+     0.43%  valkey-server                [.] bgIteration_isEntryInuse
+     0.41%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::cmds::run
+     0.41%  valkey-server                [.] afterCommand
+     0.40%  valkey-server                [.] _addReplyLongLongWithPrefix.lto_priv.0

@@ -1,0 +1,21 @@
+op get-records  tag cso  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rp2/libjson-fd.so
+stat window: usec_per_call 11324.75  calls 244  failed 0
+  instructions:u               84348642.1 per call
+  cycles:u                     19499092.0 per call
+  br_mis_pred_retired:u           70547.3 per call
+  l1d_cache_refill:u             250319.1 per call
+  l1i_cache_refill:u               9715.7 per call
+  stall_frontend:u              1003007.2 per call
+  stall_backend:u               6167120.3 per call
+  stall_backend_mem:u            114927.4 per call
+record window: usec_per_call 11824.02  calls 240  failed 0
+-- by dso
+    90.98%  libjson-fd.so   
+     4.70%  [unknown]       
+     3.31%  libc.so.6       
+     1.02%  valkey-server   
+-- by dso,sym
+    86.61%  libjson-fd.so     [.] serPackedCompact
+     4.65%  [unknown]         [k] 0xffff800008be9440
+     4.26%  libjson-fd.so     [.] jsonSerialize
+     3.17%  libc.so.6         [.] __GI___memcpy_sve

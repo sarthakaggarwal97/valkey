@@ -1,0 +1,25 @@
+op get-records  tag rustv82  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rs/libvalkey_json_rs_v3_v82.so
+stat window: usec_per_call 15035.69  calls 215  failed 0
+  instructions:u              116863624.8 per call
+  cycles:u                     29138159.1 per call
+  br_mis_pred_retired:u           70375.1 per call
+  l1d_cache_refill:u             252200.0 per call
+  l1i_cache_refill:u              14204.6 per call
+  stall_frontend:u              1361439.8 per call
+  stall_backend:u               8810533.8 per call
+  stall_backend_mem:u            103461.0 per call
+record window: usec_per_call 15588.28  calls 211  failed 0
+-- by dso
+    93.65%  libvalkey_json_rs_v3_v82.so
+     3.67%  [unknown]                  
+     2.36%  libc.so.6                  
+-- by dso,sym
+    62.78%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::ser_packed
+    12.25%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::num::print_dec
+     4.68%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::write_scalar
+     4.67%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::num::print_i64
+     4.61%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::ser_word
+     3.66%  [unknown]                    [k] 0xffff800008be9440
+     2.98%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::format::pk_skip
+     2.25%  libc.so.6                    [.] __GI___memcpy_sve
+     1.67%  libvalkey_json_rs_v3_v82.so  [.] valkey_json_rs_v3::read::packed_scalar

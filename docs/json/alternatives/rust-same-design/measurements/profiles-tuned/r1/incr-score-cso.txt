@@ -1,0 +1,83 @@
+op incr-score  tag cso  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rp2/libjson-fd.so
+stat window: usec_per_call 0.63  calls 1826200  failed 0
+  instructions:u                   8768.2 per call
+  cycles:u                         3040.6 per call
+  br_mis_pred_retired:u               8.4 per call
+  l1d_cache_refill:u                 15.5 per call
+  l1i_cache_refill:u                 69.0 per call
+  stall_frontend:u                  561.8 per call
+  stall_backend:u                   366.8 per call
+  stall_backend_mem:u                87.9 per call
+record window: usec_per_call 0.71  calls 2030700  failed 0
+-- by dso
+    67.37%  valkey-server   
+    27.55%  libjson-fd.so   
+     5.01%  libc.so.6       
+-- by dso,sym
+     7.13%  valkey-server     [.] je_malloc_usable_size
+     3.98%  libjson-fd.so     [.] doubleToDecimal
+     3.55%  valkey-server     [.] parseMultibulk
+     3.48%  libjson-fd.so     [.] jsonDocRoot
+     3.46%  valkey-server     [.] processInputBuffer
+     3.41%  valkey-server     [.] call
+     3.41%  valkey-server     [.] je_malloc
+     3.05%  valkey-server     [.] findBucket.lto_priv.0
+     2.85%  valkey-server     [.] je_sdallocx
+     2.46%  valkey-server     [.] VM_ModuleTypeGetType
+     2.40%  libjson-fd.so     [.] jsonDoublePrint
+     2.38%  libjson-fd.so     [.] jsonNumCommand.part.0
+     1.98%  valkey-server     [.] processCommand
+     1.57%  libc.so.6         [.] __GI___memcpy_sve
+     1.57%  valkey-server     [.] objectGetVal
+     1.51%  libjson-fd.so     [.] jsonDoubleParse
+     1.40%  valkey-server     [.] lookupKey
+     1.32%  libjson-fd.so     [.] mutSetScalar
+     1.23%  libjson-fd.so     [.] packedMember.constprop.0
+     1.20%  valkey-server     [.] _addReplyToBufferOrList
+     1.15%  libc.so.6         [.] __memchr_generic
+     1.15%  valkey-server     [.] addKeysToIncrFindBatch
+     1.10%  valkey-server     [.] ustime
+     1.08%  valkey-server     [.] commitDeferredReplyBuffer
+     1.04%  valkey-server     [.] commandlogPushEntryIfNeeded.lto_priv.0
+     1.03%  libjson-fd.so     [.] jsonObjectGetById
+     1.03%  libjson-fd.so     [.] jsonPathEval
+     0.99%  valkey-server     [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     0.89%  valkey-server     [.] siphash
+     0.88%  valkey-server     [.] lookupCommandLogic
+     0.85%  valkey-server     [.] moduleFireCommandResultEvent
+     0.83%  libjson-fd.so     [.] lexNumberToken
+     0.83%  valkey-server     [.] hashtableObjectGetKey
+     0.83%  valkey-server     [.] valkey_free
+     0.79%  libc.so.6         [.] __strcasecmp
+     0.79%  libjson-fd.so     [.] jsonSetDouble
+     0.75%  valkey-server     [.] resetClient
+     0.74%  valkey-server     [.] ValkeyModuleCommandDispatcher
+     0.74%  libjson-fd.so     [.] jsonParseNumberArg
+     0.71%  valkey-server     [.] sdswrite
+     0.71%  valkey-server     [.] hdr_record_values
+     0.71%  valkey-server     [.] dictSdsKeyCompare
+     0.70%  valkey-server     [.] _addReplyLongLongWithPrefix.lto_priv.0
+     0.70%  libjson-fd.so     [.] jsonPathCompile
+     0.68%  valkey-server     [.] ACLSelectorCheckCmd.lto_priv.0
+     0.67%  valkey-server     [.] freeClientArgv
+     0.67%  libc.so.6         [.] __GI___memmove_sve
+     0.63%  valkey-server     [.] je_tcache_bin_flush_small
+     0.63%  libjson-fd.so     [.] mutEnd
+     0.63%  valkey-server     [.] siphash_nocase
+     0.61%  valkey-server     [.] notifyKeyspaceEvent
+     0.59%  valkey-server     [.] touchWatchedKey
+     0.55%  libjson-fd.so     [.] jsonWriteQuery
+     0.55%  valkey-server     [.] tryOffloadFreeArgvToIOThreads
+     0.53%  valkey-server     [.] commandProcessed.part.0
+     0.50%  libjson-fd.so     [.] jsonRefType
+     0.47%  valkey-server     [.] VM_StringPtrLen
+     0.47%  valkey-server     [.] moduleCloseKey.lto_priv.0
+     0.46%  valkey-server     [.] bgIteration_isEntryInuse
+     0.46%  valkey-server     [.] zmalloc_usable
+     0.45%  libjson-fd.so     [.] jsonRefDouble
+     0.45%  valkey-server     [.] valkey_malloc
+     0.45%  libjson-fd.so     [.] jsonStatsOnUpdate
+     0.43%  libjson-fd.so     [.] jsonBufAppend
+     0.42%  valkey-server     [.] ACLSelectorIteratorNext.part.0.lto_priv.0
+     0.42%  libjson-fd.so     [.] siteResolve.isra.0
+     0.41%  valkey-server     [.] tcache_bin_flush_edatas_lookup.constprop.0

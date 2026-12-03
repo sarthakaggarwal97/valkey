@@ -1,0 +1,20 @@
+op get-records  tag builtin  server /dev/shm/jw/fd-fast/src/valkey-server  module None
+stat window: usec_per_call 11338.0  calls 246  failed 0
+  instructions:u               84322855.5 per call
+  cycles:u                     19394464.8 per call
+  br_mis_pred_retired:u           71178.3 per call
+  l1d_cache_refill:u             248200.4 per call
+  l1i_cache_refill:u              10291.8 per call
+  stall_frontend:u              1008113.5 per call
+  stall_backend:u               6185122.1 per call
+  stall_backend_mem:u            111152.7 per call
+record window: usec_per_call 11784.3  calls 245  failed 0
+-- by dso
+    92.01%  valkey-server   
+     4.77%  [unknown]       
+     3.19%  libc.so.6       
+-- by dso,sym
+    86.28%  valkey-server     [.] serPackedCompact
+     4.83%  valkey-server     [.] jsonSerialize
+     4.71%  [unknown]         [k] 0xffff800008be9440
+     3.01%  libc.so.6         [.] __GI___memcpy_sve

@@ -1,0 +1,62 @@
+op get-profile  tag rust  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rs/libvalkey_json_rs_v3_final.so
+stat window: usec_per_call 0.79  calls 1761000  failed 0
+  instructions:u                   9524.2 per call
+  cycles:u                         3074.8 per call
+  br_mis_pred_retired:u              10.8 per call
+  l1d_cache_refill:u                 37.3 per call
+  l1i_cache_refill:u                 33.5 per call
+  stall_frontend:u                  413.9 per call
+  stall_backend:u                   509.8 per call
+  stall_backend_mem:u                96.7 per call
+record window: usec_per_call 0.89  calls 1932900  failed 0
+-- by dso
+    49.79%  valkey-server                
+    46.13%  libvalkey_json_rs_v3_final.so
+     3.91%  libc.so.6                    
+-- by dso,sym
+    26.72%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::read::ser_packed
+     5.07%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::num::print_dec
+     4.75%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::cmds::append_get
+     4.52%  valkey-server                  [.] je_malloc_usable_size
+     3.10%  valkey-server                  [.] call
+     3.05%  valkey-server                  [.] processInputBuffer
+     2.79%  valkey-server                  [.] findBucket.lto_priv.0
+     2.66%  valkey-server                  [.] VM_ModuleTypeGetType
+     2.58%  libc.so.6                      [.] __GI___memcpy_sve
+     1.96%  valkey-server                  [.] je_sdallocx
+     1.83%  valkey-server                  [.] parseMultibulk
+     1.79%  valkey-server                  [.] je_malloc
+     1.74%  valkey-server                  [.] processCommand
+     1.69%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::cmds::json_get
+     1.51%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::read::write_scalar
+     1.20%  libvalkey_json_rs_v3_final.so  [.] <valkey_json_rs_v3::path::Ev>::walk
+     1.20%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::format::pk_skip
+     1.09%  valkey-server                  [.] ustime
+     1.07%  valkey-server                  [.] _addReplyPayloadToList.lto_priv.0
+     1.07%  valkey-server                  [.] lookupKey
+     1.05%  valkey-server                  [.] _addReplyToBufferOrList
+     1.04%  libvalkey_json_rs_v3_final.so  [.] <valkey_json_rs_v3::cmds::Query as core::ops::drop::Drop>::drop
+     0.96%  valkey-server                  [.] commandlogPushEntryIfNeeded.lto_priv.0
+     0.89%  valkey-server                  [.] siphash
+     0.86%  valkey-server                  [.] ValkeyModuleCommandDispatcher
+     0.86%  valkey-server                  [.] addKeysToIncrFindBatch
+     0.78%  valkey-server                  [.] resetClient
+     0.76%  valkey-server                  [.] lookupCommandLogic
+     0.74%  valkey-server                  [.] hashtableObjectGetKey
+     0.72%  valkey-server                  [.] ull2string
+     0.66%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::path::eval
+     0.64%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::num::print_i64
+     0.63%  valkey-server                  [.] ACLSelectorIteratorNext.part.0.lto_priv.0
+     0.62%  valkey-server                  [.] commitDeferredReplyBuffer
+     0.61%  valkey-server                  [.] hdr_record_values
+     0.59%  valkey-server                  [.] freeClientArgv
+     0.57%  valkey-server                  [.] afterCommand
+     0.54%  valkey-server                  [.] dictSdsKeyCompare
+     0.53%  libvalkey_json_rs_v3_final.so  [.] valkey_json_rs_v3::read::packed_scalar
+     0.51%  valkey-server                  [.] objectGetVal
+     0.50%  valkey-server                  [.] ACLSelectorCheckCmd.lto_priv.0
+     0.49%  valkey-server                  [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     0.48%  valkey-server                  [.] _addReplyLongLongWithPrefix.lto_priv.0
+     0.44%  libc.so.6                      [.] __strcasecmp
+     0.41%  valkey-server                  [.] valkey_free
+     0.40%  valkey-server                  [.] throttle_throttleClientIfNeeded

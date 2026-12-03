@@ -1,0 +1,83 @@
+op incr-ints  tag builtin  server /dev/shm/jw/fd-fast/src/valkey-server  module None
+stat window: usec_per_call 0.48  calls 1934300  failed 0
+  instructions:u                   7876.1 per call
+  cycles:u                         2516.5 per call
+  br_mis_pred_retired:u               4.3 per call
+  l1d_cache_refill:u                 17.2 per call
+  l1i_cache_refill:u                 41.0 per call
+  stall_frontend:u                  446.3 per call
+  stall_backend:u                   262.2 per call
+  stall_backend_mem:u                 7.8 per call
+record window: usec_per_call 0.54  calls 2149200  failed 0
+-- by dso
+    94.31%  valkey-server   
+     5.57%  libc.so.6       
+-- by dso,sym
+     7.48%  valkey-server     [.] je_malloc_usable_size
+     4.79%  valkey-server     [.] jsonPathCompile
+     4.67%  valkey-server     [.] parseMultibulk
+     3.62%  valkey-server     [.] je_malloc
+     3.36%  valkey-server     [.] findBucket.lto_priv.0
+     3.14%  valkey-server     [.] call
+     3.05%  valkey-server     [.] je_sdallocx
+     2.78%  valkey-server     [.] jsonRefInt
+     2.18%  valkey-server     [.] processInputBuffer
+     2.10%  valkey-server     [.] jsonNumCommand.part.0
+     2.03%  libc.so.6         [.] __GI___memcpy_sve
+     1.92%  valkey-server     [.] processCommand
+     1.81%  valkey-server     [.] objectGetVal
+     1.71%  valkey-server     [.] jsonPathEval
+     1.70%  valkey-server     [.] lookupKey
+     1.67%  valkey-server     [.] _addReplyToBufferOrList
+     1.66%  libc.so.6         [.] __memchr_generic
+     1.64%  valkey-server     [.] jsonInt64Print
+     1.51%  valkey-server     [.] compileInto.constprop.0
+     1.42%  valkey-server     [.] commitDeferredReplyBuffer
+     1.34%  valkey-server     [.] ustime
+     1.24%  valkey-server     [.] addKeysToIncrFindBatch
+     1.22%  valkey-server     [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     1.20%  valkey-server     [.] commandlogPushEntryIfNeeded.lto_priv.0
+     1.07%  valkey-server     [.] moduleFireCommandResultEvent
+     1.06%  valkey-server     [.] ValkeyModuleCommandDispatcher
+     1.02%  valkey-server     [.] freeClientArgv
+     1.02%  valkey-server     [.] valkey_free
+     1.01%  valkey-server     [.] newStep
+     0.92%  libc.so.6         [.] __strcasecmp
+     0.89%  valkey-server     [.] hdr_record_values
+     0.86%  valkey-server     [.] resetClient
+     0.82%  valkey-server     [.] siphash_nocase
+     0.82%  valkey-server     [.] sdswrite
+     0.79%  valkey-server     [.] getMonotonicUs_aarch64.lto_priv.0
+     0.75%  valkey-server     [.] jsonWriteQuery
+     0.74%  valkey-server     [.] jsonParseNumberArg
+     0.74%  valkey-server     [.] dictSdsKeyCompare
+     0.73%  valkey-server     [.] siphash
+     0.72%  valkey-server     [.] _addReplyLongLongWithPrefix.lto_priv.0
+     0.71%  valkey-server     [.] throttle_throttleClientIfNeeded
+     0.66%  valkey-server     [.] touchWatchedKey
+     0.65%  valkey-server     [.] hashtableObjectGetKey
+     0.63%  valkey-server     [.] addReplyBulkCBuffer
+     0.63%  valkey-server     [.] lookupCommandLogic
+     0.63%  valkey-server     [.] notifyKeyspaceEvent
+     0.60%  valkey-server     [.] ACLSelectorIteratorNext.part.0.lto_priv.0
+     0.59%  valkey-server     [.] jsonBufAppend
+     0.58%  valkey-server     [.] get_bucket_index
+     0.58%  valkey-server     [.] zmalloc_usable
+     0.58%  valkey-server     [.] commandProcessed.part.0
+     0.58%  valkey-server     [.] bgIteration_isEntryInuse
+     0.57%  valkey-server     [.] alsoPropagate.constprop.0
+     0.57%  valkey-server     [.] jsonStatsOnUpdate
+     0.55%  valkey-server     [.] tryOffloadFreeArgvToIOThreads
+     0.52%  valkey-server     [.] VM_StringPtrLen
+     0.52%  valkey-server     [.] je_tcache_bin_flush_small
+     0.49%  valkey-server     [.] VM_NotifyKeyspaceEvent
+     0.48%  valkey-server     [.] ACLSelectorCheckCmd.lto_priv.0
+     0.45%  valkey-server     [.] jsonArrayGet
+     0.45%  valkey-server     [.] moduleCloseKey.lto_priv.0
+     0.44%  valkey-server     [.] jsonDocRoot
+     0.43%  valkey-server     [.] je_arena_cache_bin_fill_small
+     0.42%  valkey-server     [.] afterCommand
+     0.42%  valkey-server     [.] getCommandFlags
+     0.41%  valkey-server     [.] sdsHashConfigurableSeed
+     0.40%  valkey-server     [.] valkey_malloc
+     0.40%  valkey-server     [.] VM_OpenKey

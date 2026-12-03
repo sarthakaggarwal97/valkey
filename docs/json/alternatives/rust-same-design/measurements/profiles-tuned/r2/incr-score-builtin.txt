@@ -1,0 +1,82 @@
+op incr-score  tag builtin  server /dev/shm/jw/fd-fast/src/valkey-server  module None
+stat window: usec_per_call 0.6  calls 1867900  failed 0
+  instructions:u                   8588.6 per call
+  cycles:u                         2901.3 per call
+  br_mis_pred_retired:u               8.4 per call
+  l1d_cache_refill:u                 13.4 per call
+  l1i_cache_refill:u                 44.6 per call
+  stall_frontend:u                  467.1 per call
+  stall_backend:u                   375.7 per call
+  stall_backend_mem:u                90.4 per call
+record window: usec_per_call 0.68  calls 2082200  failed 0
+-- by dso
+    94.85%  valkey-server   
+     5.06%  libc.so.6       
+-- by dso,sym
+     7.28%  valkey-server     [.] je_malloc_usable_size
+     4.19%  valkey-server     [.] doubleToDecimal
+     3.88%  valkey-server     [.] parseMultibulk
+     3.49%  valkey-server     [.] je_malloc
+     3.48%  valkey-server     [.] processInputBuffer
+     3.34%  valkey-server     [.] findBucket.lto_priv.0
+     3.33%  valkey-server     [.] jsonDocRoot
+     2.83%  valkey-server     [.] je_sdallocx
+     2.69%  valkey-server     [.] call
+     2.53%  valkey-server     [.] jsonNumCommand.part.0
+     2.51%  valkey-server     [.] jsonDoublePrint
+     2.35%  valkey-server     [.] VM_ModuleTypeGetType
+     1.78%  valkey-server     [.] objectGetVal
+     1.68%  libc.so.6         [.] __GI___memcpy_sve
+     1.61%  valkey-server     [.] processCommand
+     1.39%  valkey-server     [.] lookupKey
+     1.39%  valkey-server     [.] mutSetScalar
+     1.37%  valkey-server     [.] packedMember.constprop.0
+     1.33%  valkey-server     [.] _addReplyToBufferOrList
+     1.30%  valkey-server     [.] jsonDoubleParse
+     1.16%  valkey-server     [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     1.12%  valkey-server     [.] jsonObjectGetById
+     1.12%  valkey-server     [.] ustime
+     1.04%  libc.so.6         [.] __memchr_generic
+     1.04%  valkey-server     [.] jsonPathEval
+     1.01%  valkey-server     [.] freeClientArgv
+     1.01%  valkey-server     [.] commandlogPushEntryIfNeeded.lto_priv.0
+     1.00%  valkey-server     [.] lexNumberToken
+     0.96%  valkey-server     [.] commitDeferredReplyBuffer
+     0.94%  valkey-server     [.] addKeysToIncrFindBatch
+     0.92%  valkey-server     [.] siphash
+     0.89%  valkey-server     [.] resetClient
+     0.88%  valkey-server     [.] moduleFireCommandResultEvent
+     0.87%  valkey-server     [.] ValkeyModuleCommandDispatcher
+     0.85%  valkey-server     [.] mutEnd
+     0.82%  valkey-server     [.] sdswrite
+     0.76%  libc.so.6         [.] __GI___memmove_sve
+     0.76%  valkey-server     [.] valkey_free
+     0.75%  libc.so.6         [.] __strcasecmp
+     0.75%  valkey-server     [.] hashtableObjectGetKey
+     0.72%  valkey-server     [.] jsonSetDouble
+     0.70%  valkey-server     [.] jsonParseNumberArg
+     0.70%  valkey-server     [.] siphash_nocase
+     0.69%  valkey-server     [.] jsonPathCompile
+     0.68%  valkey-server     [.] dictSdsKeyCompare
+     0.65%  valkey-server     [.] throttle_throttleClientIfNeeded
+     0.63%  valkey-server     [.] touchWatchedKey
+     0.61%  valkey-server     [.] jsonBufAppend
+     0.61%  valkey-server     [.] hdr_record_values
+     0.61%  valkey-server     [.] je_tcache_bin_flush_small
+     0.58%  valkey-server     [.] notifyKeyspaceEvent
+     0.58%  valkey-server     [.] siteResolve.isra.0
+     0.57%  valkey-server     [.] zmalloc_usable
+     0.55%  valkey-server     [.] _addReplyLongLongWithPrefix.lto_priv.0
+     0.53%  valkey-server     [.] get_bucket_index
+     0.53%  valkey-server     [.] jsonStatsOnUpdate
+     0.52%  valkey-server     [.] afterCommand
+     0.50%  valkey-server     [.] jsonRefType
+     0.48%  valkey-server     [.] getMonotonicUs_aarch64.lto_priv.0
+     0.47%  valkey-server     [.] ACLSelectorCheckCmd.lto_priv.0
+     0.46%  valkey-server     [.] lookupCommandLogic
+     0.46%  valkey-server     [.] ACLSelectorIteratorNext.part.0.lto_priv.0
+     0.45%  valkey-server     [.] VM_StringPtrLen
+     0.45%  valkey-server     [.] jsonWriteQuery
+     0.42%  valkey-server     [.] decrRefCount.part.0
+     0.42%  valkey-server     [.] pthread_self@plt
+     0.42%  valkey-server     [.] alsoPropagate.constprop.0

@@ -1,0 +1,59 @@
+op get-order  tag cso  server /dev/shm/jw/ref/src/valkey-server  module /dev/shm/jw/rp2/libjson-fd.so
+stat window: usec_per_call 0.79  calls 1722500  failed 0
+  instructions:u                  10311.2 per call
+  cycles:u                         3044.0 per call
+  br_mis_pred_retired:u              14.1 per call
+  l1d_cache_refill:u                 31.7 per call
+  l1i_cache_refill:u                 16.3 per call
+  stall_frontend:u                  370.9 per call
+  stall_backend:u                   523.0 per call
+  stall_backend_mem:u                72.4 per call
+record window: usec_per_call 0.9  calls 1916500  failed 0
+-- by dso
+    51.12%  valkey-server   
+    44.85%  libjson-fd.so   
+     3.96%  libc.so.6       
+-- by dso,sym
+    37.03%  libjson-fd.so     [.] serPackedCompact
+     4.50%  valkey-server     [.] je_malloc_usable_size
+     3.92%  libjson-fd.so     [.] jsonDocRoot
+     3.36%  valkey-server     [.] processInputBuffer
+     2.93%  valkey-server     [.] findBucket.lto_priv.0
+     2.83%  valkey-server     [.] VM_ModuleTypeGetType
+     2.76%  valkey-server     [.] call
+     2.47%  libc.so.6         [.] __GI___memcpy_sve
+     2.12%  valkey-server     [.] je_sdallocx
+     1.91%  valkey-server     [.] je_malloc
+     1.72%  valkey-server     [.] parseMultibulk
+     1.48%  valkey-server     [.] processCommand
+     1.26%  valkey-server     [.] _addReplyToBufferOrList
+     1.21%  valkey-server     [.] _addReplyPayloadToList.lto_priv.0
+     1.13%  valkey-server     [.] ustime
+     1.09%  valkey-server     [.] lookupKey
+     0.98%  valkey-server     [.] addKeysToIncrFindBatch
+     0.92%  valkey-server     [.] commandlogPushEntryIfNeeded.lto_priv.0
+     0.90%  libjson-fd.so     [.] jsonGetCommand
+     0.86%  valkey-server     [.] ValkeyModuleCommandDispatcher
+     0.86%  valkey-server     [.] hashtableObjectGetKey
+     0.77%  valkey-server     [.] siphash
+     0.76%  valkey-server     [.] ull2string
+     0.76%  valkey-server     [.] lookupCommandLogic
+     0.72%  valkey-server     [.] resetClient
+     0.61%  valkey-server     [.] addReplyBulkCBuffer
+     0.60%  valkey-server     [.] freeClientArgv
+     0.60%  valkey-server     [.] dictSdsKeyCompare
+     0.60%  valkey-server     [.] throttle_throttleClientIfNeeded
+     0.59%  valkey-server     [.] commitDeferredReplyBuffer
+     0.57%  valkey-server     [.] objectGetVal
+     0.56%  libjson-fd.so     [.] jsonPathEval
+     0.54%  libc.so.6         [.] __strcasecmp
+     0.54%  valkey-server     [.] hdr_record_values
+     0.52%  valkey-server     [.] ACLSelectorCheckCmd.lto_priv.0
+     0.52%  valkey-server     [.] createEmbeddedStringObjectWithKeyAndExpire.lto_priv.0
+     0.48%  valkey-server     [.] _addReplyLongLongWithPrefix.lto_priv.0
+     0.48%  libjson-fd.so     [.] jsonPathCompile
+     0.47%  valkey-server     [.] valkey_free
+     0.44%  libc.so.6         [.] __memchr_generic
+     0.42%  valkey-server     [.] afterCommand
+     0.42%  valkey-server     [.] sdsHashConfigurableSeed
+     0.41%  valkey-server     [.] ACLSelectorIteratorNext.part.0.lto_priv.0
