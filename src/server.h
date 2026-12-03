@@ -993,6 +993,10 @@ typedef struct serverDb {
         long long avg_ttl;    /* Average TTL, just for stats */
         unsigned long cursor; /* Cursor of the active expire cycle. */
     } expiry[ACTIVE_EXPIRY_TYPE_COUNT];
+    unsigned long long type_count[OBJ_TYPE_MAX]; /* Number of keys of each object type in 'keys',
+                                                  * without the keys of importing slots */
+    dict *importing_type_count;                  /* The same counts for each importing slot that has
+                                                  * had keys, by slot. NULL until there is one. */
 } serverDb;
 
 /* forward declaration for functions ctx */
@@ -4108,6 +4112,8 @@ int parseFlushCommandFlags(client *c, int *flags);
 int parseFlushCommandFlagsOrReply(client *c, int *flags);
 void flushAllDataAndResetRDB(int flags);
 long long dbTotalServerKeyCount(void);
+sds genKeystatsInfoString(sds info);
+void dbMergeImportingTypeCount(serverDb *db, int slot);
 serverDb *initTempDb(int id);
 void discardTempDb(serverDb **tempDb);
 int selectDb(client *c, int id);

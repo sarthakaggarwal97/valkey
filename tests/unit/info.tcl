@@ -823,3 +823,192 @@ start_server {tags {"info" "external:skip"} overrides {save "" forkless-infrastr
         waitForBgsave r
     }
 }
+
+start_server {tags {"info"}} {
+    test {keystats: number of keys of each type} {
+        r flushall
+        # A different number of keys for each type, all in one database.
+        set expected {string 6 list 5 set 4 zset 3 hash 2 stream 1}
+        foreach {type count} $expected {
+            for {set j 0} {$j < $count} {incr j} {
+                switch $type {
+                    string {r set ${type}:$j v}
+                    list {r rpush ${type}:$j v}
+                    set {r sadd ${type}:$j v}
+                    zset {r zadd ${type}:$j 1 v}
+                    hash {r hset ${type}:$j f v}
+                    stream {r xadd ${type}:$j * f v}
+                }
+            }
+        }
+
+        set info [r info keystats]
+        foreach {type count} $expected {
+            assert_equal $count [getInfoProperty $info ${type}_count] "${type}_count"
+        }
+    }
+
+    test {keystats: counts follow deleted and overwritten keys} {
+        r flushall
+        foreach key {string:0 string:1 string:2} {r set $key v}
+        foreach key {list:0 list:1 list:2} {r rpush $key v}
+        foreach key {set:0 set:1} {r sadd $key v}
+
+        r del string:0
+        r del string:1
+        # SET over a list turns the key into a string.
+        r set list:0 v
+        # Removing the last member deletes the set.
+        r srem set:0 v
+
+        set info [r info keystats]
+        assert_equal 2 [getInfoProperty $info string_count] "string_count"
+        assert_equal 2 [getInfoProperty $info list_count] "list_count"
+        assert_equal 1 [getInfoProperty $info set_count] "set_count"
+    }
+
+    test {keystats: counts are totals over all databases and follow FLUSHDB and SWAPDB} {
+        r flushall
+        r select 0
+        r set string:0 v
+        r rpush list:0 v
+        r select 1
+        r set string:1 v
+
+        set info [r info keystats]
+        assert_equal 2 [getInfoProperty $info string_count] "string_count"
+        assert_equal 1 [getInfoProperty $info list_count] "list_count"
+
+        # The swap moves the keys of database 0 to database 2, which is then flushed.
+        r swapdb 0 2
+        r select 2
+        r flushdb
+
+        set info [r info keystats]
+        assert_equal 1 [getInfoProperty $info string_count] "string_count"
+        assert_equal 0 [getInfoProperty $info list_count] "list_count"
+
+        r select 9
+    } {OK} {singledb:skip cluster:skip}
+
+    test {keystats: counts are the same after the dataset is reloaded} {
+        r flushall
+        r set string:0 v
+        r rpush list:0 v
+        r hset hash:0 f v
+        r debug reload
+
+        set info [r info keystats]
+        assert_equal 1 [getInfoProperty $info string_count] "string_count"
+        assert_equal 1 [getInfoProperty $info list_count] "list_count"
+        assert_equal 1 [getInfoProperty $info hash_count] "hash_count"
+    } {} {needs:debug}
+
+    test {keystats: section is in INFO ALL and EVERYTHING, not in the default sections} {
+        assert_match "*# Keystats*" [r info all]
+        assert_match "*# Keystats*" [r info everything]
+        assert_no_match "*# Keystats*" [r info]
+        assert_no_match "*# Keystats*" [r info default]
+    }
+}
+
+start_cluster 3 0 {tags {logreqres:skip external:skip cluster network}} {
+    test {keystats: keys of a slot that is still being imported are not counted} {
+        # Node 2 owns slot 16383, which is the slot of this hash tag.
+        set tag "{6ZJ}"
+        foreach j {0 1 2} {R 2 set ${tag}:string:$j v}
+        foreach j {0 1} {R 2 rpush ${tag}:list:$j v}
+
+        set info [R 2 info keystats]
+        assert_equal 3 [getInfoProperty $info string_count] "string_count of the source"
+        assert_equal 2 [getInfoProperty $info list_count] "list_count of the source"
+
+        # Hold the migration after the snapshot is delivered: node 0 then has
+        # the keys of the slot, but does not own the slot.
+        foreach idx {0 1 2} {
+            assert_equal OK [R $idx debug slotmigration prevent-pause 1]
+        }
+        assert_equal OK [R 2 cluster migrateslots slotsrange 16383 16383 node [R 0 cluster myid]]
+        wait_for_condition 100 100 {
+            [dict get [lindex [R 2 cluster getslotmigrations] 0] state] eq "waiting-to-pause"
+        } else {
+            fail "The export did not reach waiting-to-pause: [R 2 cluster getslotmigrations]"
+        }
+        wait_for_condition 100 100 {
+            [R 0 cluster countkeysinslot 16383] == 5
+        } else {
+            fail "Node 0 did not receive the 5 keys of the slot: [R 0 cluster countkeysinslot 16383]"
+        }
+
+        # The keys are not in the keyspace of node 0 until it owns the slot.
+        assert_equal 0 [R 0 dbsize]
+        assert_equal {} [R 0 keys *]
+        set info [R 0 info keystats]
+        assert_equal 0 [getInfoProperty $info string_count] "string_count of the target during the import"
+        assert_equal 0 [getInfoProperty $info list_count] "list_count of the target during the import"
+
+        # Once the import completes the keys are in the keyspace and counted.
+        foreach idx {0 1 2} {
+            assert_equal OK [R $idx debug slotmigration prevent-pause 0]
+        }
+        wait_for_condition 100 100 {
+            [R 0 dbsize] == 5
+        } else {
+            fail "The import did not complete: [R 0 cluster getslotmigrations]"
+        }
+        set info [R 0 info keystats]
+        assert_equal 3 [getInfoProperty $info string_count] "string_count of the target after the import"
+        assert_equal 2 [getInfoProperty $info list_count] "list_count of the target after the import"
+    }
+
+    test {keystats: keys of an import in progress are not counted when another import ends} {
+        # Node 1 owns slot 5462 and node 2 owns slot 16382, which are the slots
+        # of these hash tags.
+        set tag1 "{450}"
+        set tag2 "{4oi}"
+        foreach j {0 1} {R 1 hset ${tag1}:hash:$j f v}
+        foreach j {0 1 2 3} {R 2 sadd ${tag2}:set:$j v}
+
+        set dbsize [R 0 dbsize]
+        set info [R 0 info keystats]
+        set hash_count [getInfoProperty $info hash_count]
+        set set_count [getInfoProperty $info set_count]
+
+        # Hold both migrations after their snapshots are delivered to node 0.
+        foreach idx {1 2} {
+            assert_equal OK [R $idx debug slotmigration prevent-pause 1]
+        }
+        assert_equal OK [R 1 cluster migrateslots slotsrange 5462 5462 node [R 0 cluster myid]]
+        assert_equal OK [R 2 cluster migrateslots slotsrange 16382 16382 node [R 0 cluster myid]]
+        wait_for_condition 100 100 {
+            [R 0 cluster countkeysinslot 5462] == 2 &&
+            [R 0 cluster countkeysinslot 16382] == 4
+        } else {
+            fail "Node 0 did not receive the keys of both slots: [R 0 cluster countkeysinslot 5462] and [R 0 cluster countkeysinslot 16382]"
+        }
+
+        # The import of slot 5462 completes while the other one is held.
+        assert_equal OK [R 1 debug slotmigration prevent-pause 0]
+        wait_for_condition 100 100 {
+            [R 0 dbsize] == $dbsize + 2
+        } else {
+            fail "The import of slot 5462 did not complete: [R 0 cluster getslotmigrations]"
+        }
+        set info [R 0 info keystats]
+        assert_equal [expr {$hash_count + 2}] [getInfoProperty $info hash_count] "hash_count after the import of slot 5462"
+        assert_equal $set_count [getInfoProperty $info set_count] "set_count during the import of slot 16382"
+
+        # The keys of a cancelled import are deleted without having been counted.
+        assert_equal OK [R 2 cluster cancelslotmigrations]
+        wait_for_condition 100 100 {
+            [R 0 cluster countkeysinslot 16382] == 0
+        } else {
+            fail "Node 0 did not delete the keys of slot 16382: [R 0 cluster getslotmigrations]"
+        }
+        set info [R 0 info keystats]
+        assert_equal [expr {$hash_count + 2}] [getInfoProperty $info hash_count] "hash_count after the cancelled import"
+        assert_equal $set_count [getInfoProperty $info set_count] "set_count after the cancelled import"
+
+        assert_equal OK [R 2 debug slotmigration prevent-pause 0]
+    }
+}
