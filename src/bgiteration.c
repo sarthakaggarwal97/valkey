@@ -1844,6 +1844,23 @@ static bool isDbSignificant(int dbid) {
 }
 
 
+/* Removes the entries of a DB from an iterator's early_iterate_entries.  Invoked BEFORE the DB is
+ * flushed, as the flush frees the entries without calling bgIteration_keyDelete.  A pointer left
+ * in the set would match an unrelated entry which is allocated later at the same address.
+ * The set is keyed by pointer and its entries are not dereferenced, so the DB is walked instead
+ * (including the importing slots, which are flushed too). */
+static void removeDbFromEarlyIterateEntries(bgIterator *it, int dbid) {
+    if (server.db[dbid] == NULL || hashtableSize(it->early_iterate_entries) == 0) return;
+
+    kvstoreIterator *kvs_it = kvstoreIteratorInit(server.db[dbid]->keys, HASHTABLE_ITER_INCLUDE_IMPORTING);
+    void *de;
+    while (kvstoreIteratorNext(kvs_it, &de)) {
+        hashtableDelete(it->early_iterate_entries, de);
+    }
+    kvstoreIteratorRelease(kvs_it);
+}
+
+
 static void handleFlushdb(int dbid) {
     // Invoked BEFORE the actual flush.  -1 indicates FLUSHALL.
     bool should_abort_iterators = (dbid == -1 || isDbSignificant(dbid));
@@ -1866,6 +1883,9 @@ static void handleFlushdb(int dbid) {
              * iteration, knowing that a replication client will also receive the FLUSHDB on the
              * replication stream.  There's no need to worry about the items themselves.  Since
              * we've incremented the refcount, the items still in queue won't be physically deleted. */
+
+            // The iterator continues, so it must stop tracking the entries which the flush frees
+            removeDbFromEarlyIterateEntries(it, dbid);
 
             // Send a flushdb event to notify the client
             if (BGITERATION_DEBUG) {
