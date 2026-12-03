@@ -1,5 +1,5 @@
 import sys
-W, H = 920, 924
+W, H = 920, 948
 B = 26          # pixels per byte in the block
 X0 = 40
 LOOP = 30.0     # seconds per loop of the animated version
@@ -151,7 +151,7 @@ def build(animated):
 
     # 4. a read
     y = 548
-    step(d, 4, y, 'A read skips what it does not need', 13.5)
+    step(d, 4, y, 'A read still goes straight to the value', 13.5)
     d.a('<text class="m" x="54" y="%d">JSON.GET user:1 $.tags[1]</text>' % (y + 32))
     by = y + 80
     block(d, by, dim=(2, 4, 7), sizes=False)
@@ -161,21 +161,22 @@ def build(animated):
     hop(d, cell_x(7) + 6, cell_x(8) + 14, by, 17.2)             # over "admin"
     d.a('<g%s><rect class="hi" x="%d" y="%d" width="%d" height="34" rx="3"/>' % (d.at(18.2), cell_x(8), by, 4 * B))
     d.a('<text class="reply" x="%d" y="%d">→  ["dev"]</text></g>' % (cell_x(8) + 4 * B + 14, by + 22))
-    d.a('<g%s><text class="s" x="54" y="%d">Each value records its own length, so the read steps over name and age, enters tags, '
-        'steps over "admin" and stops at "dev".</text></g>' % (d.at(13.5), by + 74))
+    d.a('<g%s><text class="s" x="54" y="%d">valkey-json reaches "dev" by following pointers. Here each value records its own length instead,</text>'
+        '<text class="s" x="54" y="%d">so the read steps over name and age, enters tags, steps over "admin" and stops at "dev".</text></g>'
+        % (d.at(13.5), by + 74, by + 94))
 
     # 5. an update
-    y = 744
-    step(d, 5, y, 'An update changes the bytes where they are', 21.0)
+    y = 768
+    step(d, 5, y, 'An update still changes only the bytes it needs', 21.0)
     d.a('<text class="m" x="54" y="%d">JSON.NUMINCRBY user:1 $.age 1</text>' % (y + 32))
     by = y + 62
     block(d, by, dim=(0, 1, 2, 5, 6, 7, 8), relabel={4: '37'}, sizes=False)
     d.a('</g>')
     d.a('<g%s><rect class="hi" x="%d" y="%d" width="%d" height="34" rx="3"/>' % (d.at(22.5), cell_x(4), by, 2 * B))
     d.a('<text class="reply" x="%d" y="%d">→  [37]</text></g>' % (cell_x(8) + 4 * B + 14, by + 22))
-    d.a('<g%s><text class="s" x="54" y="%d">37 fits in the same two bytes as 36, so they are overwritten in place. '
-        'Nothing else moves and nothing is allocated.</text>'
-        '<text class="s" x="54" y="%d">A value that needs more room shifts the bytes after it.</text></g>' % (d.at(21.0), by + 74, by + 94))
+    d.a('<g%s><text class="s" x="54" y="%d">37 fits in the same two bytes as 36, so they are overwritten in place, as valkey-json overwrites its node.</text>'
+        '<text class="s" x="54" y="%d">Nothing else moves and nothing is allocated. A value that needs more room shifts the bytes after it.</text></g>'
+        % (d.at(21.0), by + 74, by + 94))
     return d.out()
 
 open('walkthrough.svg', 'w').write(build(False))
