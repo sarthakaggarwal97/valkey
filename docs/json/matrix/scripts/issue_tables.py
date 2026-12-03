@@ -43,7 +43,7 @@ GROUPS = [("", "Small documents: a session (307 bytes), a user profile (596 byte
           ("ints100k: ", "An array of 100,000 integers (1 MB)"),
           ("str10k: ", "An array of 10,000 short strings (135 KB)")]
 names = [n for n in MOD if not n.startswith("core: ")]
-BACKGROUND = "Not a like-for-like speed: Built-in JSON and the Rust port free the memory afterward on a background thread"
+BACKGROUND = "Not like-for-like: Built-in JSON and the Rust port free the memory later on a background thread"
 RENAME = {"add member $.extra": "add field $.extra", "del member $.extra": "del field $.extra", "get $.bio (last member)": "get $.bio (last field)",
           "del key + set profile": "del key", "get .address.city (legacy)": "get .address.city (old path syntax)",
           "records: del key (free)": "del key, time on the main thread", "records: filter price>499": "get $[?(@.price>499)]", "records: get $[50000].name": "get $[n].name"}
@@ -51,7 +51,7 @@ print("<details>\n<summary>All %d operations we measured</summary>\n" % len(name
 print("- Times are `usec_per_call` from `INFO commandstats`, in µs or, for the largest documents, in ms.")
 print("- Sizes in the headings are the size of the JSON text.")
 print("- Operations are named by command and path: `get $.address.city` is `JSON.GET key $.address.city`. Paths under `$.items` are on the order document, and `$[n]` is a different random index on every call.")
-print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two number arrays whole, and one increment in the 100-field object.")
+print("- Optimized valkey-json is faster than Built-in JSON on three operations: reading each of the two arrays of 1,536 numbers whole, and one increment in the 100-field object.")
 print("- Optimized valkey-json (faster code, same layout as valkey-json) and the Rust port (Built-in JSON's design in Rust, as a module) are alternatives described below. The Rust port does not implement every command.")
 print("- valkey-json is its `unstable` branch as of November 2026. Optimized valkey-json is based on the April 2026 branch, which measures within 1% of it.\n")
 for prefix, title in GROUPS:
