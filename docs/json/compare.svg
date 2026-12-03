@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 448" width="920" height="448" style="max-width:100%;height:auto" role="img" aria-label="Optimized valkey-json against Built-in JSON on a 596-byte profile: memory and three commands, with the reason for each">
+<style>
+  .bg{fill:#fcfcfb;stroke:#e4e3df}
+  .t{fill:#0b0b0b;font:600 18px system-ui,-apple-system,Segoe UI,sans-serif}
+  .c{fill:#0b0b0b;font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace}
+  .h{fill:#0b0b0b;font:600 13px system-ui,-apple-system,Segoe UI,sans-serif}
+  .s{fill:#52514e;font:13px system-ui,-apple-system,Segoe UI,sans-serif}
+  .n{fill:#0b0b0b;font:12px system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums}
+  .nb{fill:#0b0b0b;font:600 12px system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums}
+  .xs{fill:#6b6a66;font:11px system-ui,-apple-system,Segoe UI,sans-serif}
+  .b1{fill:#b3b1aa}
+  .b3{fill:#2a78d6}
+  .sep{stroke:#e4e3df;stroke-width:1}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#1a1a19;stroke:#383835}
+    .t,.c,.h,.n,.nb{fill:#f0efec}
+    .s{fill:#c3c2b7}
+    .xs{fill:#a3a29b}
+    .b1{fill:#5f5e5a}
+    .b3{fill:#3987e5}
+    .sep{stroke:#383835}
+  }
+</style>
+<rect class="bg" x=".5" y=".5" width="919" height="447" rx="8"/>
+<text class="t" x="20" y="32">Optimized valkey-json against Built-in JSON, on the 596-byte user profile</text>
+<rect class="b1" x="20" y="50" width="12" height="12" rx="2"/><text class="s" x="38" y="61">valkey-json, optimized (option 1)</text>
+<rect class="b3" x="298" y="50" width="12" height="12" rx="2"/><text class="s" x="316" y="61">Built-in JSON</text>
+<line class="sep" x1="20" y1="82" x2="900" y2="82"/>
+<text class="h" x="20" y="112">Memory per key</text>
+<rect class="b1" x="250" y="100" width="170.0" height="16" rx="2.5"/>
+<text class="n" x="426.0" y="112">1,037 bytes</text>
+<text class="s" x="530" y="113">A tree: 16-byte nodes, an allocation per object and array</text>
+<rect class="b3" x="250" y="130" width="83.0" height="16" rx="2.5"/>
+<text class="nb" x="339.0" y="142">506 bytes</text>
+<text class="s" x="530" y="143">One block: values side by side, 1-byte field IDs</text>
+<line class="sep" x1="20" y1="168" x2="900" y2="168"/>
+<text class="c" x="20" y="198">JSON.GET key $.address.city</text>
+<text class="s" x="20" y="218">one field</text>
+<rect class="b1" x="250" y="186" width="170.0" height="16" rx="2.5"/>
+<text class="n" x="426.0" y="198">0.76 µs</text>
+<text class="s" x="530" y="199">Reads the path text again, compares names as strings</text>
+<rect class="b3" x="250" y="216" width="87.2" height="16" rx="2.5"/>
+<text class="nb" x="343.2" y="228">0.39 µs</text>
+<text class="s" x="530" y="229">Path parsed once and cached, compares field IDs</text>
+<line class="sep" x1="20" y1="254" x2="900" y2="254"/>
+<text class="c" x="20" y="284">JSON.SET key $ &lt;document&gt;</text>
+<text class="s" x="20" y="304">the whole document</text>
+<rect class="b1" x="250" y="272" width="170.0" height="16" rx="2.5"/>
+<text class="n" x="426.0" y="284">5.05 µs</text>
+<text class="s" x="530" y="285">Allocates each object and array, 30% in the name table</text>
+<rect class="b3" x="250" y="302" width="79.1" height="16" rx="2.5"/>
+<text class="nb" x="335.1" y="314">2.35 µs</text>
+<text class="s" x="530" y="315">Writes one block, with a shortcut for repeated field names</text>
+<line class="sep" x1="20" y1="340" x2="900" y2="340"/>
+<text class="c" x="20" y="370">JSON.GET key</text>
+<text class="s" x="20" y="390">the whole document</text>
+<rect class="b1" x="250" y="358" width="170.0" height="16" rx="2.5"/>
+<text class="n" x="426.0" y="370">1.96 µs</text>
+<text class="s" x="530" y="371">Follows pointers between allocations, waits on memory</text>
+<rect class="b3" x="250" y="388" width="60.7" height="16" rx="2.5"/>
+<text class="nb" x="316.7" y="400">0.70 µs</text>
+<text class="s" x="530" y="401">Reads one block in order</text>
+<text class="xs" x="20" y="434">Memory per key and server time per command on AWS Graviton3, median of three runs, as in the chart above.</text>
+</svg>
