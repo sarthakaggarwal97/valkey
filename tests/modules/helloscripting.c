@@ -48,6 +48,10 @@
  * RETURN        # returns the current value on the top of the stack and marks
  *               # the end of the function declaration.
  * ```
+ *
+ * The SELECTDB instruction pops the integer on the top of the stack and
+ * selects that database by calling ValkeyModule_SelectDb() on the context the
+ * function runs with.
  */
 
 /*
@@ -62,6 +66,7 @@ typedef enum HelloInstKind {
     SLEEP,
     CALL,
     RETURN,
+    SELECTDB, // Pops an integer and selects that DB with ValkeyModule_SelectDb.
     _NUM_INSTRUCTIONS, // Not a real instruction.
 } HelloInstKind;
 
@@ -77,6 +82,7 @@ const char *HelloInstKindStr[] = {
     "SLEEP",
     "CALL",
     "RETURN",
+    "SELECTDB",
 };
 
 /*
@@ -311,6 +317,10 @@ static int helloLangParseCode(const char *code,
             ValkeyModule_Assert(currentFunc != NULL);
             currentFunc->num_instructions++;
             break;
+        case SELECTDB:
+            ValkeyModule_Assert(currentFunc != NULL);
+            currentFunc->num_instructions++;
+            break;
         case CALL:
             ValkeyModule_Assert(currentFunc != NULL);
             helloLangParseCall(currentFunc);
@@ -426,6 +436,7 @@ static void helloDebuggerLogCurrentInstr(uint32_t pc, HelloInst *instr) {
         break;
     case SLEEP:
     case RETURN:
+    case SELECTDB:
         msg = ValkeyModule_CreateStringPrintf(NULL, ">>> %3u: %s", pc, HelloInstKindStr[instr->kind]);
         break;
     case FUNCTION:
@@ -524,6 +535,13 @@ static HelloExecutionState executeHelloLangFunction(ValkeyModuleCtx *module_ctx,
         case CALL: {
             const char *cmd_name = instr.param.string;
             executeCallInst(module_ctx, cmd_name, stack, &sp);
+            break;
+        }
+        case SELECTDB: {
+            ValkeyModule_Assert(sp > 0);
+            Value dbVal = stack[--sp];
+            ValkeyModule_Assert(dbVal.type == VALUE_INT);
+            ValkeyModule_SelectDb(module_ctx, (int)dbVal.integer);
             break;
         }
         case RETURN: {
