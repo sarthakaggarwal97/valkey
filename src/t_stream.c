@@ -1829,7 +1829,7 @@ size_t streamReplyWithRange(client *c,
                 int found = raxFind(group->pel, buf, sizeof(buf), &result);
                 serverAssert(found);
                 nack = result;
-                raxRemove(nack->consumer->pel, buf, sizeof(buf), NULL);
+                if (nack->consumer) raxRemove(nack->consumer->pel, buf, sizeof(buf), NULL);
                 /* Update the consumer and NACK metadata. */
                 nack->consumer = consumer;
                 nack->delivery_time = commandTimeSnapshot();
@@ -1905,7 +1905,7 @@ size_t streamReplyWithRangeFromConsumerPEL(client *c,
         } else {
             streamNACK *nack = ri.data;
             nack->delivery_time = commandTimeSnapshot();
-            nack->delivery_count++;
+            if (nack->delivery_count < LLONG_MAX) nack->delivery_count++;
         }
         arraylen++;
     }
@@ -2598,8 +2598,8 @@ void streamFreeNACK(streamNACK *na) {
 }
 
 /* Delete a pending entry from the group PEL and from the PEL of the consumer
- * owning it, freeing the NACK. Returns 1 if entry was pending and was deleted,
- * 0 otherwise leaving both group & individual consumer PEL untouched. */
+ * owning it, freeing the NACK. Returns 1 if entry was pending and was
+ * deleted, 0 otherwise leaving both group & individual consumer PEL untouched. */
 static int streamDeletePELEntry(rax *pel, streamID *id) {
     unsigned char buf[sizeof(streamID)];
     streamEncodeID(buf, id);
@@ -2607,7 +2607,7 @@ static int streamDeletePELEntry(rax *pel, streamID *id) {
     if (!raxFind(pel, buf, sizeof(buf), &result)) return 0;
     streamNACK *nack = result;
     raxRemove(pel, buf, sizeof(buf), NULL);
-    raxRemove(nack->consumer->pel, buf, sizeof(buf), NULL);
+    if (nack->consumer) raxRemove(nack->consumer->pel, buf, sizeof(buf), NULL);
     streamFreeNACK(nack);
     return 1;
 }
@@ -3175,7 +3175,7 @@ void xpendingCommand(client *c) {
             addReplyStreamID(c, &id);
 
             /* Consumer name. */
-            addReplyBulkCBuffer(c, nack->consumer->name, sdslen(nack->consumer->name));
+            addReplyBulkCBuffer(c, nack->consumer ? nack->consumer->name : "", nack->consumer ? sdslen(nack->consumer->name) : 0);
 
             /* Milliseconds elapsed since last delivery. */
             mstime_t elapsed = now - nack->delivery_time;
@@ -3381,6 +3381,8 @@ void xclaimCommand(client *c) {
         if (!streamEntryExists(objectGetVal(o), &id)) {
             /* Clear this entry from the PEL, it no longer exists */
             if (nack != NULL) {
+                /* An entry released by XNACK has no consumer: delete it as if this one owned it. */
+                if (nack->consumer == NULL) nack->consumer = consumer;
                 /* Propagate this change (we are going to delete the NACK). */
                 streamPropagateXCLAIM(c, c->argv[1], group, c->argv[2], c->argv[j], nack);
                 propagate_last_id = 0; /* Will be propagated by XCLAIM itself. */
@@ -3411,7 +3413,8 @@ void xclaimCommand(client *c) {
              *
              * Note that the nack could be created by FORCE, in this
              * case there was no preexisting entry and minidle should
-             * be ignored, but in that case nack->consumer is NULL. */
+             * be ignored, but in that case nack->consumer is NULL.
+             * It is NULL as well after XNACK released the entry. */
             if (nack->consumer && minidle) {
                 mstime_t this_idle = now - nack->delivery_time;
                 if (this_idle < minidle) continue;
@@ -3428,7 +3431,7 @@ void xclaimCommand(client *c) {
              * autoincrement unless JUSTID option provided */
             if (retrycount >= 0) {
                 nack->delivery_count = retrycount;
-            } else if (!justid) {
+            } else if (!justid && nack->delivery_count < LLONG_MAX) {
                 nack->delivery_count++;
             }
             if (nack->consumer != consumer) {
@@ -3572,6 +3575,8 @@ void xautoclaimCommand(client *c) {
 
         /* Item must exist for us to transfer it to another consumer. */
         if (!streamEntryExists(objectGetVal(o), &id)) {
+            /* An entry released by XNACK has no consumer: delete it as if this one owned it. */
+            if (nack->consumer == NULL) nack->consumer = consumer;
             /* Propagate this change (we are going to delete the NACK). */
             robj *idstr = createObjectFromStreamID(&id);
             streamPropagateXCLAIM(c, c->argv[1], group, c->argv[2], idstr, nack);
@@ -3589,7 +3594,9 @@ void xautoclaimCommand(client *c) {
             continue;
         }
 
-        if (minidle) {
+        /* An entry released by XNACK has no consumer, and is claimed
+         * whatever the minimum idle time is, as XCLAIM does. */
+        if (nack->consumer && minidle) {
             mstime_t this_idle = now - nack->delivery_time;
             if (this_idle < minidle) continue;
         }
@@ -3604,7 +3611,7 @@ void xautoclaimCommand(client *c) {
         /* Update the consumer and idle time. */
         nack->delivery_time = now;
         /* Increment the delivery attempts counter unless JUSTID option provided */
-        if (!justid) nack->delivery_count++;
+        if (!justid && nack->delivery_count < LLONG_MAX) nack->delivery_count++;
 
         if (nack->consumer != consumer) {
             /* Add the entry in the new consumer local PEL. */
@@ -3654,6 +3661,91 @@ void xautoclaimCommand(client *c) {
     zfree(deleted_ids);
 
     preventCommandPropagation(c);
+}
+
+/* XNACK <key> <group> <SILENT | FAIL | FATAL> IDS <numids> <id> [<id> ...]
+ *       [RETRYCOUNT <count>] [FORCE]
+ *
+ * Release pending entries from the consumers owning them. The entries stay in
+ * the group PEL with no consumer and no delivery time, so that any consumer
+ * can claim them right away. SILENT decrements the delivery counter, FAIL
+ * keeps it and FATAL sets it to the maximum, unless RETRYCOUNT sets it.
+ * FORCE also creates the PEL entry of an ID that is in the stream but is not
+ * pending, as the AOF rewrite needs. Returns the number of entries released. */
+void xnackCommand(client *c) {
+    char *mode = objectGetVal(c->argv[3]);
+    int silent = !strcasecmp(mode, "SILENT"), fatal = !strcasecmp(mode, "FATAL"), force = 0;
+    long numids;
+    long long retrycount = -1; /* -1 means RETRYCOUNT option not given. */
+
+    if ((!silent && !fatal && strcasecmp(mode, "FAIL")) || strcasecmp(objectGetVal(c->argv[4]), "IDS")) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (getRangeLongFromObjectOrReply(c, c->argv[5], 1, LONG_MAX, &numids, "Number of IDs must be a positive integer") != C_OK) return;
+    if (numids > c->argc - 6) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    /* The options follow the IDs. */
+    for (int j = 6 + numids; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        if (!strcasecmp(opt, "FORCE")) {
+            force = 1;
+        } else if (!strcasecmp(opt, "RETRYCOUNT") && j + 1 < c->argc) {
+            if (getLongLongFromObject(c->argv[++j], &retrycount) != C_OK || retrycount < 0) {
+                addReplyError(c, "Invalid RETRYCOUNT option argument for XNACK");
+                return;
+            }
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+
+    /* Parse the IDs first, so that the command is executed in a "all or nothing" fashion. */
+    streamID static_ids[STREAMID_STATIC_VECTOR_LEN];
+    streamID *ids = static_ids;
+    if (numids > STREAMID_STATIC_VECTOR_LEN) ids = zmalloc(sizeof(streamID) * numids);
+    for (int j = 0; j < numids; j++) {
+        if (streamParseStrictIDOrReply(c, c->argv[6 + j], &ids[j], 0, NULL) != C_OK) goto cleanup;
+    }
+
+    robj *o = lookupKeyWrite(c->db, c->argv[1]);
+    if (checkType(c, o, OBJ_STREAM)) goto cleanup; /* Type error. */
+    /* No key or group? Nothing to release. */
+    streamCG *group = o ? streamLookupCG(objectGetVal(o), objectGetVal(c->argv[2])) : NULL;
+    int released = 0;
+    for (int j = 0; group && j < numids; j++) {
+        unsigned char buf[sizeof(streamID)];
+        streamEncodeID(buf, &ids[j]);
+        void *result = NULL;
+        raxFind(group->pel, buf, sizeof(buf), &result);
+        streamNACK *nack = result;
+        if (nack == NULL) {
+            if (!force || !streamEntryExists(objectGetVal(o), &ids[j])) continue;
+            nack = streamCreateNACK(NULL);
+            nack->delivery_count = 0;
+            raxInsert(group->pel, buf, sizeof(buf), nack, NULL);
+        } else if (nack->consumer) {
+            raxRemove(nack->consumer->pel, buf, sizeof(buf), NULL);
+            nack->consumer = NULL;
+        }
+        nack->delivery_time = 0;
+        if (retrycount >= 0) {
+            nack->delivery_count = retrycount;
+        } else if (fatal) {
+            nack->delivery_count = LLONG_MAX;
+        } else if (silent && nack->delivery_count > 0) {
+            nack->delivery_count--;
+        }
+        released++;
+        server.dirty++;
+    }
+    if (released) signalModifiedKey(c, c->db, c->argv[1]);
+    addReplyLongLong(c, released);
+cleanup:
+    if (ids != static_ids) zfree(ids);
 }
 
 /* PEL handling modes shared by XDELEX & XACKDEL. */
@@ -4200,8 +4292,7 @@ void xinfoReplyWithStreamInfo(client *c, stream *s) {
                     addReplyStreamID(c, &id);
 
                     /* Consumer name. */
-                    serverAssert(nack->consumer); /* assertion for valgrind (avoid NPD) */
-                    addReplyBulkCBuffer(c, nack->consumer->name, sdslen(nack->consumer->name));
+                    addReplyBulkCBuffer(c, nack->consumer ? nack->consumer->name : "", nack->consumer ? sdslen(nack->consumer->name) : 0);
 
                     /* Last delivery. */
                     addReplyLongLong(c, nack->delivery_time);

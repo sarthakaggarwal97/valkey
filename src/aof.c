@@ -3153,6 +3153,27 @@ int rewriteStreamObject(rio *r, robj *key, robj *o) {
                 raxStop(&ri_pel);
             }
             raxStop(&ri_cons);
+
+            /* Generate XNACKs with FORCE for the pending entries that no consumer owns. */
+            raxIterator ri_pel;
+            raxStart(&ri_pel, group->pel);
+            raxSeek(&ri_pel, "^", NULL, 0);
+            while (raxNext(&ri_pel)) {
+                streamNACK *nack = ri_pel.data;
+                if (nack->consumer) continue;
+                streamDecodeID(ri_pel.key, &id);
+                if (!rioWriteBulkCount(r, '*', 10) || !rioWriteBulkString(r, "XNACK", 5) || !rioWriteBulkObject(r, key) ||
+                    !rioWriteBulkString(r, (char *)ri.key, ri.key_len) || !rioWriteBulkString(r, "FAIL", 4) ||
+                    !rioWriteBulkString(r, "IDS", 3) || !rioWriteBulkString(r, "1", 1) || !rioWriteBulkStreamID(r, &id) ||
+                    !rioWriteBulkString(r, "RETRYCOUNT", 10) || !rioWriteBulkLongLong(r, nack->delivery_count) ||
+                    !rioWriteBulkString(r, "FORCE", 5)) {
+                    raxStop(&ri_pel);
+                    raxStop(&ri);
+                    streamIteratorStop(&si);
+                    return 0;
+                }
+            }
+            raxStop(&ri_pel);
         }
         raxStop(&ri);
     }
