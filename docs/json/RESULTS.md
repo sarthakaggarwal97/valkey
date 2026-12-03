@@ -270,7 +270,6 @@ A separate harness, written and run independently of sections 3.1 to 3.12, on a 
 | valkey-json at 60cfc5c | 0.21 | 12 |
 | valkey-json tuned in place (section 3.12) | 0.45 | 22 |
 | Rust port of the built-in's storage design | 0.84 | 70 |
-| An earlier Rust module with its own design | 0.34 | 5 |
 
 The built-in is 4.80 times faster than valkey-json at the median and faster on 515 of the 531 operations. The tuned module is 2.01 times faster than valkey-json, faster on 506. In that run the two modules were loaded into a libc-malloc server and the built-in ran in its own jemalloc server. With all three on one jemalloc server binary, on 6 of the files (179 operations), the built-in is 4.51 times faster than valkey-json and the tuned module is at 0.46 of the built-in, so the server binary does not explain the gap.
 
@@ -296,7 +295,7 @@ Memory is `MEMORY USAGE` of one key. Over the 18 files the built-in uses a media
 
 The tuned module reaches the built-in only on large numeric arrays: it is at 0.8 of the built-in or better on 14 of the 513 JSON operations, for example a whole `JSON.GET` of `canada`, where it is 1.76 times faster than the built-in.
 
-The Rust port copies the built-in's node formats and reaches 0.84 of its speed with memory within 4% (254,160 B on `twitter`). The earlier Rust module, with its own storage design, is at 0.34 and uses 1,022,157 B on `twitter`. The storage design accounts for most of the gain, and the language for little.
+The Rust port copies the built-in's node formats and reaches 0.84 of its speed with memory within 4% (254,160 B on `twitter`). The storage design accounts for most of the gain over valkey-json, and the language for little.
 
 This agrees with the Graviton results in direction and differs in size. The built-in's lead over valkey-json is larger here (4.80 against 2.69 at the median) and so is the tuned module's gain (2.01 against 1.63): the documents are larger and more of the operations are path reads, which is where valkey-json spent the most avoidable time. On both, tuning leaves memory unchanged.
 
@@ -328,14 +327,13 @@ Median speed-up over valkey-json at 60cfc5c:
 | valkey-json tuned in place | 1.63 | 1.72 | 1.83 | 2.09 | 100% |
 | The engine as a loadable module | 2.73 | 3.70 | 2.78 | 4.59 | 35% |
 | Rust port of the engine's design | 1.98 | 3.00 | 2.24 | 3.86 | 38% |
-| An earlier Rust module with its own design | 1.09 | 1.56 | 1.29 | 1.89 | 164% |
 | Built-in | 2.74 | 3.72 | 2.82 | 4.54 | 35% |
 
-The two Rust modules implement 18 and 17 of the 24 commands and no filter expressions, so on harness 1 their medians are over the 62 and 60 operations they support. Those two columns come from a separate run of harness 1, in which the built-in measured 2.69 on Graviton and 2.58 on x86-64. The Graviton builds of the Rust modules use rustc 1.99.1 and the x86-64 builds use 1.82.0. The Graviton harness 1 column is from the two runs of section 3.12, measured before the descent walker of section 3.14, which leaves that median unchanged. The built-in measured 2.74 in the run with the loadable module and 2.69 in the run with the tuned module. The other built-in figures include it. Memory is the median over the 18 files of `MEMORY USAGE` against valkey-json.
+The Rust port implements 18 of the 24 commands and no filter expressions, so on harness 1 its medians are over the 62 operations it supports. Its harness 1 columns come from a separate run, in which the built-in measured 2.69 on Graviton and 2.58 on x86-64. The Graviton build of the Rust port uses rustc 1.99.1 and the x86-64 builds use 1.82.0. The Graviton harness 1 column is from the two runs of section 3.12, measured before the descent walker of section 3.14, which leaves that median unchanged. The built-in measured 2.74 in the run with the loadable module and 2.69 in the run with the tuned module. The other built-in figures include it. Memory is the median over the 18 files of `MEMORY USAGE` against valkey-json.
 
 - The ordering is the same in all four columns, and the tuned module stays at about half the built-in's speed-up with no change in memory.
 - The engine as a loadable module is within 2% of the built-in everywhere, and within 1% on harness 2, with identical memory.
-- The Rust port of the design reaches 0.74 to 0.87 of the built-in's speed-up (0.80 and 0.85 on harness 2), with memory 3 points higher. The earlier Rust module is slower than valkey-json on 98 and 97 of the 531 operations of harness 2 and uses 64% more memory.
+- The Rust port of the design reaches 0.74 to 0.87 of the built-in's speed-up (0.80 and 0.85 on harness 2), with memory 3 points higher.
 - Harness 2 gives larger ratios than harness 1 on both hosts (3.72 against 2.74 on Graviton, 4.54 against 2.82 on x86-64), so most of the difference between sections 3.3 and 3.13 came from the documents and operations, not the architecture.
 - Recursive reads on harness 2 are 13.5 times faster than valkey-json before the descent walker and 25.9 times after it on Graviton, and 18.6 and 42.1 times on x86-64.
 
