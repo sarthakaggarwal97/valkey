@@ -40,6 +40,20 @@ test "errorstats: rejected call due to MOVED Redirection" {
     assert_match {*calls=0,*,rejected_calls=1,failed_calls=0} [cmdstat $perr set]
 }
 
+test "errorstats: commands rejected with CROSSSLOT and their counts" {
+    $primary1 config resetstat
+    assert_match {} [errorstat $primary1 CROSSSLOT]
+    # foo and bar hash to different slots.
+    assert_error {CROSSSLOT*} {$primary1 zdiff 2 foo bar}
+    assert_equal [errorstat $primary1 CROSSSLOT] "count=1(ZDIFF=1)"
+    assert_error {CROSSSLOT*} {$primary1 smove foo bar a}
+    # The order of the commands in the list is not checked.
+    set stat [errorstat $primary1 CROSSSLOT]
+    assert_match {count=2(*)} $stat
+    regexp {\((.*)\)$} $stat -> cmds
+    assert_equal [lsort [split $cmds ,]] {SMOVE=1 ZDIFF=1}
+}
+
 } ;# start_cluster
 
 start_cluster 3 0 {tags {external:skip cluster} overrides {cluster-node-timeout 1000}} {
