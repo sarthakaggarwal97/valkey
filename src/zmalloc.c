@@ -1035,3 +1035,81 @@ size_t zmalloc_get_memory_size(void) {
     return 0L; /* Unknown OS. */
 #endif
 }
+
+#if defined(__linux__)
+/* Returns the number of bytes in a cgroup memory limit file, or 0 if the file
+ * can't be read or sets no limit, which cgroup v2 writes as "max". */
+static unsigned long long zmalloc_read_cgroup_memory_limit(const char *filename) {
+    char buf[64];
+    FILE *fp = fopen(filename, "r");
+    if (!fp) return 0;
+    unsigned long long limit = fgets(buf, sizeof(buf), fp) != NULL ? strtoull(buf, NULL, 10) : 0;
+    fclose(fp);
+    return limit;
+}
+
+/* Returns the memory limit in bytes of the cgroup of the process, or 0 if it
+ * has none. This is the cgroup v2 memory.max, or else the cgroup v1
+ * memory.limit_in_bytes. A limit of a parent cgroup applies to the process
+ * too, so the result is the lowest limit found from the cgroup of the process
+ * up to the root of the hierarchy, which is expected at its usual mount point
+ * under /sys/fs/cgroup. */
+static unsigned long long zmalloc_get_cgroup_memory_limit(void) {
+    char line[4096], filename[sizeof(line) + 64];
+    unsigned long long limit_v2 = 0, limit_v1 = 0;
+    FILE *fp = fopen("/proc/self/cgroup", "r");
+
+    if (!fp) return 0;
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        /* A line is "hierarchy-ID:controller-list:cgroup-path", where the
+         * controller list is empty for cgroup v2. */
+        char *controllers = strchr(line, ':');
+        char *path = controllers ? strchr(controllers + 1, ':') : NULL;
+        if (!path) continue;
+        controllers++;
+        *path++ = '\0';
+
+        const char *root, *file;
+        unsigned long long *limit;
+        if (controllers[0] == '\0') {
+            root = "/sys/fs/cgroup";
+            file = "memory.max";
+            limit = &limit_v2;
+        } else if (!strcmp(controllers, "memory")) {
+            root = "/sys/fs/cgroup/memory";
+            file = "memory.limit_in_bytes";
+            limit = &limit_v1;
+        } else {
+            continue;
+        }
+
+        /* Read the limit of the cgroup, then of each of its parents by
+         * removing the last component of the path. */
+        size_t len = strlen(path);
+        while (len > 0 && (path[len - 1] == '\n' || path[len - 1] == '/')) path[--len] = '\0';
+        while (1) {
+            snprintf(filename, sizeof(filename), "%s%s/%s", root, path, file);
+            unsigned long long value = zmalloc_read_cgroup_memory_limit(filename);
+            if (value && (*limit == 0 || value < *limit)) *limit = value;
+            char *slash = strrchr(path, '/');
+            if (!slash) break;
+            *slash = '\0';
+        }
+    }
+    fclose(fp);
+    return limit_v2 ? limit_v2 : limit_v1;
+}
+#endif
+
+/* Returns the amount of memory in bytes that the process can use: the memory
+ * limit of its cgroup if it has one that is lower than the size of physical
+ * memory, and the size of physical memory otherwise. Returns 0 if neither is
+ * known. */
+size_t zmalloc_get_memory_limit(void) {
+    size_t limit = zmalloc_get_memory_size();
+#if defined(__linux__)
+    unsigned long long cgroup_limit = zmalloc_get_cgroup_memory_limit();
+    if (cgroup_limit && (limit == 0 || cgroup_limit < limit)) limit = cgroup_limit;
+#endif
+    return limit;
+}

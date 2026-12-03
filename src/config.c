@@ -2478,6 +2478,72 @@ static void numericConfigRewrite(standardConfig *config, const char *name, struc
     }                                                                                                             \
     }
 
+/* The maxmemory config is an unsigned long long memory config that can also be
+ * set as a percentage of the memory limit of the process, which is the memory
+ * limit of its cgroup if it has one and the size of physical memory otherwise.
+ * server.maxmemory always holds a number of bytes: a percentage is kept in
+ * server.maxmemory_percent and is converted to bytes when the config is set. */
+static int maxmemoryConfigSet(standardConfig *config, sds *argv, int argc, const char **err) {
+    sds value = argv[0];
+    size_t len = sdslen(value);
+    long long percent;
+
+    if (len == 0 || value[len - 1] != '%') {
+        int res = numericConfigSet(config, argv, argc, err);
+        if (res) server.maxmemory_percent = 0;
+        return res;
+    }
+
+    if (!string2ll(value, len - 1, &percent) || percent < 0) {
+        *err = "argument must be a memory or percent value";
+        return 0;
+    }
+    if (percent > 100) {
+        *err = "percentage argument must be less or equal to 100";
+        return 0;
+    }
+    unsigned long long limit = zmalloc_get_memory_limit();
+    if (percent > 0 && limit == 0) {
+        *err = "percentage argument can't be used, the memory limit of the system is unknown";
+        return 0;
+    }
+    /* This is limit * percent / 100, computed so that it can't overflow. */
+    unsigned long long bytes = limit / 100 * percent + limit % 100 * percent / 100;
+    if (bytes == server.maxmemory && percent == server.maxmemory_percent) return 2;
+    server.maxmemory = bytes;
+    server.maxmemory_percent = percent;
+    return 1;
+}
+
+static sds maxmemoryConfigGet(standardConfig *config) {
+    if (server.maxmemory_percent) return sdscatprintf(sdsempty(), "%d%%", server.maxmemory_percent);
+    return numericConfigGet(config);
+}
+
+static void maxmemoryConfigRewrite(standardConfig *config, const char *name, struct rewriteConfigState *state) {
+    if (server.maxmemory_percent) {
+        rewriteConfigPercentOption(state, name, server.maxmemory_percent, 0);
+    } else {
+        numericConfigRewrite(config, name, state);
+    }
+}
+
+#define createMaxmemoryConfig(name, alias, _flags, lower, upper, config_addr, default, num_conf_flags, is_valid, apply)    \
+    {                                                                                                                      \
+        embedCommonConfig(name, alias, _flags)                                                                             \
+            embedConfigInterface(numericConfigInit, maxmemoryConfigSet, maxmemoryConfigGet, maxmemoryConfigRewrite, apply) \
+                .type = NUMERIC_CONFIG,                                                                                    \
+          .data.numeric = {                                                                                                \
+              .lower_bound = (lower),                                                                                      \
+              .upper_bound = (upper),                                                                                      \
+              .default_value = (default),                                                                                  \
+              .is_valid_fn = (is_valid),                                                                                   \
+              .flags = (num_conf_flags),                                                                                   \
+              .numeric_type = NUMERIC_TYPE_ULONG_LONG,                                                                     \
+              .config.ull = &(config_addr),                                                                                \
+          }                                                                                                                \
+    }
+
 #define createSpecialConfig(name, alias, modifiable, setfn, getfn, rewritefn, applyfn) \
     {.type = SPECIAL_CONFIG,                                                           \
      embedCommonConfig(name, alias, modifiable) embedConfigInterface(NULL, setfn, getfn, rewritefn, applyfn)}
@@ -3677,7 +3743,7 @@ standardConfig static_configs[] = {
     createLongLongConfig("cluster-manual-failover-timeout", NULL, MODIFIABLE_CONFIG, 1, INT_MAX, server.cluster_mf_timeout, 5000, INTEGER_CONFIG, NULL, NULL),
 
     /* Unsigned Long Long configs */
-    createULongLongConfig("maxmemory", NULL, MODIFIABLE_CONFIG, 0, ULLONG_MAX, server.maxmemory, 0, MEMORY_CONFIG, NULL, updateMaxmemory),
+    createMaxmemoryConfig("maxmemory", NULL, MODIFIABLE_CONFIG, 0, ULLONG_MAX, server.maxmemory, 0, MEMORY_CONFIG, NULL, updateMaxmemory),
     createULongLongConfig("cluster-link-sendbuf-limit", NULL, MODIFIABLE_CONFIG, 0, ULLONG_MAX, server.cluster_link_msg_queue_limit_bytes, 0, MEMORY_CONFIG, NULL, NULL),
 
     /* Size_t configs */

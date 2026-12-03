@@ -646,3 +646,66 @@ start_server {tags {"maxmemory external:skip"}} {
         }
     }
 }
+
+start_server {tags {"maxmemory external:skip"}} {
+    test {maxmemory accepts a percentage of the effective memory limit} {
+        # The effective limit is a cgroup memory limit if one is set and
+        # physical RAM otherwise, so 75% of it is at most 75% of the RAM.
+        catch {r config set maxmemory 75%} reply
+        assert_equal OK $reply
+        set three_quarters [s maxmemory]
+        assert_range $three_quarters 1 [expr {[s total_system_memory] * 3 / 4 + 1}]
+
+        # A third of the percentage is a third of the bytes. Each value may be
+        # rounded to a whole byte.
+        catch {r config set maxmemory 25%} reply
+        assert_equal OK $reply
+        set quarter [s maxmemory]
+        assert_range $three_quarters [expr {3 * $quarter - 4}] [expr {3 * $quarter + 4}]
+
+        # A percentage in the config file resolves to the same number of bytes.
+        start_server {overrides {maxmemory 75%}} {
+            assert_equal $three_quarters [s maxmemory]
+        }
+
+        # A byte value replaces the percentage.
+        r config set maxmemory 10mb
+        assert_equal 10485760 [s maxmemory]
+        assert_equal {maxmemory 10485760} [r config get maxmemory]
+    }
+}
+
+start_server {tags {"maxmemory external:skip"}} {
+    test {maxmemory set as a percentage is reported and rewritten as a percentage} {
+        r config set maxmemory 50%
+        assert_equal {maxmemory 50%} [r config get maxmemory]
+        set half [s maxmemory]
+        assert_morethan $half 0
+
+        r config rewrite
+        restart_server 0 true false
+        assert_equal {maxmemory 50%} [r config get maxmemory]
+        assert_equal $half [s maxmemory]
+
+        # 0% is no limit, the same as 0.
+        r config set maxmemory 0%
+        assert_equal {maxmemory 0} [r config get maxmemory]
+        assert_equal 0 [s maxmemory]
+    }
+
+    test {maxmemory rejects an invalid percentage and keeps its value} {
+        r config set maxmemory 50%
+        set half [s maxmemory]
+        assert_error "*percentage argument must be less or equal to 100*" {r config set maxmemory 101%}
+        assert_error "*argument must be a memory or percent value*" {r config set maxmemory -1%}
+        assert_error "*argument must be a memory or percent value*" {r config set maxmemory x%}
+        assert_equal {maxmemory 50%} [r config get maxmemory]
+        assert_equal $half [s maxmemory]
+
+        # A CONFIG SET that fails on a later argument restores the percentage.
+        assert_error "*maxmemory-clients*" {r config set maxmemory 10mb maxmemory-clients 200%}
+        assert_equal {maxmemory 50%} [r config get maxmemory]
+        assert_equal $half [s maxmemory]
+        r config set maxmemory 0
+    }
+}
