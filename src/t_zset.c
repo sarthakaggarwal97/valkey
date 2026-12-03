@@ -2195,9 +2195,13 @@ static void zunionInterDiffGenericCommand(client *c, robj *dstkey, int numkeysIn
                      * iterating, so explicitly check for equal object. */
                     if (src[j].subject == src[0].subject) {
                         value = zval.score * src[j].weight;
+                        /* A zero weight times an infinite score is NaN, which
+                         * counts as 0 for every input, as in the union. */
+                        if (isnan(value)) value = 0;
                         zunionInterAggregate(&score, value, aggregate);
                     } else if (zuiFind(&src[j], &zval, &value)) {
                         value *= src[j].weight;
+                        if (isnan(value)) value = 0;
                         zunionInterAggregate(&score, value, aggregate);
                     } else {
                         break;
