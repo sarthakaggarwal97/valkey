@@ -3,8 +3,14 @@
         "summary": "Listens for all requests received by the server in real-time.",
         "group": "server",
         "since": "1.0.0",
-        "arity": 1,
+        "arity": -1,
         "function": "monitorCommand",
+        "history": [
+            [
+                "9.2.0",
+                "Added the `PUSH` option."
+            ]
+        ],
         "command_flags": [
             "ADMIN",
             "NOSCRIPT",
@@ -15,6 +21,15 @@
             "ADMIN",
             "DANGEROUS",
             "SLOW"
+        ],
+        "arguments": [
+            {
+                "name": "push",
+                "type": "pure-token",
+                "token": "PUSH",
+                "optional": true,
+                "since": "9.2.0"
+            }
         ]
     }
 }
