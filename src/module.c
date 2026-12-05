@@ -12121,8 +12121,9 @@ void moduleFireCommandRejectedEvent(client *c, const char *reply_str) {
 }
 
 /* Fire command result ACL rejected server event.
- * Called from processCommand() when ACLCheckAllPerm() denies the command, or
- * when authRequired() rejects an unauthenticated client.
+ * Called from processCommand() when ACLCheckAllPerm() denies the command, from
+ * EXEC when it denies a queued command, or when authRequired() rejects an
+ * unauthenticated client.
  * subevent is a ValkeyModuleACLLogEntryReason value (VALKEYMODULE_ACL_LOG_*).
  * errpos is the index into c->argv of the denied key or channel for
  * VALKEYMODULE_ACL_LOG_KEY/CHANNEL; pass -1 for all other subevents. */
