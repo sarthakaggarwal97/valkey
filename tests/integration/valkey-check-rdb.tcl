@@ -131,6 +131,76 @@ tags {"check-rdb external:skip logreqres:skip"} {
         assert_equal 1 [lindex $errorcode 2]
         assert_match {*DB ID 268435455 is too large for --stats (max 268435454)*} $result
     }
+
+    test {valkey-check-rdb accepts an RDB with an inline replication command} {
+        # String key "k1" -> "v1", RDB_OPCODE_UPDATE (0xF2) carrying the RESP
+        # command SET k2 v2, string key "k3" -> "v3", EOF, zero checksum.
+        set inline "*3\r\n\$3\r\nSET\r\n\$2\r\nk2\r\n\$2\r\nv2\r\n"
+        set key1_and_opcode 00026b31027631f2
+        set key3_and_eof 00026b33027633ff0000000000000000
+        set data [binary format a9H*a*H* VALKEY081 $key1_and_opcode $inline $key3_and_eof]
+
+        # The server loads the file and applies the inline command.
+        set server_path [tmpdir "server.rdb-inline-command"]
+        write_binary_file [file join $server_path dump.rdb] $data
+        start_server [list overrides [list dir $server_path]] {
+            r select 0
+            assert_equal {v1 v2 v3} [r mget k1 k2 k3]
+        }
+
+        # The checked copy is outside the server's dir, which is cleaned up.
+        set rdb [tmpfile inline-command.rdb]
+        write_binary_file $rdb $data
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_match {*RDB looks OK!*} $result
+        assert_equal 0 $status
+    }
+
+    test {valkey-check-rdb rejects a malformed inline replication command} {
+        # RDB_OPCODE_UPDATE (0xF2) followed by a bulk string where the RESP
+        # array header should be, EOF, zero checksum.
+        set rdb [tmpfile malformed-inline-command.rdb]
+        write_binary_file $rdb [binary format a9H*a*H* VALKEY081 f2 "\$3\r\nSET\r\n" ff0000000000000000]
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_equal 1 $status
+        assert_match {*Malformed inline replication command in RDB*} $result
+        assert_no_match {*RDB looks OK*} $result
+    }
+
+    test {valkey-check-rdb rejects an inline replication command in an RDB older than version 81} {
+        # RDB_OPCODE_UPDATE (0xF2) carrying the RESP command SET k v, EOF, zero
+        # checksum, in an RDB of version 80.
+        set inline "*3\r\n\$3\r\nSET\r\n\$1\r\nk\r\n\$1\r\nv\r\n"
+        set rdb [tmpfile old-inline-command.rdb]
+        write_binary_file $rdb [binary format a9H*a*H* VALKEY080 f2 $inline ff0000000000000000]
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_equal 1 $status
+        assert_match {*Opcode 242 requires RDB version 81 or newer*} $result
+        assert_no_match {*RDB looks OK*} $result
+    }
+
+    test {valkey-check-rdb reports type 242 in a foreign RDB version as an unknown foreign type} {
+        # Type byte 242 (0xF2) followed by RESP bytes, EOF, zero checksum, in an
+        # RDB of foreign version 75. Types 22 to 243 are reserved in a foreign
+        # format, where 242 is not the inline replication opcode: the server
+        # refuses it as a foreign type before giving it any meaning of its own.
+        set inline "*3\r\n\$3\r\nSET\r\n\$1\r\nk\r\n\$1\r\nv\r\n"
+        set rdb [tmpfile foreign-type-242.rdb]
+        write_binary_file $rdb [binary format a9H*a*H* REDIS0075 f2 $inline ff0000000000000000]
+        set status [catch {
+            exec $::VALKEY_CHECK_RDB_BIN $rdb
+        } result]
+        assert_equal 1 $status
+        assert_match {*Foreign RDB version 75 detected*} $result
+        assert_match {*Unknown object type 242 in RDB file with foreign version 75*} $result
+        assert_no_match {*RDB looks OK*} $result
+    }
 }
 
 tags {"check-rdb network external:skip logreqres:skip"} {
