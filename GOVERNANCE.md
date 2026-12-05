@@ -91,3 +91,5 @@ The TSC may, at its discretion, overrule the decisions made by other projects wi
 
 This document may be used, modified, and/or distributed under the terms of the
 [Creative Commons Attribution 4.0 International (CC-BY) license](https://creativecommons.org/licenses/by/4.0/legalcode).
+
+<!-- t6 C: sweep rehearsal note -->
