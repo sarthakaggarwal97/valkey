@@ -188,5 +188,3 @@ Notes:
   `workflow_dispatch` runs work for forks.
 
 Thanks!
-
-Rehearsal t4 note B: this line is a backport sweep test seed.
