@@ -408,5 +408,3 @@ Wilmington, Delaware 19802-4447
 [1]: https://github.com/valkey-io/valkey/blob/unstable/COPYING
 [2]: https://github.com/valkey-io/valkey/blob/unstable/CONTRIBUTING.md
 [3]: https://github.com/valkey-io/valkey/blob/unstable/SECURITY.md
-
-Rehearsal t4 note A: this line is a backport sweep test seed.
