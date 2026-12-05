@@ -4485,8 +4485,11 @@ void call(client *c, int flags) {
     if (old_primary_repl_offset != server.primary_repl_offset) c->woff = server.primary_repl_offset;
 
     /* Client pause takes effect after a transaction has finished. This needs
-     * to be located after everything is propagated. */
-    if (!server.in_exec && server.client_pause_in_transaction) {
+     * to be located after everything is propagated, so only the outermost
+     * call() does it: a nested call() that runs once EXEC has finished (e.g. a
+     * command called by a module post notification job) comes before the
+     * transaction is propagated. */
+    if (!server.in_exec && server.in_call == 1 && server.client_pause_in_transaction) {
         server.client_pause_in_transaction = 0;
     }
 

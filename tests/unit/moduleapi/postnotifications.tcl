@@ -217,3 +217,32 @@ tags "modules" {
         }
     }
 }
+
+# A server of its own, so that the client pause cannot reach the tests above.
+tags "modules" {
+    start_server {} {
+        r module load $testmodule
+
+        test {Test read on post notification callback after CLIENT PAUSE WRITE in a transaction} {
+            set repl [attach_to_replication_stream]
+
+            # 'set read_x' registers a post notification job that reads 'x'. It
+            # runs when EXEC ends, with the pause in effect, before the
+            # transaction is propagated.
+            r multi
+            r client pause 60000 write
+            r set read_x 1
+            # Caught so that a lost connection fails the assertion below.
+            catch {r exec} res
+            assert_equal {OK OK} $res
+            r client unpause
+
+            assert_equal {1} [r get read_x]
+            assert_replication_stream $repl {
+                {select *}
+                {set read_x 1}
+            }
+            close_replication_stream $repl
+        }
+    }
+}
