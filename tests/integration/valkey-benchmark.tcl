@@ -175,6 +175,61 @@ tags {"benchmark network external:skip logreqres:skip"} {
             assert_equal 48 [r strlen k]
         }
 
+        test {benchmark: --rand-values sends a different value with each SET} {
+            # Sequential keys, so that the value of every SET can be read back.
+            set opts "-c 1 -n 20 -r 20 --sequential -d 64 -t set"
+
+            # Without the option all requests share the payload generated at
+            # startup. With it, each request carries its own random payload.
+            foreach {flag distinct} {{} 1 --rand-values 20} {
+                set cmd [valkeybenchmark $master_host $master_port "$opts $flag"]
+                common_bench_setup $cmd
+                set values {}
+                foreach key [r keys *] {
+                    assert_equal 64 [r strlen $key] "value size of $key with '$flag'"
+                    lappend values [r get $key]
+                }
+                assert_equal 20 [llength $values] "keys written with '$flag'"
+                assert_equal $distinct [llength [lsort -unique $values]] "distinct values with '$flag'"
+            }
+        }
+
+        test {benchmark: --help lists the --rand-values option} {
+            set output [exec $::VALKEY_BENCHMARK_BIN --help 2>@1]
+            assert_match {*--rand-values*} $output
+        }
+
+        test {benchmark: --rand-values sends a different value for each key of MSET} {
+            # One MSET of ten sequential keys.
+            set cmd [valkeybenchmark $master_host $master_port "-c 1 -n 1 -r 10 --sequential -d 16 -t mset --rand-values"]
+            common_bench_setup $cmd
+            set values {}
+            foreach key [r keys *] {
+                assert_equal 16 [r strlen $key] "value size of $key"
+                lappend values [r get $key]
+            }
+            assert_equal 10 [llength $values]
+            assert_equal 10 [llength [lsort -unique $values]]
+        }
+
+        test {benchmark: --rand-values sends a different value in place of each data placeholder} {
+            # One pipeline of two command sequences, each of them a SET of a
+            # sequential key and two RPUSH, with four values of 16 bytes.
+            set cmd [valkeybenchmark $master_host $master_port "-c 1 -n 6 -P 2 -r 2 --sequential -d 16 --rand-values -- set k__rand_int__ v:__data__:__data__ ; 2 rpush l x__data__"]
+            common_bench_setup $cmd
+            set values {}
+            foreach key [r keys k*] {
+                assert_equal 1 [regexp {^v:(.{16}):(.{16})$} [r get $key] -> first second]
+                lappend values $first $second
+            }
+            foreach element [r lrange l 0 -1] {
+                assert_equal 1 [regexp {^x(.{16})$} $element -> value]
+                lappend values $value
+            }
+            assert_equal 8 [llength $values]
+            assert_equal 8 [llength [lsort -unique $values]]
+        }
+
         test {benchmark: keyspace length} {
             set cmd [valkeybenchmark $master_host $master_port "-r 50 -t set -n 1000"]
             common_bench_setup $cmd
