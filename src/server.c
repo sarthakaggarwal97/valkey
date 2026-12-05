@@ -5099,15 +5099,33 @@ int processCommand(client *c) {
 
 /* ====================== Error lookup and execution ===================== */
 
-void incrementErrorCount(const char *fullerr, size_t namelen) {
+/* Count an error reply under its error code. If 'cmd' is not NULL the error is
+ * also counted for that command, which INFO errorstats lists next to the total. */
+void incrementErrorCount(const char *fullerr, size_t namelen, struct serverCommand *cmd) {
     void *result;
+    struct serverError *error;
     if (!raxFind(server.errors, (unsigned char *)fullerr, namelen, &result)) {
-        struct serverError *error = zmalloc(sizeof(*error));
+        error = zmalloc(sizeof(*error));
         error->count = 1;
+        error->commands = raxNew();
         raxInsert(server.errors, (unsigned char *)fullerr, namelen, error, NULL);
     } else {
-        struct serverError *error = result;
+        error = result;
         error->count++;
+    }
+    if (cmd == NULL) return;
+
+    /* The name is copied into the rax, so the count outlives a module command
+     * that is unloaded later. */
+    unsigned char *name = (unsigned char *)cmd->fullname;
+    size_t len = sdslen(cmd->fullname);
+    if (!raxFind(error->commands, name, len, &result)) {
+        long long *count = zmalloc(sizeof(*count));
+        *count = 1;
+        raxInsert(error->commands, name, len, count, NULL);
+    } else {
+        long long *count = result;
+        (*count)++;
     }
 }
 
@@ -6385,6 +6403,30 @@ sds genValkeyInfoStringLatencyStats(sds info, hashtable *commands) {
     return info;
 }
 
+/* Appends the commands that returned an error and how many times each of them
+ * did, in the form "(NAME=count,NAME=count)". The names are in uppercase and a
+ * subcommand is named "PARENT|SUB". Nothing is appended if no command was
+ * counted for the error. */
+static sds genValkeyInfoStringErrorCommands(sds info, rax *commands) {
+    if (raxSize(commands) == 0) return info;
+    raxIterator ri;
+    raxStart(&ri, commands);
+    raxSeek(&ri, "^", NULL, 0);
+    const char *sep = "(";
+    while (raxNext(&ri)) {
+        char *tmpsafe;
+        long long *count = ri.data;
+        sds name = sdsnewlen(ri.key, ri.key_len);
+        sdstoupper(name);
+        info = sdscatprintf(info, "%s%s=%lld", sep, getSafeInfoString(name, sdslen(name), &tmpsafe), *count);
+        if (tmpsafe != NULL) zfree(tmpsafe);
+        sdsfree(name);
+        sep = ",";
+    }
+    raxStop(&ri);
+    return sdscat(info, ")");
+}
+
 /* Takes a null terminated sections list, and adds them to the dict. */
 void addInfoSectionsToDict(dict *section_dict, char **sections) {
     while (*sections) {
@@ -7192,9 +7234,11 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
         while (raxNext(&ri)) {
             char *tmpsafe;
             e = (struct serverError *)ri.data;
-            info = sdscatprintf(info, "errorstat_%.*s:count=%lld\r\n", (int)ri.key_len,
+            info = sdscatprintf(info, "errorstat_%.*s:count=%lld", (int)ri.key_len,
                                 getSafeInfoString((char *)ri.key, ri.key_len, &tmpsafe), e->count);
             if (tmpsafe != NULL) zfree(tmpsafe);
+            info = genValkeyInfoStringErrorCommands(info, e->commands);
+            info = sdscat(info, "\r\n");
         }
         raxStop(&ri);
     }

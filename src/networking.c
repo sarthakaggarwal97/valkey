@@ -932,7 +932,14 @@ void afterErrorReply(client *c, const char *s, size_t len, int flags) {
             err_prefix = ERRORSTATS_OVERFLOW_ERR;
             prefix_len = strlen(ERRORSTATS_OVERFLOW_ERR);
         }
-        incrementErrorCount(err_prefix, prefix_len);
+        /* The error is also counted for the command the client is running. We use
+         * c->realcmd in case c->cmd was changed (like in GEOADD). Without a command
+         * (unknown command, protocol error) c->cmd is NULL, while c->realcmd may
+         * still be the previous command of the client. A call made by a script
+         * that has no command is counted for the command that runs the script. */
+        struct serverCommand *cmd = c->cmd ? c->realcmd : NULL;
+        if (cmd == NULL && c->flag.script) cmd = scriptGetCaller()->realcmd;
+        incrementErrorCount(err_prefix, prefix_len, cmd);
     } else {
         /* stat_total_error_replies will not be updated, which means that
          * the cmd stats will not be updated as well, we still want this command

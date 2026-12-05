@@ -274,6 +274,67 @@ start_server {tags {"info" "external:skip" "debug_defrag:skip"}} {
             $rd close
         }
 
+        test {errorstats: commands that produced an error and their counts} {
+            r config resetstat
+            assert_match {} [errorstat WRONGTYPE]
+            r set k{t} v
+            assert_error {WRONGTYPE*} {r zdiff 1 k{t}}
+            assert_equal [errorstat WRONGTYPE] "count=1(ZDIFF=1)"
+            assert_error {WRONGTYPE*} {r zdiff 1 k{t}}
+            assert_equal [errorstat WRONGTYPE] "count=2(ZDIFF=2)"
+
+            # Another command returning the same error is added to the list, and
+            # the counts add up to the total. The order of the list is not checked.
+            assert_error {WRONGTYPE*} {r smove k{t} k2{t} a}
+            set stat [errorstat WRONGTYPE]
+            assert_match {count=3(*)} $stat
+            regexp {\((.*)\)$} $stat -> cmds
+            assert_equal [lsort [split $cmds ,]] {SMOVE=1 ZDIFF=2}
+
+            # A rejected call is counted under the error it returned, and only there.
+            assert_error {ERR wrong number of arguments for 'set' command} {r set k{t}}
+            assert_equal [errorstat ERR] "count=1(SET=1)"
+            assert_equal [errorstat WRONGTYPE] $stat
+        }
+
+        test {errorstats: CONFIG RESETSTAT clears the per-command counts} {
+            r config resetstat
+            r set k{t} v
+            assert_error {WRONGTYPE*} {r smove k{t} k2{t} a}
+            assert_equal [errorstat WRONGTYPE] "count=1(SMOVE=1)"
+            r config resetstat
+            assert_match {} [errorstat WRONGTYPE]
+            assert_error {WRONGTYPE*} {r zdiff 1 k{t}}
+            assert_equal [errorstat WRONGTYPE] "count=1(ZDIFF=1)"
+        }
+
+        test {errorstats: per-command counts of subcommands and unknown commands} {
+            r config resetstat
+            # A subcommand is listed with its parent command, as in commandstats.
+            r del mystream
+            r XADD mystream * f v
+            assert_error {NOGROUP*} {r XGROUP CREATECONSUMER mystream mygroup consumer}
+            assert_equal [errorstat NOGROUP] "count=1(XGROUP|CREATECONSUMER=1)"
+
+            # An unknown command is not a command to list: the error is in the total only.
+            assert_error {ERR unknown command*} {r asdf}
+            assert_equal [errorstat ERR] "count=1"
+        }
+
+        test {errorstats: unknown command called by a script is counted for the script command} {
+            r config resetstat
+            assert_error {*Unknown command called from script*} {
+                r eval {return redis.call('nosuchcommand')} 0
+            }
+            # The script has no inner command to charge, and commandstats counts
+            # the failed call for EVAL.
+            assert_equal [s total_error_replies] 1
+            assert_match {*calls=1,*,rejected_calls=0,failed_calls=1} [cmdstat eval]
+            # EVAL returned the error to the client, so it is the command listed
+            # and the per-command counts add up to the total.
+            assert_equal [errorstat ERR] "count=1(EVAL=1)"
+        }
+
         test {errorstats: limit errors will not increase indefinitely} {
             r config resetstat
             for {set j 1} {$j <= 1100} {incr j} {
@@ -283,29 +344,30 @@ start_server {tags {"info" "external:skip" "debug_defrag:skip"}} {
             }
             # Validate that custom LUA errors are tracked in `ERRORSTATS_OVERFLOW` when errors
             # has 128 entries.
-            assert_equal "count=972" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=972(EVAL=972)" [errorstat ERRORSTATS_OVERFLOW]
             # Validate that non LUA errors continue to be tracked even when we have >=128 entries.
             assert_error {ERR syntax error} {r set a b c d e f g}
-            assert_equal "count=1" [errorstat ERR]
+            assert_equal "count=1(SET=1)" [errorstat ERR]
             # Validate that custom errors that were already tracked continue to increment when past 128 entries.
-            assert_equal "count=1" [errorstat 1]
+            assert_equal "count=1(EVAL=1)" [errorstat 1]
             assert_error "1 my error message" {
                 r eval {return server.error_reply(string.format('1 my error message', ARGV[1]))} 0
             }
-            assert_equal "count=2" [errorstat 1]
+            assert_equal "count=2(EVAL=2)" [errorstat 1]
             # Test LUA error variants.
             assert_error "My error message" {r eval {return server.error_reply('My error message')} 0}
             assert_error "My error message" {r eval {return {err = 'My error message'}} 0}
-            assert_equal "count=974" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=974(EVAL=974)" [errorstat ERRORSTATS_OVERFLOW]
             # Function calls that contain custom error messages should call be included in overflow counter
             r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('customerrorfn', function() return server.error_reply('My error message') end)"]
             assert_error "My error message" {r fcall customerrorfn 0}
-            assert_equal "count=975" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=975(EVAL=974,FCALL=1)" [errorstat ERRORSTATS_OVERFLOW]
             # Function calls that contain non lua errors should continue to be tracked normally (in a separate counter).
+            # The error is counted for the command the function called.
             r FUNCTION LOAD replace [format "#!lua name=mylib\nserver.register_function('invalidgetcmd', function() return server.call('get', 'x', 'x', 'x') end)"]
             assert_error "ERR Wrong number of args*" {r fcall invalidgetcmd 0}
-            assert_equal "count=975" [errorstat ERRORSTATS_OVERFLOW]
-            assert_equal "count=2" [errorstat ERR]
+            assert_equal "count=975(EVAL=974,FCALL=1)" [errorstat ERRORSTATS_OVERFLOW]
+            assert_equal "count=2(GET=1,SET=1)" [errorstat ERR]
         }
 
         test {stats: eventloop metrics} {
