@@ -2979,6 +2979,9 @@ int replicaLoadPrimaryRDBFromSocket(connection *conn, char *buf, char *eofmark, 
                                   NULL);
 
             disklessLoadDiscardTempDb(diskless_load_tempDb);
+            /* The slot imports loaded from the RDB marked their slots as
+             * importing in the tempDb only, so they are dropped with it. */
+            clusterCleanSlotImportsBeforeLoad();
             disklessLoadDiscardFunctionsLibCtx(temp_functions_lib_ctx);
             serverLog(LL_NOTICE, "PRIMARY <-> REPLICA sync: Discarding temporary DB in background");
         } else {
