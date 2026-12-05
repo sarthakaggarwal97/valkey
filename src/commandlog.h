@@ -39,11 +39,13 @@
 typedef struct commandlogEntry {
     robj **argv;
     int argc;
+    int cmd_argc;    /* Argument count of the command, before argv is trimmed. */
     long long id;    /* Unique entry identifier. */
     long long value; /* The meaning is determined by the type of command log. */
     time_t time;     /* Unix time at which the query was executed. */
     sds cname;       /* Client name. */
     sds peerid;      /* Client network address. */
+    sds username;    /* ACL user the command ran as, empty if it ran without one. */
 } commandlogEntry;
 
 /* Exported API */

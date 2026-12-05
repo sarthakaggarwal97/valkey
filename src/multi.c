@@ -367,6 +367,12 @@ void execCommand(client *c) {
     orig_argc = c->argc;
     orig_cmd = c->cmd;
     c->mstate->transaction_db_id = c->db->id;
+    /* The queued commands run on this client too, and each is logged with the
+     * user it runs as, so the name kept for a queued command that replaces the
+     * user must not stay on the client for the next one. The first name kept
+     * is the user EXEC itself runs as. */
+    sds exec_user_name = c->cmd_user_name;
+    c->cmd_user_name = NULL;
     addReplyArrayLen(c, c->mstate->count);
     for (j = 0; j < c->mstate->count; j++) {
         c->argc = c->mstate->commands[j].argc;
@@ -405,6 +411,15 @@ void execCommand(client *c) {
             serverAssert(c->flag.blocked == 0);
         }
 
+        if (c->cmd_user_name) {
+            if (!exec_user_name) {
+                exec_user_name = c->cmd_user_name;
+            } else {
+                sdsfree(c->cmd_user_name);
+            }
+            c->cmd_user_name = NULL;
+        }
+
         /* Commands may alter argc/argv, restore mstate. */
         c->mstate->commands[j].argc = c->argc;
         c->mstate->commands[j].argv = c->argv;
@@ -423,6 +438,7 @@ void execCommand(client *c) {
     c->argv_len = orig_argv_len;
     c->argc = orig_argc;
     c->cmd = c->realcmd = orig_cmd;
+    c->cmd_user_name = exec_user_name;
     discardTransaction(c);
 
     server.in_exec = 0;

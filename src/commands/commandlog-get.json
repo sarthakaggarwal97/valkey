@@ -7,6 +7,12 @@
         "arity": 4,
         "container": "COMMANDLOG",
         "function": "commandlogCommand",
+        "history": [
+            [
+                "9.2.0",
+                "Added the argument count, a reserved field and the ACL user name to the reply."
+            ]
+        ],
         "command_flags": [
             "ADMIN",
             "LOADING",
@@ -22,8 +28,8 @@
             "uniqueItems": true,
             "items": {
                 "type": "array",
-                "minItems": 6,
-                "maxItems": 6,
+                "minItems": 9,
+                "maxItems": 9,
                 "items": [
                     {
                         "type": "integer",
@@ -53,6 +59,18 @@
                     {
                         "type": "string",
                         "description": "Client name if set via the CLIENT SETNAME command."
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The number of arguments of the command, including the ones the arguments array omits."
+                    },
+                    {
+                        "const": 0,
+                        "description": "Reserved. Redis has the CPU time of the command at this position, and 0 means that it was not measured."
+                    },
+                    {
+                        "type": "string",
+                        "description": "The name of the ACL user the command ran as, empty if it ran without one."
                     }
                 ]
             }
