@@ -118,3 +118,99 @@ test "CLUSTER SLAVES and CLUSTER REPLICAS with zero replicas" {
 } ;# stop servers
 
 } ;# tags
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+
+test "CLUSTER RESET HARD makes the other nodes forget the node" {
+    set old_id [R 2 CLUSTER MYID]
+
+    # The node has a link to and a link from each of the two other nodes.
+    wait_for_condition 1000 50 {
+        [llength [R 2 CLUSTER LINKS]] == 4
+    } else {
+        fail "Node 2 does not have two links with each peer: [R 2 CLUSTER LINKS]"
+    }
+
+    assert_equal {OK} [R 2 CLUSTER RESET HARD]
+
+    # No node lists the old node ID: the node itself took a new one, and the
+    # other nodes dropped it.
+    wait_for_condition 100 100 {
+        [node_is_forgotten $old_id]
+    } else {
+        set known {}
+        for {set j 0} {$j < [llength $::servers]} {incr j} {
+            set node [cluster_get_node_by_id $j $old_id]
+            if {$node ne {}} {
+                lappend known "node $j has it with flags [join [dict get $node flags] ,]"
+            }
+        }
+        fail "Node $old_id is still known after its CLUSTER RESET HARD: [join $known {; }]"
+    }
+}
+
+} ;# start_cluster
+
+start_cluster 3 4 {tags {external:skip cluster}} {
+
+test "CLUSTER RESET HARD of a replica that still lists a replica of its own makes the other nodes forget the node" {
+    # Nodes 3 and 6 replicate node 0.
+    set old_id [R 0 CLUSTER MYID]
+    set promoted_id [R 3 CLUSTER MYID]
+    set down_id [R 6 CLUSTER MYID]
+    wait_for_sync [srv -3 client] 500 100
+
+    # Node 6 is down while node 3 takes over from node 0, so it never
+    # announces node 3 as its primary.
+    pause_process [srv -6 pid]
+    assert_equal {OK} [R 3 CLUSTER FAILOVER]
+    wait_for_condition 1000 50 {
+        [s 0 role] eq {slave} &&
+        [s -3 role] eq {master}
+    } else {
+        fail "Node 3 did not take over from node 0: node 0 is a [s 0 role], node 3 is a [s -3 role]"
+    }
+
+    # Every running node sees node 0 as a replica of node 3.
+    wait_for_condition 1000 50 {
+        [cluster_node_is_replica_of 0 $old_id $promoted_id] &&
+        [cluster_node_is_replica_of 1 $old_id $promoted_id] &&
+        [cluster_node_is_replica_of 2 $old_id $promoted_id] &&
+        [cluster_node_is_replica_of 3 $old_id $promoted_id] &&
+        [cluster_node_is_replica_of 4 $old_id $promoted_id] &&
+        [cluster_node_is_replica_of 5 $old_id $promoted_id]
+    } else {
+        set views {}
+        foreach j {0 1 2 3 4 5} {
+            lappend views "node $j sees it as: [cluster_get_node_by_id $j $old_id]"
+        }
+        fail "Node 0 is not a replica of node 3 for every running node: [join $views {; }]"
+    }
+
+    # Node 0 is a replica, and in its own view node 6 still replicates it.
+    # Node 3 owns the slots, so no election depends on node 0 staying known.
+    assert {[cluster_node_is_replica_of 0 $down_id $old_id]}
+
+    assert_equal {OK} [R 0 CLUSTER RESET HARD]
+    assert {[R 0 CLUSTER MYID] ne $old_id}
+
+    # No running node lists the old node ID. Node 6 is not asked: it is paused.
+    wait_for_condition 100 100 {
+        [cluster_get_node_by_id 1 $old_id] eq {} &&
+        [cluster_get_node_by_id 2 $old_id] eq {} &&
+        [cluster_get_node_by_id 3 $old_id] eq {} &&
+        [cluster_get_node_by_id 4 $old_id] eq {} &&
+        [cluster_get_node_by_id 5 $old_id] eq {}
+    } else {
+        set known {}
+        foreach j {1 2 3 4 5} {
+            set node [cluster_get_node_by_id $j $old_id]
+            if {$node ne {}} {
+                lappend known "node $j has it with flags [join [dict get $node flags] ,]"
+            }
+        }
+        fail "Node $old_id is still known after its CLUSTER RESET HARD: [join $known {; }]"
+    }
+}
+
+} ;# start_cluster

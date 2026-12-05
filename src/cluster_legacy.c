@@ -70,6 +70,7 @@ void clusterAcceptHandler(aeEventLoop *el, int fd, void *privdata, int mask);
 void clusterReadHandler(connection *conn);
 void clusterSendPing(clusterLink *link, int type);
 void clusterSendFail(char *nodename);
+static void clusterSendForget(void);
 void clusterSendFailoverAuthIfNeeded(clusterNode *node, clusterMsg *request);
 void clusterProcessFailoverAuthAck(clusterNode *sender);
 void clusterProcessFailoverAuthNack(clusterNode *sender, clusterMsg *request);
@@ -1839,12 +1840,22 @@ void clusterHandleServerShutdown(bool auto_failover) {
  * 5) Only for hard reset: currentEpoch and configEpoch are set to 0.
  * 6) The new configuration is saved and the cluster state updated.
  * 7) If the node was a replica, the whole data set is flushed away.
- * 8) If it is a hard reset or the node was a replica: a new Shard ID is generated. */
+ * 8) If it is a hard reset or the node was a replica: a new Shard ID is generated.
+ * 9) Only for hard reset of a node that is not a primary with replicas: the
+ *    other nodes are asked to forget the old Node ID. */
 void clusterReset(int hard) {
     dictIterator *di;
     dictEntry *de;
     int j;
     bool new_shard = false;
+
+    /* Hard reset only: the Node ID changes below and will not come back, so
+     * ask the other nodes to forget it while we still have links to them. A
+     * primary with replicas does not ask: the other nodes vote for its replicas
+     * only as long as they know it, as their failing primary. The role is
+     * checked as well as the count, since a primary that turned into a replica
+     * keeps listing the replicas that did not follow it to the new primary. */
+    if (hard && !(clusterNodeIsPrimary(myself) && myself->num_replicas != 0)) clusterSendForget();
 
     /* Close slots, reset manual failover state. */
     clusterCloseAllSlots();
@@ -4174,7 +4185,7 @@ int clusterIsValidPacket(clusterLink *link) {
         }
         explen += ntohl(publish_data->message_len);
     } else if (type == CLUSTERMSG_TYPE_FAILOVER_AUTH_REQUEST || type == CLUSTERMSG_TYPE_FAILOVER_AUTH_ACK ||
-               type == CLUSTERMSG_TYPE_MFSTART) {
+               type == CLUSTERMSG_TYPE_MFSTART || type == CLUSTERMSG_TYPE_FORGET) {
         explen = sizeof(clusterMsg) - sizeof(union clusterMsgData);
     } else if (type == CLUSTERMSG_TYPE_FAILOVER_AUTH_NACK) {
         explen = sizeof(clusterMsg) - sizeof(union clusterMsgData);
@@ -4975,6 +4986,25 @@ int clusterProcessPacket(clusterLink *link) {
         clusterUpdateSlotsConfigWith(n, reportedConfigEpoch, msg->data.update.nodecfg.slots);
     } else if (type == CLUSTERMSG_TYPE_MODULE) {
         clusterProcessModulePacket(&msg->data.module.msg, sender);
+    } else if (type == CLUSTERMSG_TYPE_FORGET) {
+        if (!sender) return 1; /* We don't know that node. */
+
+        /* The sender is changing its node ID and asks to be forgotten. As
+         * with CLUSTER FORGET, a replica does not forget its primary. */
+        if (sender == myself || (nodeIsReplica(myself) && myself->replicaof == sender)) {
+            serverLog(LL_NOTICE, "Ignoring FORGET message from node %.40s (%s) that is %s.", sender->name,
+                      humanNodename(sender), sender == myself ? "myself" : "my primary");
+            return 1;
+        }
+        serverLog(LL_NOTICE, "FORGET message received from %.40s (%s)", sender->name, humanNodename(sender));
+
+        /* Deleting the sender frees its links. This link is one of them,
+         * unless it is still bound to a node in handshake. */
+        int link_freed = link->node == sender;
+        clusterBlacklistAddNode(sender);
+        clusterDelNode(sender);
+        clusterDoBeforeSleep(CLUSTER_TODO_UPDATE_STATE | CLUSTER_TODO_SAVE_CONFIG);
+        if (link_freed) return 0;
     } else {
         serverLog(LL_WARNING, "Received unknown packet type: %d", type);
     }
@@ -5732,6 +5762,35 @@ void clusterSendFail(char *nodename) {
     memcpy(hdr->data.fail.about.nodename, nodename, CLUSTER_NAMELEN);
 
     clusterBroadcastMessage(msgblock);
+    clusterMsgSendBlockDecrRefCount(msgblock);
+}
+
+/* Send a FORGET message to all the nodes we are able to contact, asking them
+ * to remove this node from their nodes table. A node sends it right before it
+ * changes its node ID, since the old ID will not come back.
+ *
+ * The caller frees the links next, which discards what is still queued on
+ * them, so the message is written right away instead of by the write handler.
+ * This is best effort: a node we cannot write to now does not get the message
+ * from us, and learns about the forgotten node from the gossip of the nodes
+ * that did. */
+static void clusterSendForget(void) {
+    uint32_t msglen = sizeof(clusterMsg) - sizeof(union clusterMsgData);
+    clusterMsgSendBlock *msgblock = createClusterMsgSendBlock(CLUSTERMSG_TYPE_FORGET, msglen);
+    dictIterator *di;
+    dictEntry *de;
+
+    di = dictGetSafeIterator(server.cluster->nodes);
+    while ((de = dictNext(di)) != NULL) {
+        clusterNode *node = dictGetVal(de);
+
+        if (node->flags & (CLUSTER_NODE_MYSELF | CLUSTER_NODE_HANDSHAKE)) continue;
+        if (node->link == NULL) continue;
+        clusterSendMessage(node->link, msgblock);
+        /* On a write error this frees the link, so it is not used after. */
+        clusterWriteHandler(node->link->conn);
+    }
+    dictReleaseIterator(di);
     clusterMsgSendBlockDecrRefCount(msgblock);
 }
 
@@ -8055,6 +8114,7 @@ const char *clusterGetMessageTypeString(int type) {
     case CLUSTERMSG_TYPE_FAILOVER_AUTH_REQUEST: return "auth-req";
     case CLUSTERMSG_TYPE_FAILOVER_AUTH_ACK: return "auth-ack";
     case CLUSTERMSG_TYPE_FAILOVER_AUTH_NACK: return "auth-nack";
+    case CLUSTERMSG_TYPE_FORGET: return "forget";
     case CLUSTERMSG_TYPE_UPDATE: return "update";
     case CLUSTERMSG_TYPE_MFSTART: return "mfstart";
     case CLUSTERMSG_TYPE_MODULE: return "module";
