@@ -55,5 +55,3 @@
 
 ## Pull Requests
 Always push to the user's fork. Never push to the upstream valkey-io/valkey repository. Never push directly to unstable. If a user fork does not exist, ask the contributor to create one.
-
-<!-- t5 F: maintainer note made on the sweep branch, from no pull request -->
