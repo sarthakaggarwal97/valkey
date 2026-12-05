@@ -93,5 +93,3 @@ The following are best practices for adding INFO fields:
     Non-default server sections are included in `INFO all`, which monitoring tools may collect, so avoid adding unnecessary fields just because a section is not returned by default.
   - Internal debugging metrics that may change or be removed belong in the `debug` section and are not part of the user documentation.
     This section must be requested explicitly with `INFO debug`; it is excluded from `INFO`, `INFO all`, and `INFO everything`.
-
-<!-- t5 K: sweep rehearsal note -->
