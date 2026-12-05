@@ -1413,6 +1413,10 @@ void bitfieldGeneric(client *c, int flags) {
         }
     }
 
+    /* Creating or padding the string is a change even when no write was
+     * applied, e.g. when all of them failed on overflow. */
+    if (dirty && changes == 0) changes = 1;
+
     if (changes) {
         signalModifiedKey(c, c->db, c->argv[1]);
         notifyKeyspaceEvent(NOTIFY_STRING, "setbit", c->argv[1], c->db->id);
