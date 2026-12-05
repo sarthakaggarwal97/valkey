@@ -39,5 +39,3 @@ Committers listed in alphabetical order by their github ID.
 
 | Name                | GitHub ID     | Role | Term | Affiliation |
 | ------------------- | ------------- | ---- | ---- | ----------- |
-
-<!-- t5 H: sweep rehearsal note -->
