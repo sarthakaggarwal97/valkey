@@ -188,3 +188,5 @@ Notes:
   `workflow_dispatch` runs work for forks.
 
 Thanks!
+
+<!-- t6 B: sweep rehearsal note -->
