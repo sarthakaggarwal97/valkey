@@ -249,6 +249,7 @@ void setSlotImportingStateInDb(serverDb *db,
             kvstoreSetIsImporting(db->expires, slot, is_importing);
             kvstoreSetIsImporting(db->keys_with_volatile_items, slot,
                                   is_importing);
+            if (!is_importing) dbMergeImportingTypeCount(db, slot);
         }
     }
 }
