@@ -2132,4 +2132,133 @@ start_server {overrides {save ""}} {
     }
 }
 
+# Entry limits that a three-element hash, set or sorted set exceeds.
+set small_encoding_limits {
+    hash-max-listpack-entries 2
+    set-max-intset-entries 2
+    set-max-listpack-entries 2
+    zset-max-listpack-entries 2
+}
+
+test {rdb-load-maintain-encoding keeps listpack and intset encodings on RDB load} {
+    set maintain_path [tmpdir "server.rdb-load-maintain-encoding"]
+
+    # Save the compact encodings under the default limits.
+    start_server [list overrides [list dir $maintain_path] keep_persistence true] {
+        r hset hash a 1 b 2 c 3
+        r sadd numset 1 2 3
+        r sadd strset a b c
+        r zadd zset 1 a 2 b 3 c
+        assert_encoding listpack hash
+        assert_encoding intset numset
+        assert_encoding listpack strset
+        assert_encoding listpack zset
+        set maintain_digest [debug_digest]
+        r save
+    }
+
+    # By default a load converts the keys that exceed the current limits.
+    start_server [list overrides [list dir $maintain_path {*}$small_encoding_limits] keep_persistence true] {
+        assert_encoding hashtable hash
+        assert_encoding hashtable numset
+        assert_encoding hashtable strset
+        assert_encoding btree zset
+        assert_equal $maintain_digest [debug_digest]
+        assert_equal [r config get rdb-load-maintain-encoding] {rdb-load-maintain-encoding no}
+    }
+
+    start_server [list overrides [list dir $maintain_path rdb-load-maintain-encoding yes {*}$small_encoding_limits]] {
+        assert_encoding listpack hash
+        assert_encoding intset numset
+        assert_encoding listpack strset
+        assert_encoding listpack zset
+        assert_equal $maintain_digest [debug_digest]
+    }
+}
+
+test {rdb-load-maintain-encoding keeps hashtable and btree encodings on RDB load} {
+    set maintain_path [tmpdir "server.rdb-load-maintain-encoding"]
+
+    # Save the hashtable and btree encodings by exceeding lowered limits.
+    start_server [list overrides [list dir $maintain_path {*}$small_encoding_limits] keep_persistence true] {
+        r hset hash a 1 b 2 c 3
+        r sadd numset 1 2 3
+        r sadd strset a b c
+        r zadd zset 1 a 2 b 3 c
+        assert_encoding hashtable hash
+        assert_encoding hashtable numset
+        assert_encoding hashtable strset
+        assert_encoding btree zset
+        set maintain_digest [debug_digest]
+        r save
+    }
+
+    # By default a load converts the keys that fit in the current limits.
+    start_server [list overrides [list dir $maintain_path] keep_persistence true] {
+        assert_encoding listpack hash
+        assert_encoding intset numset
+        assert_encoding listpack strset
+        assert_encoding listpack zset
+        assert_equal $maintain_digest [debug_digest]
+        assert_equal [r config get rdb-load-maintain-encoding] {rdb-load-maintain-encoding no}
+    }
+
+    start_server [list overrides [list dir $maintain_path rdb-load-maintain-encoding yes]] {
+        assert_encoding hashtable hash
+        assert_encoding hashtable numset
+        assert_encoding hashtable strset
+        assert_encoding btree zset
+        assert_equal $maintain_digest [debug_digest]
+    }
+}
+
+test {rdb-load-maintain-encoding keeps listpack and quicklist encodings of lists on RDB load} {
+    set maintain_path [tmpdir "server.rdb-load-maintain-encoding"]
+
+    # Under the default 8 Kb node size limit a three-element list is a
+    # listpack, and two 5000-byte elements need a quicklist of two nodes.
+    start_server [list overrides [list dir $maintain_path] keep_persistence true] {
+        r rpush list a b c
+        r rpush biglist [string repeat x 5000] [string repeat y 5000]
+        assert_encoding listpack list
+        assert_encoding quicklist biglist
+        set maintain_digest [debug_digest]
+        r save
+    }
+
+    # By default a load converts the list that exceeds the current limit of
+    # two elements per node.
+    start_server [list overrides [list dir $maintain_path list-max-listpack-size 2] keep_persistence true] {
+        assert_encoding quicklist list
+        assert_encoding quicklist biglist
+        assert_equal $maintain_digest [debug_digest]
+    }
+
+    start_server [list overrides [list dir $maintain_path rdb-load-maintain-encoding yes list-max-listpack-size 2]] {
+        assert_encoding listpack list
+        assert_encoding quicklist biglist
+        assert_equal $maintain_digest [debug_digest]
+    }
+}
+
+test {rdb-load-maintain-encoding loads zipmap and ziplist encodings as listpack} {
+    set maintain_path [tmpdir "server.rdb-load-maintain-encoding"]
+
+    # Each of these two-element keys exceeds an entry limit of one, and is
+    # converted to a hashtable or a btree by default.
+    foreach {rdb key read expected} {
+        hash-zipmap.rdb hash {hmget hash f1 f2} {v1 v2}
+        hash-ziplist.rdb hash {hmget hash f1 f2} {v1 v2}
+        zset-ziplist.rdb zset {zrange zset 0 -1 withscores} {one 1 two 2}
+    } {
+        exec cp -f tests/assets/$rdb $maintain_path
+        start_server [list overrides [list dir $maintain_path dbfilename $rdb rdb-load-maintain-encoding yes \
+                                          hash-max-listpack-entries 1 zset-max-listpack-entries 1]] {
+            r select 0
+            assert_encoding listpack $key
+            assert_equal $expected [r {*}$read]
+        }
+    }
+}
+
 } ;# tags
