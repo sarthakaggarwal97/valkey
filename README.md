@@ -410,3 +410,5 @@ Wilmington, Delaware 19802-4447
 [3]: https://github.com/valkey-io/valkey/blob/unstable/SECURITY.md
 
 <!-- human-signoff rehearsal: release-branch-only note -->
+
+<!-- t6 A: sweep rehearsal note -->
