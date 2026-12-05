@@ -13,6 +13,8 @@ For example, to run a single test;
 # For additional arguments, you may refer to the `runtest` script itself.
 ```
 
+To run one test case of that file, add `--only` with the test's name.
+
 The normal execution mode of the test suite involves starting and manipulating
 local `valkey-server` instances, inspecting process state, log files, etc.
 
