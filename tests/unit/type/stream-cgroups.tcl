@@ -1604,6 +1604,61 @@ start_server {
             assert_equal [dict get $group entries-read] 3
             assert_equal [dict get $group lag] 0
         }
+
+        test {Consumer created by XREADGROUP, XCLAIM or XAUTOCLAIM without delivering entries is propagated to replica} {
+            $replica replicaof $master_host $master_port
+            wait_for_sync $replica
+
+            $master DEL mystream
+            $master XADD mystream 1-0 f v
+            $master XGROUP CREATE mystream mygroup $
+
+            # Each command creates its consumer but delivers or claims no entry.
+            assert_equal [$master XREADGROUP GROUP mygroup c1 COUNT 10 STREAMS mystream >] {}
+            assert_equal [$master XCLAIM mystream mygroup c2 0 1-0] {}
+            assert_equal [$master XAUTOCLAIM mystream mygroup c3 0 0] {0-0 {} {}}
+
+            set master_consumers {}
+            foreach consumer [$master XINFO CONSUMERS mystream mygroup] {
+                lappend master_consumers [dict get $consumer name]
+            }
+            assert_equal $master_consumers {c1 c2 c3}
+
+            wait_for_ofs_sync $master $replica
+
+            set replica_consumers {}
+            foreach consumer [$replica XINFO CONSUMERS mystream mygroup] {
+                lappend replica_consumers [dict get $consumer name]
+            }
+            assert_equal $replica_consumers {c1 c2 c3}
+        }
+
+        test {Consumer created by an empty history read or by claiming a deleted entry is propagated to replica} {
+            $replica replicaof $master_host $master_port
+            wait_for_sync $replica
+
+            $master DEL mystream
+            $master XADD mystream 1-0 f v
+            $master XADD mystream 2-0 f v
+            $master XGROUP CREATE mystream mygroup 0
+            assert_equal [$master XREADGROUP GROUP mygroup c1 STREAMS mystream >] {{mystream {{1-0 {f v}} {2-0 {f v}}}}}
+            $master XDEL mystream 1-0 2-0
+
+            # c2 reads its empty history. c3 and c4 only drop the pending entry
+            # of a deleted message, which is propagated as an XCLAIM naming c1.
+            assert_equal [$master XREADGROUP GROUP mygroup c2 STREAMS mystream 0] {{mystream {}}}
+            assert_equal [$master XCLAIM mystream mygroup c3 0 1-0] {}
+            assert_equal [$master XAUTOCLAIM mystream mygroup c4 0 0] {0-0 {} 2-0}
+
+            wait_for_ofs_sync $master $replica
+
+            set replica_consumers {}
+            foreach consumer [$replica XINFO CONSUMERS mystream mygroup] {
+                lappend replica_consumers [dict get $consumer name]
+            }
+            assert_equal $replica_consumers {c1 c2 c3 c4}
+            assert_equal [$replica XPENDING mystream mygroup - + 10] {}
+        }
     }
 
     start_server {tags {"external:skip"}} {
