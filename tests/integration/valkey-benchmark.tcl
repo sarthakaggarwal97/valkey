@@ -82,7 +82,8 @@ tags {"benchmark network external:skip logreqres:skip"} {
 
             # ping total calls are 2*issued commands per test due to PING_INLINE and PING_MBULK
             assert_match  {*calls=200,*} [cmdstat ping]
-            assert_match  {*calls=100,*} [cmdstat set]
+            # set total calls are 2*issued commands per test due to SET and SET IFEQ
+            assert_match  {*calls=200,*} [cmdstat set]
             assert_match  {*calls=100,*} [cmdstat get]
             assert_match  {*calls=100,*} [cmdstat incr]
             # lpush total calls are 2*issued commands per test due to the lrange tests
@@ -99,6 +100,39 @@ tags {"benchmark network external:skip logreqres:skip"} {
             assert_match  {*calls=100,*} [cmdstat mset]
             # assert one of the non benchmarked commands is not present
             assert_match {} [cmdstat rpoplpush]
+        }
+
+        test {benchmark: setifeq} {
+            # Log every command, to read back the arguments the server received.
+            set orig_threshold [lindex [r config get commandlog-execution-slower-than] 1]
+            r config set commandlog-execution-slower-than 0
+            r commandlog reset slow
+
+            set cmd [valkeybenchmark $master_host $master_port "-c 5 -n 10 -d 16 -t setifeq"]
+            set output [common_bench_setup $cmd]
+            assert_match {*calls=10,*} [cmdstat set]
+            assert_match {*====== SET IFEQ ======*} $output
+
+            set set_cmds {}
+            foreach entry [r commandlog get -1 slow] {
+                set logged [lindex $entry 3]
+                if {[string equal -nocase set [lindex $logged 0]]} {
+                    lappend set_cmds $logged
+                }
+            }
+            r config set commandlog-execution-slower-than $orig_threshold
+
+            # Every request is SET key:__rand_int__ <data> IFEQ <data>, where
+            # <data> is the payload of the size given by -d.
+            assert_equal 10 [llength $set_cmds]
+            foreach logged $set_cmds {
+                assert_equal 5 [llength $logged] "SET arguments: $logged"
+                lassign $logged name key value option comparison
+                assert_equal key:__rand_int__ $key
+                assert_equal 16 [string length $value]
+                assert_equal IFEQ [string toupper $option]
+                assert_equal $value $comparison
+            }
         }
 
         test {benchmark: multi-thread set,get} {
