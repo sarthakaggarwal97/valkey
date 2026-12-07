@@ -224,6 +224,34 @@ start_server {tags {"bitops"}} {
         catch {r bitfield_ro bits set u8 0 100 get u8 0} err
         assert_match {*ERR BITFIELD_RO only supports the GET subcommand*} $err
     }
+
+    test {BITFIELD OVERFLOW FAIL increases dirty when the key is created or padded} {
+        r del bits
+        set dirty [s rdb_changes_since_last_save]
+
+        # The key is created and the only write fails on overflow.
+        assert_equal {{}} [r bitfield bits overflow fail incrby u8 0 -1]
+        assert_equal 1 [r strlen bits]
+        set dirty2 [s rdb_changes_since_last_save]
+        assert_equal [expr {$dirty + 1}] $dirty2
+
+        # The key is long enough and the only write fails on overflow: no change.
+        assert_equal {{}} [r bitfield bits overflow fail incrby u8 0 -1]
+        set dirty3 [s rdb_changes_since_last_save]
+        assert_equal $dirty2 $dirty3
+
+        # The key is padded and the only write fails on overflow.
+        assert_equal {{}} [r bitfield bits overflow fail incrby u8 80 -1]
+        assert_equal 11 [r strlen bits]
+        set dirty4 [s rdb_changes_since_last_save]
+        assert_equal [expr {$dirty3 + 1}] $dirty4
+
+        # The key is padded, one write is applied and the other fails on overflow.
+        assert_equal {1 {}} [r bitfield bits overflow fail incrby u8 160 1 incrby u8 168 -1]
+        assert_equal 22 [r strlen bits]
+        set dirty5 [s rdb_changes_since_last_save]
+        assert_equal [expr {$dirty4 + 1}] $dirty5
+    }
 }
 
 start_server {tags {"repl external:skip"}} {
@@ -258,6 +286,25 @@ start_server {tags {"repl external:skip"}} {
         test {BITFIELD_RO fails when write option is used on read-only replica} {
             catch {$slave bitfield_ro bits set u8 0 100 get u8 0} err
             assert_match {*ERR BITFIELD_RO only supports the GET subcommand*} $err
+        }
+
+        test {BITFIELD: OVERFLOW FAIL with no successful write keeps master and slave consistent} {
+            # Attach the slave here as well, so that the test can run on its own.
+            $slave slaveof $master_host $master_port
+            wait_for_sync $slave
+
+            # The key does not exist and the only write fails on overflow.
+            $master del bfail
+            assert_equal {{}} [$master bitfield bfail overflow fail incrby u16 24918 -91]
+            wait_for_ofs_sync $master $slave
+            assert_equal [$master exists bfail] [$slave exists bfail]
+            assert_equal [$master strlen bfail] [$slave strlen bfail]
+
+            # The key is shorter than the offset of the only write, which fails on overflow.
+            $master set bfail a
+            assert_equal {{}} [$master bitfield bfail overflow fail incrby u16 24918 -91]
+            wait_for_ofs_sync $master $slave
+            assert_equal [$master strlen bfail] [$slave strlen bfail]
         }
     }
 }
