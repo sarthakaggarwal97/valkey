@@ -73,6 +73,14 @@ start_server {tags {"introspection"}} {
         assert_morethan $newlru $oldlru
     } {} {needs:debug}
 
+    test {CLIENT NO-TOUCH with an invalid argument replies with the accepted values} {
+        # ON and OFF are matched case-insensitively.
+        assert_equal {OK} [r client no-touch On]
+        assert_equal {OK} [r client no-touch oFF]
+        # The pattern has no glob characters, so the whole reply has to match.
+        assert_error {ERR CLIENT NO-TOUCH accepts ON or OFF} {r client no-touch maybe}
+    }
+
     test {TOUCH returns the number of existing keys specified} {
         r flushdb
         r set key1{t} 1
