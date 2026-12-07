@@ -835,10 +835,14 @@ int64_t streamTrim(stream *s, streamAddTrimArgs *args) {
 
             /* Mark the entry as deleted. */
             if (!(flags & STREAM_ITEM_FLAG_DELETED)) {
-                ptrdiff_t delta = p ? p - lp : 0;
+                /* Replacing the flags can resize their listpack element, as
+                 * a loaded listpack may not store them in the shortest
+                 * encoding. The elements after the flags move with the end of
+                 * the listpack, so 'p' is saved as its distance from the end. */
+                ptrdiff_t delta = p ? lp + lpBytes(lp) - p : 0;
                 flags |= STREAM_ITEM_FLAG_DELETED;
                 lp = lpReplaceInteger(lp, &pcopy, flags);
-                if (p) p = lp + delta;
+                if (p) p = lp + lpBytes(lp) - delta;
                 deleted_from_lp++;
                 s->length--;
             }
