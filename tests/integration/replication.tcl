@@ -2624,6 +2624,67 @@ foreach primary_diskless {yes no} {
     }
 }
 
+# A FLUSHDB of a small db doesn't cancel the sync, but it frees the keys that
+# were created in that db during the sync. Keys created after it can get the
+# freed addresses, and must still be tracked and reach the replica.
+start_server {tags {"repl external:skip needs:debug"} overrides {save {} forkless-infrastructure-enabled yes forkless-policy prefer-forkless repl-diskless-sync yes repl-diskless-sync-delay 0}} {
+    set primary [srv 0 client]
+    set primary_host [srv 0 host]
+    set primary_port [srv 0 port]
+    # The scan takes the dbs in order. db0 holds most of the keys, so the scan
+    # stays there while db1 is written, and flushing db1 doesn't cancel the sync.
+    $primary select 0
+    $primary debug populate 10000
+
+    start_server {overrides {save {}}} {
+        set replica [srv 0 client]
+
+        test "Keys recreated after FLUSHDB during a forkless full sync reach the replica" {
+            # Hold the scan inside db0, so db1 is not reached before the writes.
+            set loglines [count_log_lines -1]
+            $primary config set rdb-key-save-delay 10000
+            $replica replicaof $primary_host $primary_port
+            wait_for_log_messages -1 {"*target: replicas sockets*method: forkless*"} $loglines 100 100
+
+            # A key created by INCRBY is referenced by the db only (SET leaves a
+            # second reference in the command queued for the replica), so a
+            # synchronous flush frees it in the main thread, which also allocates
+            # the keys of the next round: they get the freed addresses.
+            # A primary that stops answering fails the test here, instead of
+            # ending the run on the I/O error.
+            $primary select 1
+            if {[catch {
+                for {set round 1} {$round <= 3} {incr round} {
+                    if {$round > 1} { $primary flushdb sync }
+                    for {set i 0} {$i < 100} {incr i} {
+                        $primary incrby new:$i $round
+                    }
+                }
+            } err]} {
+                fail "Primary stopped answering in round $round: $err"
+            }
+            # All of them landed while the sync was running and its scan was
+            # still inside db0, which has 10000 keys to queue.
+            assert_equal 1 [s -1 rdb_bgsave_in_progress]
+            assert_range [getInfoProperty [$primary info debug] forkless_dbentries_queued] 1 9999
+
+            $primary config set rdb-key-save-delay 0
+            wait_for_condition 500 100 {
+                [s 0 master_link_status] eq {up}
+            } else {
+                fail "Replica didn't sync (master_link_status: [s 0 master_link_status])"
+            }
+            wait_for_ofs_sync $primary $replica
+            $replica select 1
+            assert_equal 100 [$replica dbsize]
+            # Each flush was applied before the round after it.
+            assert_equal 3 [$replica get new:99]
+            assert_equal [$primary debug digest] [$replica debug digest]
+            assert_equal 0 [s -1 total_forks]
+        }
+    }
+}
+
 foreach policy {require-fork prefer-forkless} {
     foreach replica_load {disabled on-empty-db} {
         foreach cmd {load delete flush flushload restore} {
