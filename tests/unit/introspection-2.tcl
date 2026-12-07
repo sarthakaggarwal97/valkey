@@ -79,6 +79,8 @@ start_server {tags {"introspection"}} {
         assert_equal {OK} [r client no-touch oFF]
         # The pattern has no glob characters, so the whole reply has to match.
         assert_error {ERR CLIENT NO-TOUCH accepts ON or OFF} {r client no-touch maybe}
+        # The case of the bad argument does not change the reply.
+        assert_error {ERR CLIENT NO-TOUCH accepts ON or OFF} {r client no-touch MAYBE}
     }
 
     test {TOUCH returns the number of existing keys specified} {
