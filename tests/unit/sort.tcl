@@ -322,6 +322,40 @@ foreach command {SORT SORT_RO} {
         r sort myset by score:*
     } {a aa aaa azz b c d e f g h i l m n o p q r s t u v z} {cluster:skip}
 
+    test "SORT BY ALPHA STORE sub-sorts lexicographically if the BY value is the same" {
+        r del myset mylist
+        r sadd myset a b c d e f g h i l m n o p q r s t u v z aa aaa azz
+        set sorted {a aa aaa azz b c d e f g h i l m n o p q r s t u v z}
+
+        # No BY key exists, so all the elements compare equal.
+        r sort myset by nosuchkey:* alpha store mylist
+        assert_equal $sorted [r lrange mylist 0 -1]
+
+        # All the BY keys hold the same value.
+        foreach ele $sorted {
+            r set tied:$ele same
+        }
+        r sort myset by tied:* alpha store mylist
+        assert_equal $sorted [r lrange mylist 0 -1]
+    } {} {cluster:skip}
+
+    test "SORT BY ALPHA sub-sorts lexicographically if the BY value is the same" {
+        r del myset
+        r sadd myset a b c d e f g h i l m n o p q r s t u v z aa aaa azz
+        set sorted {a aa aaa azz b c d e f g h i l m n o p q r s t u v z}
+
+        # No BY key exists, so no element has a BY value.
+        assert_equal $sorted [r sort myset by nosuchkey:* alpha]
+        assert_equal [lreverse $sorted] [r sort myset by nosuchkey:* alpha desc]
+
+        # All the BY keys hold the same value.
+        foreach ele $sorted {
+            r set tied:$ele same
+        }
+        assert_equal $sorted [r sort myset by tied:* alpha]
+        assert_equal [lreverse $sorted] [r sort myset by tied:* alpha desc]
+    } {} {cluster:skip}
+
     test "SORT GET with pattern ending with just -> does not get hash field" {
         r del mylist
         r lpush mylist a
