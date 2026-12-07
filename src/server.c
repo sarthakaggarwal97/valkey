@@ -3065,6 +3065,8 @@ serverDb *createDatabase(int id) {
     db->watched_keys = dictCreate(&keylistDictType);
     db->id = id;
     resetDbExpiryState(db);
+    memset(db->type_count, 0, sizeof(db->type_count));
+    db->importing_type_count = NULL;
     return db;
 }
 
@@ -7247,6 +7249,13 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                                     db->expiry[KEYS].avg_ttl, keysvitems);
             }
         }
+    }
+
+    /* Key statistics */
+    if (all_sections || (dictFind(section_dict, "keystats") != NULL)) {
+        if (sections++) info = sdscat(info, "\r\n");
+        info = sdscat(info, "# Keystats\r\n");
+        info = genKeystatsInfoString(info);
     }
 
     /* Throttling */
