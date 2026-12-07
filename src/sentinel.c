@@ -1869,6 +1869,25 @@ loaderr:
     exit(1);
 }
 
+/* Parse an epoch read from the config file or from a hello message. Sentinels
+ * write an epoch with "%llu", so only an unsigned decimal number is valid.
+ * 's' is an sds string, which may hold any byte, and 'len' is its length.
+ * Returns 1 and stores the value in 'epoch' on success, 0 otherwise. */
+static int sentinelParseEpoch(const char *s, size_t len, uint64_t *epoch) {
+    unsigned long long value;
+
+    /* string2ull() falls back to strtoull(), which stops at a NUL byte before
+     * 'len', skips leading spaces and negates a number that has a minus sign
+     * instead of rejecting it, so only digits may reach it. */
+    if (len == 0) return 0;
+    for (size_t j = 0; j < len; j++) {
+        if (!isdigit((unsigned char)s[j])) return 0;
+    }
+    if (!string2ull(s, len, &value)) return 0;
+    *epoch = value;
+    return 1;
+}
+
 const char *sentinelHandleConfiguration(char **argv, int argc) {
     sentinelValkeyInstance *ri;
 
@@ -1924,7 +1943,10 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         ri->auth_user = sdsnew(argv[2]);
     } else if (!strcasecmp(argv[0], "current-epoch") && argc == 2) {
         /* current-epoch <epoch> */
-        unsigned long long current_epoch = strtoull(argv[1], NULL, 10);
+        uint64_t current_epoch;
+        if (!sentinelParseEpoch(argv[1], sdslen(argv[1]), &current_epoch)) {
+            return "Malformed epoch in current-epoch option.";
+        }
         if (current_epoch > sentinel.current_epoch) sentinel.current_epoch = current_epoch;
     } else if (!strcasecmp(argv[0], "myid") && argc == 2) {
         if (strlen(argv[1]) != CONFIG_RUN_ID_SIZE) return "Malformed Sentinel id in myid option.";
@@ -1933,7 +1955,9 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         /* config-epoch <name> <epoch> */
         ri = sentinelGetPrimaryByName(argv[1]);
         if (!ri) return "No such master with specified name.";
-        ri->config_epoch = strtoull(argv[2], NULL, 10);
+        if (!sentinelParseEpoch(argv[2], sdslen(argv[2]), &ri->config_epoch)) {
+            return "Malformed epoch in config-epoch option.";
+        }
         /* The following update of current_epoch is not really useful as
          * now the current epoch is persisted on the config file, but
          * we leave this check here for redundancy. */
@@ -1942,7 +1966,9 @@ const char *sentinelHandleConfiguration(char **argv, int argc) {
         /* leader-epoch <name> <epoch> */
         ri = sentinelGetPrimaryByName(argv[1]);
         if (!ri) return "No such master with specified name.";
-        ri->leader_epoch = strtoull(argv[2], NULL, 10);
+        if (!sentinelParseEpoch(argv[2], sdslen(argv[2]), &ri->leader_epoch)) {
+            return "Malformed epoch in leader-epoch option.";
+        }
     } else if ((!strcasecmp(argv[0], "known-slave") || !strcasecmp(argv[0], "known-replica")) && argc == 4) {
         sentinelValkeyInstance *replica;
 
@@ -2824,8 +2850,12 @@ void sentinelProcessHelloMessage(char *hello, int hello_len) {
         port = atoi(token[1]);
         primary_port = atoi(token[6]);
         si = getSentinelValkeyInstanceByAddrAndRunID(primary->sentinels, token[0], port, token[2]);
-        current_epoch = strtoull(token[3], NULL, 10);
-        primary_config_epoch = strtoull(token[7], NULL, 10);
+
+        /* A sentinel never sends a malformed epoch, skip the message. */
+        if (!sentinelParseEpoch(token[3], sdslen(token[3]), &current_epoch) ||
+            !sentinelParseEpoch(token[7], sdslen(token[7]), &primary_config_epoch)) {
+            goto cleanup;
+        }
 
         if (!si) {
             /* If not, remove all the sentinels that have the same runid
