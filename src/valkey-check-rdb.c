@@ -860,6 +860,30 @@ int redis_check_rdb(char *rdbfilename, FILE *fp) {
                    type <= RDB_FOREIGN_TYPE_MAX) {
             rdbCheckError("Unknown object type %d in RDB file with foreign version %d", type, rdbver);
             goto err;
+        } else if (type == RDB_OPCODE_UPDATE) {
+            /* UPDATE: inline replication command, which the server runs on
+             * load. Only its RESP encoding is checked here. As in the server,
+             * the foreign type check above comes first: this opcode is in the
+             * range reserved for foreign formats. */
+            robj **argv = NULL;
+            int argc = 0;
+            if (rdbver < 81) {
+                rdbCheckError("Opcode %d requires RDB version 81 or newer", type);
+                goto err;
+            }
+            respParseResult pr = rdbLoadInlineCommand(rdb, &argc, &argv);
+            if (pr == RESP_PARSE_EOF) goto eoferr;
+            if (pr == RESP_PARSE_FMTERR) {
+                rdbCheckError("Malformed inline replication command in RDB");
+                goto err;
+            }
+            if (pr == RESP_PARSE_OOM) {
+                rdbCheckError("Out of memory reading inline replication command in RDB");
+                goto err;
+            }
+            for (int j = 0; j < argc; j++) decrRefCount(argv[j]);
+            zfree(argv);
+            continue; /* Read type again. */
         } else if (!rdbIsObjectType(type)) {
             if (rdbver > RDB_VERSION) {
                 rdbCheckError("Unknown object type %d in RDB file with future version %d", type, rdbver);
