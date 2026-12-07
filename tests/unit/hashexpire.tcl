@@ -4861,7 +4861,192 @@ start_server {tags {"hashexpire external:skip"}} {
             assert_equal {v2} [$replica hget myhash f1]
             $primary debug set-active-expire 1
         } {OK} {needs:debug}
+
+        test {HSETEX KEEPTTL over the last expired field keeps the key TTL on the replica} {
+            lassign [setup_replication_test $primary $replica $primary_host $primary_port] primary_initial_expired replica_initial_expired
+            $primary debug set-active-expire 0
+
+            # f1 is the only field of a key that has a TTL of its own
+            $primary hset myhash f1 v1
+            $primary expire myhash 1000
+            $primary hpexpire myhash 1 fields 1 f1
+
+            # wait for f1 to expire, the primary keeps storing it
+            wait_for_condition 50 100 {
+                [$primary httl myhash fields 1 f1] == -2
+            } else {
+                fail "Field was not logically expired on primary (httl: [$primary httl myhash fields 1 f1])"
+            }
+            assert_equal {1} [$primary hlen myhash]
+
+            $primary hsetex myhash KEEPTTL fields 1 f1 v2
+            wait_for_ofs_sync $primary $replica
+
+            assert_equal {v2} [$replica hget myhash f1]
+            assert_equal {-1} [$replica httl myhash fields 1 f1]
+
+            # The key expires at the same time on both sides
+            set primary_expiretime [$primary pexpiretime myhash]
+            assert_morethan $primary_expiretime 0
+            assert_equal $primary_expiretime [$replica pexpiretime myhash]
+            $primary debug set-active-expire 1
+        } {OK} {needs:debug}
+
+        test {HSETEX KEEPTTL over an expired field in a script that does not replicate does not revive the field on the replica} {
+            lassign [setup_replication_test $primary $replica $primary_host $primary_port] primary_initial_expired replica_initial_expired
+            $primary debug set-active-expire 0
+
+            # f2 has no TTL, so the hash keeps a field whatever happens to f1
+            $primary hset myhash f1 v1 f2 v2
+            $primary hpexpire myhash 1 fields 1 f1
+
+            # wait for f1 to expire, the primary keeps storing it
+            wait_for_condition 50 100 {
+                [$primary httl myhash fields 1 f1] == -2
+            } else {
+                fail "Field was not logically expired on primary (httl: [$primary httl myhash fields 1 f1])"
+            }
+            assert_equal {2} [$primary hlen myhash]
+            wait_for_ofs_sync $primary $replica
+
+            # The replica stores the expired f1 too, and does not serve it
+            assert_equal {2} [$replica hlen myhash]
+            assert_equal {} [$replica hget myhash f1]
+
+            # The script overwrites f1 on the primary and replicates none of its writes
+            assert_equal {1} [$primary eval {
+                server.set_repl(server.REPL_NONE)
+                return server.call('hsetex', KEYS[1], 'KEEPTTL', 'FIELDS', '1', 'f1', 'v3')
+            } 1 myhash]
+            assert_equal {v3} [$primary hget myhash f1]
+            assert_equal {-1} [$primary httl myhash fields 1 f1]
+            wait_for_ofs_sync $primary $replica
+
+            # The replica got no new value for f1, so the value that expired must stay unreadable
+            assert_equal {} [$replica hget myhash f1]
+            assert_equal {-2} [$replica httl myhash fields 1 f1]
+            assert_equal {v2} [$replica hget myhash f2]
+            $primary debug set-active-expire 1
+        } {OK} {needs:debug}
+
+        test {HSETEX KEEPTTL over expired and live fields keeps only the live field TTL on the replica} {
+            lassign [setup_replication_test $primary $replica $primary_host $primary_port] primary_initial_expired replica_initial_expired
+            $primary debug set-active-expire 0
+
+            # f1 expires, f2 has a long TTL and f3 has no TTL
+            $primary hset myhash f1 v1 f2 v2 f3 v3
+            $primary hexpire myhash [get_long_expire_value HEXPIRE] fields 1 f2
+            $primary hpexpire myhash 1 fields 1 f1
+
+            # wait for f1 to expire, the primary keeps storing it
+            wait_for_condition 50 100 {
+                [$primary httl myhash fields 1 f1] == -2
+            } else {
+                fail "Field was not logically expired on primary (httl: [$primary httl myhash fields 1 f1])"
+            }
+            assert_equal {3} [$primary hlen myhash]
+
+            $primary hsetex myhash KEEPTTL fields 3 f1 n1 f2 n2 f3 n3
+            wait_for_ofs_sync $primary $replica
+
+            assert_equal {n1 n2 n3} [$replica hmget myhash f1 f2 f3]
+            assert_equal {-1 -1} [$replica httl myhash fields 2 f1 f3]
+            set primary_expiretime [$primary hpexpiretime myhash fields 1 f2]
+            assert_morethan $primary_expiretime 0
+            assert_equal $primary_expiretime [$replica hpexpiretime myhash fields 1 f2]
+            $primary debug set-active-expire 1
+        } {OK} {needs:debug}
+
+        test {HSETEX KEEPTTL over more than 1024 expired fields removes the TTL of all of them on the replica} {
+            lassign [setup_replication_test $primary $replica $primary_host $primary_port] primary_initial_expired replica_initial_expired
+            $primary debug set-active-expire 0
+
+            set num_fields 1100
+            set fields {}
+            set old_pairs {}
+            set new_pairs {}
+            set new_values {}
+            set no_ttl {}
+            for {set i 1} {$i <= $num_fields} {incr i} {
+                lappend fields f$i
+                lappend old_pairs f$i v$i
+                lappend new_pairs f$i n$i
+                lappend new_values n$i
+                lappend no_ttl -1
+            }
+
+            # f0 has a long TTL that the command keeps, so the expired fields are deleted on the replica first
+            $primary hsetex myhash EX [get_long_expire_value EX] fields 1 f0 v0
+            $primary hsetex myhash PX 1 fields $num_fields {*}$old_pairs
+
+            # wait for the fields to expire, the primary keeps storing them
+            wait_for_condition 50 100 {
+                [$primary hgetall myhash] eq {f0 v0}
+            } else {
+                fail "Fields were not logically expired on primary (readable fields: [llength [$primary hkeys myhash]])"
+            }
+            assert_equal [expr {$num_fields + 1}] [$primary hlen myhash]
+
+            $primary hsetex myhash KEEPTTL fields [expr {$num_fields + 1}] f0 n0 {*}$new_pairs
+            wait_for_ofs_sync $primary $replica
+
+            assert_equal $new_values [$replica hmget myhash {*}$fields]
+            assert_equal $no_ttl [$replica httl myhash fields $num_fields {*}$fields]
+            assert_equal {n0} [$replica hget myhash f0]
+            set primary_expiretime [$primary hpexpiretime myhash fields 1 f0]
+            assert_morethan $primary_expiretime 0
+            assert_equal $primary_expiretime [$replica hpexpiretime myhash fields 1 f0]
+            $primary debug set-active-expire 1
+        } {OK} {needs:debug}
     }
+}
+
+# A rewrite without an RDB preamble does not write expired fields, so the AOF
+# can hold fewer fields of a hash than the server stores.
+start_server {tags {"hashexpire aof needs:debug external:skip"} overrides {appendonly yes appendfsync always aof-use-rdb-preamble no}} {
+    test {HSETEX KEEPTTL over an expired field keeps the key TTL when loading an AOF rewritten without another expired field} {
+        r debug set-active-expire 0
+
+        # f2 expires, the server keeps storing it
+        r hset myhash f1 v1 f2 v2
+        r expire myhash 1000
+        r hpexpire myhash 1 fields 1 f2
+        wait_for_condition 50 100 {
+            [r httl myhash fields 1 f2] == -2
+        } else {
+            fail "Field f2 was not logically expired (httl: [r httl myhash fields 1 f2])"
+        }
+
+        # The rewritten AOF holds f1 only, the server stores f1 and f2
+        r bgrewriteaof
+        waitForBgrewriteaof r
+        assert_equal {ok} [status r aof_last_bgrewrite_status]
+
+        # f1 expires after the rewrite, the server keeps storing it
+        r hpexpire myhash 1 fields 1 f1
+        wait_for_condition 50 100 {
+            [r httl myhash fields 1 f1] == -2
+        } else {
+            fail "Field f1 was not logically expired (httl: [r httl myhash fields 1 f1])"
+        }
+        assert_equal {2} [r hlen myhash]
+
+        assert_equal {1} [r hsetex myhash KEEPTTL fields 1 f1 v3]
+        assert_equal {v3} [r hget myhash f1]
+        set expiretime [r pexpiretime myhash]
+        assert_morethan $expiretime 0
+
+        r debug loadaof
+
+        # f2 was not in the AOF, f1 has the new value and no TTL
+        assert_equal {1} [r hlen myhash]
+        assert_equal {v3} [r hget myhash f1]
+        assert_equal {-1} [r httl myhash fields 1 f1]
+
+        # The key expires at the same time as before the AOF was loaded
+        assert_equal $expiretime [r pexpiretime myhash]
+        r debug set-active-expire 1
+    } {OK} {needs:debug}
 }
 
 start_server {tags {"hash"}} {

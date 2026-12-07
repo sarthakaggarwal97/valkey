@@ -1951,16 +1951,41 @@ void hsetexCommand(client *c) {
         if (expired_overwritten > 0) {
             server.stat_expiredfields += expired_overwritten;
             notifyKeyspaceEvent(NOTIFY_HASH, "hexpired", c->argv[1], c->db->id);
-            /* Propagate deletions for expired/non-existent fields in batches.
-             * When KEEPTTL is used the replica has noway telling if, at the time the primary was executing the command,
+            /* When KEEPTTL is used the replica has noway telling if, at the time the primary was executing the command,
              * the fields were expired or not. When the replica executes the command it will ALWAYS overwrite the field, so
              * we need to propagate hdel explicitly to prevent the replica from keeping the TTL on it's side. */
             if (keepttl_fields != NULL) {
-                /* Propagate individual fields deletions */
-                int idx = 0;
-                while (idx < expired_overwritten) {
-                    idx += propagateFieldsDeletion(c->db, o, expired_overwritten - idx,
-                                                   &keepttl_fields[idx], c->slot);
+                /* A field of the command that has a TTL after it was set is a field that kept its TTL. */
+                bool kept_ttl = false;
+                for (i = fields_index; i < c->argc && !kept_ttl; i += 2) {
+                    mstime_t expiry = EXPIRY_NONE;
+                    kept_ttl = hashTypeGetExpiry(o, objectGetVal(c->argv[i]), &expiry) == C_OK && expiry != EXPIRY_NONE;
+                }
+                if (kept_ttl) {
+                    /* The field that kept its TTL is stored wherever the command is applied, so the hdel cannot
+                     * leave the hash empty there. A single hdel carries a limited number of fields. */
+                    int propagated = 0;
+                    while (propagated < expired_overwritten) {
+                        propagated += propagateFieldsDeletion(c->db, o, expired_overwritten - propagated,
+                                                              keepttl_fields + propagated, c->slot);
+                    }
+                } else {
+                    /* The hdel could leave the hash empty where the command is applied, which deletes the key
+                     * together with its TTL. No field kept a TTL, so we propagate the command as HSET, which
+                     * sets the fields without a TTL and needs no hdel before it. */
+                    for (i = 0; i < expired_overwritten; i++) decrRefCount(keepttl_fields[i]);
+                    for (i = 0; i < new_argc; i++) decrRefCount(new_argv[i]);
+                    zfree(new_argv);
+                    new_argv = zmalloc(sizeof(robj *) * (c->argc - fields_index + 2));
+                    new_argc = 0;
+                    new_argv[new_argc++] = shared.hset;
+                    new_argv[new_argc++] = c->argv[1];
+                    incrRefCount(c->argv[1]);
+                    for (i = fields_index; i < c->argc; i++) {
+                        new_argv[new_argc++] = c->argv[i];
+                        incrRefCount(c->argv[i]);
+                    }
+                    need_rewrite_argv = 1;
                 }
                 zfree(keepttl_fields);
                 keepttl_fields = NULL;
