@@ -1404,6 +1404,38 @@ start_server [list overrides [list "dir" $server_path "acl-pubsub-default" "allc
         # Verify server is still running
         assert_equal [r PING] "PONG"
     }
+
+    test {ACL SAVE fails when the ACL file is not writable} {
+        set aclfile [file join [lindex [r CONFIG GET dir] 1] [lindex [r CONFIG GET aclfile] 1]]
+
+        # Leave the server with read access only until the test ends.
+        set permissions [file attributes $aclfile -permissions]
+        test_defer [list file attributes $aclfile -permissions $permissions]
+        file attributes $aclfile -permissions 0400
+
+        # Permission bits do not restrict a privileged user such as root, so
+        # there is no unwritable ACL file to save to.
+        if {[file writable $aclfile]} {
+            skip "the ACL file is writable regardless of its permissions"
+        }
+
+        set content [read_file $aclfile]
+        r ACL SETUSER unsaved on nopass +@all ~*
+        assert_error {ERR *} {r ACL SAVE}
+
+        # The file keeps its permissions and its content.
+        assert_equal 400 [string range [file attributes $aclfile -permissions] end-2 end]
+        assert_equal $content [read_file $aclfile]
+    }
+
+    test {ACL SAVE creates the ACL file when it does not exist} {
+        set aclfile [file join [lindex [r CONFIG GET dir] 1] [lindex [r CONFIG GET aclfile] 1]]
+        file delete $aclfile
+
+        r ACL SETUSER recreated on nopass +@all ~*
+        r ACL SAVE
+        assert_match "*user recreated *" [read_file $aclfile]
+    }
 }
 
 set server_path [tmpdir "digest.acl"]
