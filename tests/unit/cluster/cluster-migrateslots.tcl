@@ -3322,6 +3322,51 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster} overrides {repl-d
     }
 }
 
+start_cluster 2 1 {tags {logreqres:skip external:skip cluster} overrides {repl-diskless-sync yes repl-diskless-sync-delay 0}} {
+    test "Replica does not report an import in progress after a failed swapdb full sync" {
+        # R 0 imports slot 16383 from R 1, and R 2 is the replica of R 0.
+        R 2 config set repl-diskless-load swapdb
+        set_debug_prevent_pause 1
+        assert_match "OK" [R 1 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383 NODE [R 0 CLUSTER MYID]]
+        set jobname [get_job_name 1 16383]
+        wait_for_migration_field 0 $jobname state waiting-for-paused
+        wait_for_migration_field 2 $jobname state occurring-on-primary
+
+        # A value larger than the RDB child's write buffer is sent as soon as
+        # it is saved, together with the import that precedes it in the RDB.
+        # The save delay then keeps the child from completing the transfer.
+        test_config_set {R 0} rdbcompression no
+        R 0 debug populate 10 "{b}" 20000
+        test_config_set {R 0} rdb-key-save-delay 10000000
+
+        # Full sync the replica, up to the point where it has restored the
+        # import from the RDB into its temp db.
+        set loglines [count_log_lines -2]
+        R 0 debug change-repl-id
+        R 0 client kill type replica
+        wait_for_log_messages -2 {"*New slot import job created*"} $loglines 100 100
+
+        # Fail the load. The sync delay holds back the next full sync, which
+        # would replace the state that the failed one leaves on the replica.
+        test_config_set {R 0} repl-diskless-sync-delay 3600
+        R 0 client kill type replica
+        wait_for_log_messages -2 {"*Discarding temporary DB in background*"} $loglines 100 100
+
+        # The save delay must not slow down the full sync that follows.
+        R 0 config set rdb-key-save-delay 0
+
+        # The temp db that the import was restored into is gone, and the
+        # dataset that the replica kept has no slot marked as importing.
+        assert_no_match "*occurring-on-primary*" [R 2 CLUSTER GETSLOTMIGRATIONS]
+
+        # Let the replica full sync and the migration finish.
+        R 0 config set repl-diskless-sync-delay 0
+        wait_for_sync [Rn 2] 100 100
+        set_debug_prevent_pause 0
+        wait_for_migration_field 0 $jobname state success
+    }
+}
+
 start_cluster 2 1 {tags {logreqres:skip external:skip cluster} overrides {cluster-require-full-coverage no forkless-infrastructure-enabled yes forkless-policy prefer-forkless save "" repl-diskless-sync yes repl-diskless-sync-delay 0}} {
     set node0_id [R 0 CLUSTER MYID]
 
