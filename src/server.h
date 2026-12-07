@@ -2967,6 +2967,9 @@ struct serverCommand {
 
 struct serverError {
     long long count;
+    /* Commands that returned this error. The key is the command fullname and
+     * the value is a pointer to a long long count. */
+    rax *commands;
 };
 
 struct serverFunctionSym {
@@ -3799,7 +3802,7 @@ void populateCommandTable(void);
 void resetCommandTableStats(hashtable *commands);
 void resetErrorTableStats(void);
 void adjustOpenFilesLimit(void);
-void incrementErrorCount(const char *fullerr, size_t namelen);
+void incrementErrorCount(const char *fullerr, size_t namelen, struct serverCommand *cmd);
 void closeListeningSockets(int unlink_unix_socket);
 void updateCachedTime(int update_daylight_info);
 void bytesToHuman(char *s, size_t size, unsigned long long n);
