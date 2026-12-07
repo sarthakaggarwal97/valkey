@@ -6367,7 +6367,7 @@ void clientNoTouchCommand(client *c) {
         c->flag.no_touch = 0;
         addReply(c, shared.ok);
     } else {
-        addReplyErrorObject(c, shared.syntaxerr);
+        addReplyError(c, "CLIENT NO-TOUCH accepts ON or OFF");
     }
 }
 
