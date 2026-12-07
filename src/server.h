@@ -1295,6 +1295,7 @@ typedef struct ClientFlags {
     uint64_t priority_source : 1;          /* Client connection originated from priority-subnets */
     uint64_t forkless_managed : 1;         /* Client is owned by forkless save. Written only on the
                                             * main thread. The save thread only reads it */
+    uint64_t monitor_push : 1;             /* MONITOR PUSH: commands are fed to this monitor as RESP3 push messages. */
 } ClientFlags;
 /* Ensure ClientFlags never silently grows beyond two uint64_t words.
  * If this fires, move a flag to a separate field or widen the limit. */

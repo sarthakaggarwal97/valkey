@@ -291,10 +291,14 @@ int cmdHasPushAsReply(struct serverCommand *cmd) {
            cmd->proc == punsubscribeCommand || cmd->proc == ssubscribeCommand || cmd->proc == sunsubscribeCommand;
 }
 
-/* Publish-to-self push must wait until after the command reply. */
+/* A push to the current client must wait until after the reply of the command it is
+ * executing. The exception is the SUBSCRIBE command family, whose reply is a push and is
+ * written in place while the command runs. A push that follows that reply in the same
+ * call(), like the command fed to a MONITOR PUSH client, is deferred as any other. */
 static int shouldDeferPushMessage(client *c) {
     return c->flag.pushing && c == server.current_client && server.executing_client &&
-           !cmdHasPushAsReply(server.executing_client->cmd);
+           !(server.executing_client->flag.executing_command &&
+             cmdHasPushAsReply(server.executing_client->cmd));
 }
 
 /* Decides if copy avoidance is preferred according to client type, number of I/O threads, object size
@@ -2327,6 +2331,7 @@ void clearClientConnectionState(client *c) {
         listDelNode(server.monitors, ln);
 
         c->flag.monitor = 0;
+        c->flag.monitor_push = 0;
         c->flag.replica = 0;
     }
 
@@ -4427,6 +4432,8 @@ void commandProcessed(client *c) {
  *
  * 1. It sets the current client to the client 'c'.
  * 2. calls commandProcessed() if the command was handled.
+ * 3. It adds the push messages pending for the client to its reply, if the
+ *    command ran while the long command of another client yielded.
  *
  * The function returns C_ERR in case the client was freed as a side effect
  * of processing the command; otherwise, C_OK is returned. */
@@ -4434,6 +4441,17 @@ int processCommandAndResetClient(client *c) {
     int deadclient = 0;
     client *old_client = server.current_client;
     server.current_client = c;
+    /* The pending push messages are those of the current client, and afterCommand() adds
+     * them to its reply once the execution nesting is back to zero. A command processed
+     * while the long command of another client yields runs inside the execution unit of
+     * that command, so afterCommand() leaves its push messages pending. Collect them in a
+     * list of their own, apart from the ones of the yielding client. */
+    list *old_pending_push_messages = NULL;
+    if (server.execution_nesting && old_client != c) {
+        old_pending_push_messages = server.pending_push_messages;
+        server.pending_push_messages = listCreate();
+        listSetFreeMethod(server.pending_push_messages, freeClientReplyValue);
+    }
     /* Commands of blocked clients served after this command can evict clients. Mark this
      * client so evictClients() skips it while it is still up the call stack. A client is
      * never processed again while it is already processing a command. */
@@ -4453,6 +4471,13 @@ int processCommandAndResetClient(client *c) {
         /* processCommand() may return C_ERR with the client only scheduled for an
          * async close, so clear the flag while it is still allocated. */
         c->flag.processing_command = 0;
+    }
+    if (old_pending_push_messages) {
+        /* The reply of the command is complete. A freed client leaves its blocks to the
+         * free method of the list. */
+        if (!deadclient) listJoin(c->reply, server.pending_push_messages);
+        listRelease(server.pending_push_messages);
+        server.pending_push_messages = old_pending_push_messages;
     }
     /*
      * Restore the old client, this is needed because when a script

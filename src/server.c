@@ -7313,12 +7313,26 @@ void infoCommand(client *c) {
     return;
 }
 
+/* MONITOR [PUSH] */
 void monitorCommand(client *c) {
     if (c->flag.deny_blocking) {
         /**
          * A client that has CLIENT_DENY_BLOCKING flag on
          * expects a reply per command and so can't execute MONITOR. */
         addReplyError(c, "MONITOR isn't allowed for DENY BLOCKING client");
+        return;
+    }
+
+    int push = 0;
+    if (c->argc == 2 && !strcasecmp(objectGetVal(c->argv[1]), "push")) {
+        /* RESP2 has no push type to send the monitored commands as. */
+        if (c->resp < 3) {
+            addReplyError(c, "MONITOR PUSH is only supported in RESP3");
+            return;
+        }
+        push = 1;
+    } else if (c->argc != 1) {
+        addReplyErrorObject(c, shared.syntaxerr);
         return;
     }
 
@@ -7329,6 +7343,7 @@ void monitorCommand(client *c) {
 
     c->flag.replica = 1;
     c->flag.monitor = 1;
+    c->flag.monitor_push = push;
     listAddNodeTail(server.monitors, c);
     addReply(c, shared.ok);
 }
