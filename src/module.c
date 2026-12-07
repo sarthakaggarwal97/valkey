@@ -6833,6 +6833,11 @@ static void moduleCallCommandHelper(ValkeyModuleCtx *ctx, client *c, robj **argv
             goto cleanup;
         }
         c->user = user;
+        /* This client is not in the clients list, so nothing resets its user
+         * when that user is deleted: keep the name for the commandlog. A command
+         * called by a script is logged with the user of the script's caller
+         * instead, which is the user it runs as. */
+        if (!c->flag.script) c->cmd_user_name = sdsdup(user->name);
     }
 
     /* We handle the above format error only when the client is setup so that

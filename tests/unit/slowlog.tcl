@@ -50,7 +50,7 @@ start_server {tags {"slowlog"} overrides {slowlog-log-slower-than 1000000}} {
         r client setname foobar
         r debug sleep 0.2
         set e [lindex [r slowlog get] 0]
-        assert_equal [llength $e] 6
+        assert_equal [llength $e] 9
         if {!$::external} {
             assert_equal [lindex $e 0] 106
         }
@@ -308,6 +308,176 @@ start_server {tags {"slowlog"} overrides {slowlog-log-slower-than 1000000}} {
             assert_equal [lindex $script_cmd 4] [lindex $ping_cmd 4]
             assert_equal {test-client} [lindex $script_cmd 5]
             assert_equal {test-client} [lindex $ping_cmd 5]
+        }
+    }
+
+    test {SLOWLOG - logged entry has argc, a zero and the ACL user} {
+        r acl setuser slowlog-user on nopass +@all ~*
+        set c [valkey_client]
+        $c auth slowlog-user pwd
+
+        r config set slowlog-log-slower-than 0
+        r set foo bar
+        $c get foo
+        # Stop logging, so that the two commands above stay the newest entries.
+        r config set slowlog-log-slower-than -1
+        set entries [r slowlog get 2]
+        $c close
+        r acl deluser slowlog-user
+
+        # Each entry contains: id, timestamp, execution time, command array, ip:port,
+        # client name, argc, a zero in the slot Redis uses for the CPU time, user name.
+        set e [lindex $entries 1]
+        assert_equal [lindex $e 3] {set foo bar}
+        assert_equal [llength $e] 9
+        assert_equal [lindex $e 6] 3
+        assert_equal [lindex $e 7] 0
+        assert_equal [lindex $e 8] default
+
+        set e [lindex $entries 0]
+        assert_equal [lindex $e 3] {get foo}
+        assert_equal [llength $e] 9
+        assert_equal [lindex $e 6] 2
+        assert_equal [lindex $e 7] 0
+        assert_equal [lindex $e 8] slowlog-user
+    }
+
+    test {SLOWLOG - a command run from a script is logged with the calling user} {
+        r acl setuser slowlog-user on nopass +@all ~*
+        set c [valkey_client]
+        $c auth slowlog-user pwd
+
+        r config set slowlog-log-slower-than 0
+        $c eval {return server.call('set', KEYS[1], ARGV[1])} 1 foo bar
+        # Stop logging, so that the script and its command stay the newest entries.
+        r config set slowlog-log-slower-than -1
+        set entries [r slowlog get 2]
+        $c close
+        r acl deluser slowlog-user
+
+        # The first one is the script command, and the second one is the set command executed in the script
+        set script_cmd [lindex $entries 0]
+        set set_cmd [lindex $entries 1]
+        assert_equal [lindex $set_cmd 3] {set foo bar}
+        assert_equal [lindex $set_cmd 8] slowlog-user
+        assert_equal [lindex $script_cmd 8] slowlog-user
+    }
+
+    test {SLOWLOG - logged argc counts the arguments that are trimmed} {
+        r config set slowlog-log-slower-than 0
+        r sadd set 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33
+        # Stop logging, so that the command above stays the newest entry.
+        r config set slowlog-log-slower-than -1
+        set e [lindex [r slowlog get 1] 0]
+        assert_equal [llength [lindex $e 3]] 32
+        assert_equal [lindex $e 6] 33
+    }
+
+    test {SLOWLOG - RESET is logged with the user that ran it} {
+        r acl setuser slowlog-user on nopass +@all ~*
+        set c [valkey_client]
+        $c auth slowlog-user pwd
+
+        r config set slowlog-log-slower-than 0
+        assert_equal [$c reset] "RESET"
+        # Stop logging, so that the RESET stays the newest entry.
+        r config set slowlog-log-slower-than -1
+        set e [lindex [r slowlog get 1] 0]
+        $c close
+        r acl deluser slowlog-user
+
+        # RESET leaves the connection on the default user, but slowlog-user ran it.
+        assert_equal [lindex $e 3] {reset}
+        assert_equal [lindex $e 8] slowlog-user
+    } {} {needs:reset}
+
+    test {SLOWLOG - AUTH is logged with the user that ran it} {
+        r acl setuser slowlog-user on nopass +@all ~*
+        set c [valkey_client]
+
+        r config set slowlog-log-slower-than 0
+        $c auth slowlog-user pwd
+        $c auth default pwd
+        # Stop logging, so that the two commands above stay the newest entries.
+        r config set slowlog-log-slower-than -1
+        set entries [r slowlog get 2]
+        $c close
+        r acl deluser slowlog-user
+
+        # Each AUTH ran as the user it replaced.
+        set e [lindex $entries 1]
+        assert_equal [lindex [lindex $e 3] 0] auth
+        assert_equal [lindex $e 8] default
+
+        set e [lindex $entries 0]
+        assert_equal [lindex [lindex $e 3] 0] auth
+        assert_equal [lindex $e 8] slowlog-user
+    }
+
+    test {SLOWLOG - ACL DELUSER is logged with the user that ran it, when it deletes that user} {
+        r acl setuser slowlog-user on nopass +@all ~*
+        set c [valkey_client]
+        $c auth slowlog-user pwd
+
+        r config set slowlog-log-slower-than 0
+        assert_equal [$c acl deluser slowlog-user] 1
+        # Stop logging, so that the ACL DELUSER stays the newest entry.
+        r config set slowlog-log-slower-than -1
+        set e [lindex [r slowlog get 1] 0]
+        $c close
+
+        assert_equal [lrange [lindex $e 3] 0 1] {acl deluser}
+        assert_equal [lindex $e 8] slowlog-user
+    }
+
+    test {SLOWLOG - commands of a transaction that changes the user are logged with their own user} {
+        r acl setuser slowlog-user on nopass +@all ~*
+        set c [valkey_client]
+
+        r config set slowlog-log-slower-than 0
+        $c multi
+        $c auth slowlog-user pwd
+        $c get foo
+        $c exec
+        # Stop logging, so that EXEC and the two queued commands stay the newest entries.
+        r config set slowlog-log-slower-than -1
+        set entries [r slowlog get 3]
+        $c close
+        r acl deluser slowlog-user
+
+        # The queued commands are logged in the order they ran, and EXEC after them.
+        set e [lindex $entries 2]
+        assert_equal [lindex [lindex $e 3] 0] auth
+        assert_equal [lindex $e 8] default
+
+        set e [lindex $entries 1]
+        assert_equal [lindex $e 3] {get foo}
+        assert_equal [lindex $e 8] slowlog-user
+
+        set e [lindex $entries 0]
+        assert_equal [lindex $e 3] {exec}
+        assert_equal [lindex $e 8] default
+    }
+}
+
+start_server {tags {"slowlog repl external:skip"}} {
+    start_server {} {
+        test {SLOWLOG - a command from the primary is logged with an empty user} {
+            set primary [srv -1 client]
+            set replica [srv 0 client]
+            $replica replicaof [srv -1 host] [srv -1 port]
+            wait_for_sync $replica
+
+            $replica config set slowlog-log-slower-than 0
+            $primary set foo bar
+            wait_for_ofs_sync $primary $replica
+            # Stop logging, so that later commands do not push the SET out of the log.
+            $replica config set slowlog-log-slower-than -1
+
+            # The replica applies the primary's commands without an ACL user.
+            set e [lsearch -inline -index 3 -exact [$replica slowlog get -1] {set foo bar}]
+            assert_equal [lindex $e 3] {set foo bar}
+            assert_equal [lindex $e 8] {}
         }
     }
 }
