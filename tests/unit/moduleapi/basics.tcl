@@ -233,3 +233,84 @@ start_server {tags {"modules" "external:skip"} overrides {save "" forkless-infra
         waitForBgsave r
     }
 }
+
+start_server {tags {"modules acl singledb:skip"}} {
+    r module load $testmodule
+
+    test "ValkeyModule_SelectDb inside MULTI is seen by the ACL check of later queued commands" {
+        r acl setuser db0-user on nopass +@all ~* resetdbs db=0
+        set r2 [valkey_client]
+        $r2 select 0
+        $r2 auth db0-user password
+
+        # test.nestedcallreplyarray calls ValkeyModule_SelectDb(ctx, 1) and
+        # leaves the client on DB 1, so the SET queued after it runs there,
+        # where the user has no access.
+        $r2 multi
+        $r2 test.nestedcallreplyarray
+        $r2 set selectdb-key value
+        assert_error {*NOPERM*} {$r2 exec}
+        $r2 close
+
+        r select 1
+        assert_equal 0 [r exists selectdb-key]
+        r select 9
+    }
+}
+
+start_server {tags {"modules acl singledb:skip"}} {
+    r module load $testmodule
+
+    test "ValkeyModule_SelectDb in a keyspace notification inside MULTI does not move the ACL check of later queued commands" {
+        r acl setuser db0-user on nopass +@all ~* resetdbs db=0
+        set r2 [valkey_client]
+        $r2 select 0
+        $r2 auth db0-user password
+
+        # The module's notification callback calls ValkeyModule_SelectDb(ctx, 1)
+        # when selectdb-notify-key is set and returns without selecting DB 0
+        # again. The server puts the client back on DB 0 once the callbacks
+        # return, so the SET queued after it runs on DB 0, where the user has
+        # access.
+        $r2 multi
+        $r2 set selectdb-notify-key value
+        $r2 set selectdb-after-key value
+        catch {$r2 exec} res
+        $r2 close
+        assert_equal {OK OK} $res
+
+        r select 0
+        set after_key_exists [r exists selectdb-after-key]
+        r select 9
+        assert_equal 1 $after_key_exists
+    }
+}
+
+start_server {tags {"modules acl singledb:skip"}} {
+    r module load [file normalize tests/modules/helloscripting.so]
+
+    test "ValkeyModule_SelectDb in a script inside MULTI does not move the ACL check of later queued commands" {
+        r acl setuser db0-user on nopass +@all ~* resetdbs db=0
+        set r2 [valkey_client]
+        $r2 select 0
+        $r2 auth db0-user password
+
+        # The SELECTDB instruction of the HELLO engine calls
+        # ValkeyModule_SelectDb(ctx, 1) on the context the script runs with,
+        # whose client is the caller, and the script ends without selecting
+        # DB 0 again. The server puts the caller back on DB 0 when the script
+        # ends, so the SET queued after it runs on DB 0, where the user has
+        # access.
+        $r2 multi
+        $r2 eval "#!hello\nFUNCTION usedb\nCONSTI 1\nSELECTDB\nCONSTI 0\nRETURN" 0
+        $r2 set selectdb-script-key value
+        catch {$r2 exec} res
+        $r2 close
+        assert_equal {0 OK} $res
+
+        r select 0
+        set script_key_exists [r exists selectdb-script-key]
+        r select 9
+        assert_equal 1 $script_key_exists
+    }
+}
