@@ -120,6 +120,7 @@ static struct config {
     long long previous_tick;
     int keysize;
     int datasize;
+    bool rand_values; /* Send new random data with each request. */
     int replace_placeholders;
     long long keyspacelen;
     int sequential_replacement;
@@ -182,6 +183,23 @@ static struct placeholders {
     size_t *indices[PLACEHOLDER_COUNT]; /* pointer to indices for each placeholder */
     size_t *index_data;                 /* allocation holding all index data */
 } placeholders;
+
+/* Locations of the values within the RESP encoded command. A value is the data
+ * of the size given by -d, in the default tests and in place of __data__. With
+ * --rand-values, each value is filled with new random data before a request. */
+static struct values {
+    const char *data; /* data of the default tests */
+    size_t len;       /* length of each value */
+    size_t count;     /* number of values in the command */
+    size_t *indices;  /* index of each value */
+} values;
+
+/* Values in the arguments of a command that is not RESP encoded yet. */
+static struct argValue {
+    int arg;       /* index of the argument */
+    size_t offset; /* offset of the value within the argument */
+} *arg_values;
+static size_t arg_values_count;
 
 /* Sequence keys for dataset command generation */
 static _Atomic uint64_t dataset_seq_key[PLACEHOLDER_COUNT] = {0};
@@ -580,6 +598,53 @@ static void replacePlaceholders(char *cmd_data, int cmd_count) {
             size_t count = placeholders.count[placeholder];
             _Atomic uint64_t *key_counter = &seq_key[placeholder];
             replacePlaceholder(indices, count, cmd, key_counter);
+        }
+    }
+}
+
+static void addValue(size_t index) {
+    values.indices = zrealloc(values.indices, sizeof(size_t) * (values.count + 1));
+    values.indices[values.count++] = index;
+}
+
+static void addArgValue(int arg, size_t offset) {
+    arg_values = zrealloc(arg_values, sizeof(*arg_values) * (arg_values_count + 1));
+    arg_values[arg_values_count].arg = arg;
+    arg_values[arg_values_count].offset = offset;
+    arg_values_count++;
+}
+
+/* Finds the values in a RESP encoded command of the default tests: the
+ * arguments that are the data of the default tests. */
+static void findValues(const char *cmd, int len) {
+    values.count = 0;
+    if (cmd[0] != '*') return; /* inline command */
+
+    const char *end = cmd + len;
+    const char *arg = strchr(cmd, '\n') + 1; /* skip "*<argc>\r\n" */
+    while (arg < end) {
+        size_t arglen = strtoul(arg + 1, NULL, 10);
+        arg = strchr(arg, '\n') + 1; /* skip "$<len>\r\n" */
+        if (arglen == values.len && memcmp(arg, values.data, arglen) == 0) addValue(arg - cmd);
+        arg += arglen + 2;
+    }
+}
+
+/* Fills the values of each command in the pipeline with new random data, of
+ * the same characters as the data from genBenchmarkRandomData. */
+static void randomizeValues(char *cmd_data, int cmd_count) {
+    for (int cmd_index = 0; cmd_index < cmd_count; cmd_index++) {
+        char *cmd = cmd_data + cmd_index * placeholders.cmd_len;
+
+        for (size_t i = 0; i < values.count; i++) {
+            char *value = cmd + values.indices[i];
+            uint64_t bits = 0;
+            for (size_t j = 0; j < values.len; j++) {
+                /* a 62-bit random number has the bits of ten characters */
+                if (j % 10 == 0) bits = rand62();
+                value[j] = '0' + (bits & 63);
+                bits >>= 6;
+            }
         }
     }
 }
@@ -995,6 +1060,9 @@ static void writeHandler(aeEventLoop *el, int fd, void *privdata, int mask) {
             /* Standard mode */
             if (config.replace_placeholders) {
                 replacePlaceholders(c->obuf + c->prefixlen, config.pipeline);
+            }
+            if (config.rand_values) {
+                randomizeValues(c->obuf + c->prefixlen, config.pipeline);
             }
         }
 
@@ -1428,8 +1496,9 @@ static void benchmarkSequence(const char *title, char *cmd, int len, int seqlen)
     if (config.rps_histogram) hdr_close(config.rps_histogram);
 }
 
-/* Benchmark a single RESP-encoded command of length len. */
+/* Benchmark a single RESP-encoded command of length len, of the default tests. */
 static void benchmark(const char *title, char *cmd, int len) {
+    if (config.rand_values) findValues(cmd, len);
     benchmarkSequence(title, cmd, len, 1);
 }
 
@@ -1751,6 +1820,20 @@ static void cleanupDataset(void) {
 static void addRespCommandToSequence(sds *sds_args, size_t *argvlen, int start, int end, int repeat, sds *cmd_seq, int *seq_len) {
     char *cmd = NULL;
     int len = valkeyFormatCommandArgv(&cmd, end - start, (const char **)sds_args + start, argvlen + start);
+
+    /* Locate the values of the arguments in each copy of the encoded command. */
+    size_t v = 0;
+    const char *arg = strchr(cmd, '\n') + 1; /* skip "*<argc>\r\n" */
+    for (int i = start; i < end && v < arg_values_count; i++) {
+        arg = strchr(arg, '\n') + 1; /* skip "$<len>\r\n" */
+        for (; v < arg_values_count && arg_values[v].arg == i; v++) {
+            size_t index = sdslen(*cmd_seq) + (arg - cmd) + arg_values[v].offset;
+            for (int j = 0; j < repeat; j++, index += len) addValue(index);
+        }
+        arg += argvlen[i] + 2;
+    }
+    arg_values_count = 0;
+
     for (int j = 0; j < repeat; j++) {
         *cmd_seq = sdscatlen(*cmd_seq, cmd, len);
     }
@@ -1880,6 +1963,8 @@ int parseOptions(int argc, char **argv) {
             config.datasize = atoi(argv[++i]);
             if (config.datasize < 1) config.datasize = 1;
             if (config.datasize > 1024 * 1024 * 1024) config.datasize = 1024 * 1024 * 1024;
+        } else if (!strcmp(argv[i], "--rand-values")) {
+            config.rand_values = true;
         } else if (!strcmp(argv[i], "-P")) {
             if (lastarg) goto invalid;
             config.pipeline = atoi(argv[++i]);
@@ -2134,6 +2219,10 @@ usage:
         "                    of pre-warmup completions may carry into the counted\n"
         "                    total at the warmup boundary.\n"
         " -d <size>          Data size of SET/GET value in bytes (default 3)\n"
+        " --rand-values      Send new random data of the size specified by the -d\n"
+        "                    option with each request, in the default tests and in\n"
+        "                    place of __data__. By default, the same data is sent\n"
+        "                    with all requests.\n"
         " --dbnum <db>       SELECT the specified db number (default 0)\n"
         " -3                 Start session in RESP3 protocol mode.\n"
         " --threads <num>    Enable multi-thread mode.\n"
@@ -2167,13 +2256,13 @@ usage:
         "                    __rand_1st__ through __rand_9th__ are available with\n"
         "                    independent counters. Used to create expected number of\n"
         "                    elements with multiple replacements.\n"
-        "                    example: ZADD myzset __rand_int__ element:__rand_1st__\n"
+        "                    example: ZADD myzset __rand_int__ element:__rand_1st__\n",
         " -P <numreq>        Pipeline <numreq> requests. That is, send multiple requests\n"
         "                    before waiting for the replies. Default 1 (no pipeline).\n"
         "                    When multiple commands are specified on the command line,\n"
         "                    then the full command sequence counts as one and -P controls\n"
         "                    the number of times the command sequence is sent in each\n"
-        "                    pipeline.\n",
+        "                    pipeline.\n"
         " -q                 Quiet. Just show query/sec values\n"
         " --precision        Number of decimal places to display in latency output\n"
         "                    (default 0)\n"
@@ -2413,6 +2502,7 @@ int main(int argc, char **argv) {
     aeCreateTimeEvent(config.el, 1, showThroughput, NULL, NULL);
     config.keepalive = 1;
     config.datasize = 3;
+    config.rand_values = false;
     config.pipeline = 1;
     config.replace_placeholders = 0;
     config.keyspacelen = 0;
@@ -2459,6 +2549,7 @@ int main(int argc, char **argv) {
     i = parseOptions(argc, argv);
     argc -= i;
     argv += i;
+    values.len = config.datasize;
 
     /* Setup dataset if specified */
     if (config.dataset_file) {
@@ -2580,6 +2671,7 @@ int main(int argc, char **argv) {
                 for (int j = 1; j < num_parts; j++) {
                     char data[config.datasize];
                     genBenchmarkRandomData(data, config.datasize);
+                    if (config.rand_values) addArgValue(i, sdslen(newarg));
                     newarg = sdscatlen(newarg, data, config.datasize);
                     newarg = sdscatlen(newarg, parts[j], sdslen(parts[j]));
                 }
@@ -2717,13 +2809,20 @@ int main(int argc, char **argv) {
         sdsfree(title);
         if (config.server_config != NULL) freeServerConfig(config.server_config);
         zfree(argvlen);
+        zfree(arg_values);
+        zfree(values.indices);
         return 0;
     }
 
     /* Run default benchmark suite. */
     data = zmalloc(config.datasize + 1);
+    values.data = data;
     do {
         genBenchmarkRandomData(data, config.datasize);
+        /* With --rand-values, the data is replaced before each request. Until
+         * then it is a filler that no other argument of the tests consists of,
+         * for findValues to tell the values from the other arguments. */
+        if (config.rand_values) memset(data, 'x', config.datasize);
         data[config.datasize] = '\0';
 
         if (test_is_selected("ping_inline") || test_is_selected("ping")) benchmark("PING_INLINE", "PING\r\n", 6);
@@ -2921,6 +3020,7 @@ int main(int argc, char **argv) {
     } while (config.loop);
 
     zfree(data);
+    zfree(values.indices);
     freeCliConnInfo(config.conn_info);
     if (config.server_config != NULL) freeServerConfig(config.server_config);
     resetPlaceholders();
