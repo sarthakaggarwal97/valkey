@@ -5942,7 +5942,7 @@ void clientNoEvictCommand(client *c) {
         updateClientMemUsageAndBucket(c);
         addReply(c, shared.ok);
     } else {
-        addReplyErrorObject(c, shared.syntaxerr);
+        addReplyError(c, "CLIENT NO-EVICT accepts ON or OFF");
         return;
     }
 }

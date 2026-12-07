@@ -970,7 +970,6 @@ start_server {tags {"introspection"}} {
     test {CLIENT command unhappy path coverage} {
         assert_error "ERR*wrong number of arguments*" {r client caching}
         assert_error "ERR*when the client is in tracking mode*" {r client caching maybe}
-        assert_error "ERR*syntax*" {r client no-evict wrongInput}
         assert_error "ERR*syntax*" {r client reply wrongInput}
         assert_error "ERR*syntax*" {r client tracking wrongInput}
         assert_error "ERR*syntax*" {r client tracking on wrongInput}
@@ -988,6 +987,14 @@ start_server {tags {"introspection"}} {
 
         assert_error "ERR*timeout is not an integer*" {r client pause abc}
         assert_error "ERR timeout is negative" {r client pause -1}
+    }
+
+    test {CLIENT NO-EVICT with an invalid argument says what it accepts} {
+        assert_error "ERR CLIENT NO-EVICT accepts ON or OFF" {r client no-evict maybe}
+
+        # ON and OFF are accepted in any case. End with OFF, the default.
+        assert_equal {OK} [r client no-evict on]
+        assert_equal {OK} [r client no-evict OFF]
     }
 
 
