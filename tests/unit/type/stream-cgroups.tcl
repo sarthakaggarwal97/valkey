@@ -969,6 +969,185 @@ start_server {
         assert_equal [r XPENDING x grp - + 10 Alice] {}
     }
 
+    test {XNACK releases pending entries from their consumer back to the group PEL} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XADD x 2-0 f v
+        r XADD x 3-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+        assert_equal [lmap e [r XPENDING x grp - + 10 Alice] {lindex $e 0}] {1-0 2-0 3-0}
+
+        if {[catch {r XNACK x grp FAIL IDS 2 1-0 2-0} err]} {
+            fail "XNACK failed: $err"
+        }
+
+        # Alice owns only the entry she kept, and the group still has all
+        # three entries pending.
+        assert_equal [lmap e [r XPENDING x grp - + 10 Alice] {lindex $e 0}] {3-0}
+        assert_equal [lindex [r XPENDING x grp] 0] 3
+
+        # Bob claims the released entries without waiting for them to become
+        # idle. 3-0 is still owned by Alice and has not been idle long enough.
+        assert_equal [r XCLAIM x grp Bob 3600000 1-0 2-0 3-0] {{1-0 {f v}} {2-0 {f v}}}
+        assert_equal [lmap e [r XPENDING x grp - + 10 Bob] {lindex $e 0}] {1-0 2-0}
+        assert_equal [lmap e [r XPENDING x grp - + 10 Alice] {lindex $e 0}] {3-0}
+    }
+
+    test {XNACK mode and RETRYCOUNT set the delivery counter} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XADD x 2-0 f v
+        r XADD x 3-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+        # Start every entry from a delivery counter of 3.
+        r XCLAIM x grp Alice 0 1-0 2-0 3-0 RETRYCOUNT 3 JUSTID
+        assert_equal [lmap e [r XPENDING x grp - + 10 Alice] {lindex $e 3}] {3 3 3}
+
+        # SILENT decrements the counter, FAIL keeps it, RETRYCOUNT sets it.
+        foreach opts {
+            {SILENT IDS 1 1-0}
+            {FAIL IDS 1 2-0}
+            {FAIL IDS 1 3-0 RETRYCOUNT 7}
+        } {
+            if {[catch {r XNACK x grp {*}$opts} err]} {
+                fail "XNACK x grp $opts failed: $err"
+            }
+        }
+
+        # Claiming with JUSTID does not touch the counter, so Bob's PEL shows
+        # what XNACK left.
+        assert_equal [r XCLAIM x grp Bob 0 1-0 2-0 3-0 JUSTID] {1-0 2-0 3-0}
+        assert_equal [lmap e [r XPENDING x grp - + 10 Bob] {lindex $e 3}] {2 3 7}
+    }
+
+    test {XNACK is replicated verbatim as XNACK} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+
+        set repl [attach_to_replication_stream]
+        if {[catch {r XNACK x grp SILENT IDS 1 1-0} err]} {
+            close_replication_stream $repl
+            fail "XNACK failed: $err"
+        }
+        assert_replication_stream $repl {
+            {select *}
+            {xnack x grp SILENT IDS 1 1-0}
+        }
+        close_replication_stream $repl
+    } {} {needs:repl}
+
+    test {XNACK leaves the released entries without a consumer} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XADD x 2-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+
+        # 3-0 is not pending, so it is not counted.
+        assert_equal [r XNACK x grp FAIL IDS 3 1-0 2-0 3-0] 2
+        assert_equal [lmap e [r XPENDING x grp - + 10] {lrange $e 0 1}] {{1-0 {}} {2-0 {}}}
+        assert_equal [lindex [r XPENDING x grp] 3] {}
+        set group [lindex [dict get [r XINFO STREAM x FULL] groups] 0]
+        assert_equal [lmap e [dict get $group pending] {lrange $e 0 2}] {{1-0 {} 0} {2-0 {} 0}}
+
+        # XAUTOCLAIM gets them whatever the minimum idle time is, and XACK
+        # removes them from the PEL.
+        assert_equal [r XAUTOCLAIM x grp Bob 3600000 0-0 COUNT 1 JUSTID] {2-0 1-0 {}}
+        assert_equal [r XACK x grp 2-0] 1
+        assert_equal [lmap e [r XPENDING x grp - + 10] {lrange $e 0 1}] {{1-0 Bob}}
+    }
+
+    test {XNACK FATAL sets the delivery counter to its maximum} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+        assert_equal [r XNACK x grp FATAL IDS 1 1-0] 1
+        assert_equal [lindex [r XPENDING x grp - + 10] 0 3] 9223372036854775807
+
+        # Delivering the entry again does not wrap the counter around.
+        assert_equal [r XCLAIM x grp Bob 0 1-0] {{1-0 {f v}}}
+        assert_equal [r XREADGROUP GROUP grp Bob STREAMS x 0] {{x {{1-0 {f v}}}}}
+        assert_equal [r XAUTOCLAIM x grp Alice 0 0-0] {0-0 {{1-0 {f v}}} {}}
+        assert_equal [lindex [r XPENDING x grp - + 10 Alice] 0 3] 9223372036854775807
+    }
+
+    test {XNACK FORCE adds entries that are not pending to the group PEL} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XGROUP CREATE x grp 0
+
+        # Without FORCE an entry that is not pending is ignored. With FORCE
+        # it is added, as long as it is in the stream.
+        assert_equal [r XNACK x grp FAIL IDS 1 1-0] 0
+        assert_equal [r XNACK x grp FAIL IDS 2 1-0 2-0 FORCE] 1
+        assert_equal [lmap e [r XPENDING x grp - + 10] {lreplace $e 2 2}] {{1-0 {} 0}}
+
+        # Reading the entry gives it to the consumer.
+        assert_equal [r XREADGROUP GROUP grp Alice STREAMS x >] {{x {{1-0 {f v}}}}}
+        assert_equal [lmap e [r XPENDING x grp - + 10] {lreplace $e 2 2}] {{1-0 Alice 1}}
+    }
+
+    test {XNACK released entries survive DUMP and RESTORE} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XADD x 2-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+        r XNACK x grp FAIL IDS 1 1-0 RETRYCOUNT 5
+        set pending [lmap e [r XPENDING x grp - + 10] {lreplace $e 2 2}]
+        assert_equal $pending {{1-0 {} 5} {2-0 Alice 1}}
+
+        set dump [r DUMP x]
+        r DEL x
+        r RESTORE x 0 $dump
+        assert_equal [lmap e [r XPENDING x grp - + 10] {lreplace $e 2 2}] $pending
+        assert_equal [r XCLAIM x grp Bob 3600000 1-0 2-0 JUSTID] {1-0}
+    }
+
+    test {XNACK with wrong arguments} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XGROUP CREATE x grp 0
+        assert_error "*syntax error*" {r XNACK x grp RELEASE IDS 1 1-0}
+        assert_error "*syntax error*" {r XNACK x grp FAIL ID 1 1-0}
+        assert_error "*Number of IDs must be a positive integer*" {r XNACK x grp FAIL IDS 0 1-0}
+        assert_error "*syntax error*" {r XNACK x grp FAIL IDS 2 1-0}
+        assert_error "*syntax error*" {r XNACK x grp FAIL IDS 1 1-0 2-0}
+        assert_error "*syntax error*" {r XNACK x grp FAIL IDS 1 1-0 RETRYCOUNT}
+        assert_error "*Invalid RETRYCOUNT*" {r XNACK x grp FAIL IDS 1 1-0 RETRYCOUNT -1}
+        assert_error "*Invalid stream ID*" {r XNACK x grp FAIL IDS 1 foo}
+
+        # A group or a key that does not exist has nothing to release.
+        assert_equal [r XNACK x nogroup FAIL IDS 1 1-0] 0
+        r DEL x
+        assert_equal [r XNACK x grp FAIL IDS 1 1-0] 0
+        r SET x foo
+        assert_error "*WRONGTYPE*" {r XNACK x grp FAIL IDS 1 1-0}
+    }
+
+    test {XAUTOCLAIM claims XNACK released entries with the largest min-idle-time} {
+        r DEL x
+        r XADD x 1-0 f v
+        r XADD x 2-0 f v
+        r XADD x 3-0 f v
+        r XGROUP CREATE x grp 0
+        r XREADGROUP GROUP grp Alice STREAMS x >
+        assert_equal [r XNACK x grp FAIL IDS 2 1-0 2-0] 2
+
+        # The largest min-idle-time takes only the released entries: no owned
+        # entry has been idle for that long, so 3-0 stays with Alice. XCLAIM
+        # and XAUTOCLAIM both give a released entry to Bob.
+        set minidle 9223372036854775807
+        assert_equal [r XCLAIM x grp Bob $minidle 1-0 3-0 JUSTID] {1-0}
+        assert_equal [r XAUTOCLAIM x grp Bob $minidle 0-0 JUSTID] {0-0 2-0 {}}
+        assert_equal [lmap e [r XPENDING x grp - + 10] {lrange $e 0 1}] {{1-0 Bob} {2-0 Bob} {3-0 Alice}}
+    }
+
     test {XINFO FULL output} {
         r del x
         r XADD x 100 a 1
@@ -1149,6 +1328,27 @@ start_server {
             # to read any entries or not
             assert_equal $n_consumers 3
             $rd close
+        }
+
+        test {XNACK released entries are present in AOF after AOFRW} {
+            r del mystream
+            r XADD mystream 1-0 f v
+            r XADD mystream 2-0 f v
+            r XGROUP CREATE mystream mygroup 0
+            r XREADGROUP GROUP mygroup Alice STREAMS mystream ">"
+            r XNACK mystream mygroup FAIL IDS 1 1-0 RETRYCOUNT 5
+            set pending [lmap e [r XPENDING mystream mygroup - + 10] {lreplace $e 2 2}]
+            assert_equal $pending {{1-0 {} 5} {2-0 Alice 1}}
+
+            # The AOF has the XNACK command as the client sent it.
+            r debug loadaof
+            assert_equal [lmap e [r XPENDING mystream mygroup - + 10] {lreplace $e 2 2}] $pending
+
+            # The rewritten AOF adds the entry to the PEL with XNACK FORCE.
+            r bgrewriteaof
+            waitForBgrewriteaof r
+            r debug loadaof
+            assert_equal [lmap e [r XPENDING mystream mygroup - + 10] {lreplace $e 2 2}] $pending
         }
     }
 
@@ -1603,6 +1803,37 @@ start_server {
             set group [lindex [dict get $reply groups] 0]
             assert_equal [dict get $group entries-read] 3
             assert_equal [dict get $group lag] 0
+        }
+
+        foreach autoclaim {0 1} {
+            test "Replication tests of XNACK released entries claimed after XDEL (autoclaim=$autoclaim)" {
+                $replica replicaof $master_host $master_port
+                wait_for_condition 50 100 {
+                    [s 0 master_link_status] eq {up}
+                } else {
+                    fail "Replication not started."
+                }
+
+                $master DEL x
+                $master XADD x 1-0 f v
+                $master XADD x 2-0 f v
+                $master XGROUP CREATE x grp 0
+                $master XREADGROUP GROUP grp Alice STREAMS x >
+                assert_equal [$master XNACK x grp SILENT IDS 2 1-0 2-0] 2
+                $master XDEL x 2-0
+                wait_for_ofs_sync $master $replica
+                assert_equal [lmap e [$replica XPENDING x grp - + 10] {lreplace $e 2 2}] {{1-0 {} 0} {2-0 {} 0}}
+
+                # The replica gives the entry to the same consumer, and drops
+                # the pending entry of the deleted one as the primary does.
+                if {$autoclaim} {
+                    assert_equal [$master XAUTOCLAIM x grp Bob 0 0-0] {0-0 {{1-0 {f v}}} 2-0}
+                } else {
+                    assert_equal [$master XCLAIM x grp Bob 0 1-0 2-0] {{1-0 {f v}}}
+                }
+                wait_for_ofs_sync $master $replica
+                assert_equal [lmap e [$replica XPENDING x grp - + 10] {lreplace $e 2 2}] {{1-0 Bob 1}}
+            }
         }
     }
 

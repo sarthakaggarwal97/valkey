@@ -93,7 +93,7 @@ typedef struct streamNACK {
     mstime_t delivery_time;   /* Last time this message was delivered. */
     uint64_t delivery_count;  /* Number of times this message was delivered.*/
     streamConsumer *consumer; /* The consumer this message was delivered to
-                                 in the last delivery. */
+                                 in the last delivery, NULL after XNACK. */
 } streamNACK;
 
 /* Stream propagation information, passed to functions in order to propagate

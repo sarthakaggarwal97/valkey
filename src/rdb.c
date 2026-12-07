@@ -3311,7 +3311,8 @@ robj *rdbLoadObject(int rdbtype, rio *rdb, sds key, int dbid, int *error, int rd
             raxSeek(&ri_cg_pel, "^", NULL, 0);
             while (raxNext(&ri_cg_pel)) {
                 streamNACK *nack = ri_cg_pel.data;
-                if (!nack->consumer) {
+                /* Only an entry released by XNACK has no consumer, and it has no delivery time. */
+                if (!nack->consumer && nack->delivery_time != 0) {
                     raxStop(&ri_cg_pel);
                     rdbReportCorruptRDB("Stream CG PEL entry without consumer");
                     decrRefCount(o);
