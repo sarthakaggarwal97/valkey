@@ -171,7 +171,8 @@ typedef enum {
 #define CLUSTERMSG_TYPE_MODULE 9                /* Module cluster API message. */
 #define CLUSTERMSG_TYPE_PUBLISHSHARD 10         /* Pub/Sub Publish shard propagation */
 #define CLUSTERMSG_TYPE_FAILOVER_AUTH_NACK 11   /* No, you don't have my vote. */
-#define CLUSTERMSG_TYPE_COUNT 12                /* Total number of message types. */
+#define CLUSTERMSG_TYPE_FORGET 12               /* Forget me, my node ID is going away */
+#define CLUSTERMSG_TYPE_COUNT 13                /* Total number of message types. */
 
 #define CLUSTERMSG_LIGHT 0x8000 /* Modifier bit for message types that support light header */
 
