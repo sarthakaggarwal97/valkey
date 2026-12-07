@@ -1032,6 +1032,67 @@ start_server {overrides {forkless-infrastructure-enabled yes save ""}} {
     } {} {needs:debug}
 }
 
+start_server {overrides {forkless-infrastructure-enabled yes forkless-policy prefer-forkless save ""}} {
+    test "MOVE and COPY of keys written during forkless bgsave" {
+        # The save scans the databases in order and the filler keys keep it in
+        # db 0, so it has not reached the keys of db 1 when they are moved and
+        # copied.
+        r select 0
+        r debug populate 10000
+        r select 1
+        r set moved before-save
+        r set copied before-save
+
+        r config set rdb-key-save-delay 10000
+        r bgsave
+        wait_for_condition 50 100 {
+            [s rdb_bgsave_in_progress] == 1
+        } else {
+            fail "forkless bgsave did not start, rdb_bgsave_in_progress: [s rdb_bgsave_in_progress]"
+        }
+        assert_equal [s rdb_current_bgsave_type] forkless
+
+        # A key created after the save started.
+        r set new new-key-moved
+        assert_equal [r move new 2] 1
+        # Keys of the snapshot, deleted and created again.
+        r del moved
+        r set moved recreated-moved
+        assert_equal [r move moved 2] 1
+        r del copied
+        r set copied recreated-copied
+        assert_equal [r copy copied copy] 1
+
+        # The save is still scanning, and has queued fewer keys than db 0
+        # holds, so it was in db 0 for all of the commands above.
+        assert_range [getInfoProperty [r info debug] forkless_dbentries_queued] 1 9999
+
+        r config set rdb-key-save-delay 0
+        waitForBgsave r
+        assert_equal [s rdb_last_bgsave_status] ok
+
+        # Values this short are stored verbatim, so one written after the save
+        # started is in the file only if its key was saved.
+        set rdb_path [file join [lindex [r config get dir] 1] [lindex [r config get dbfilename] 1]]
+        set fd [open $rdb_path rb]
+        set rdb_content [read $fd]
+        close $fd
+        foreach value {new-key-moved recreated-moved recreated-copied} {
+            assert_equal [string first $value $rdb_content] -1 "the RDB has '$value', written after the save started"
+        }
+
+        # The snapshot loads, and holds the keys as they were when the save started.
+        r debug reload nosave
+        assert_equal [lsort [r keys *]] {copied moved}
+        assert_equal [r get moved] before-save
+        assert_equal [r get copied] before-save
+        r select 2
+        assert_equal [r dbsize] 0
+        r select 0
+        assert_equal [r dbsize] 10000
+    } {} {needs:debug}
+}
+
 start_server {overrides {forkless-infrastructure-enabled yes save ""}} {
     test "blocking commands during forkless bgsave" {
         
