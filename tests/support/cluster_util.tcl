@@ -214,6 +214,41 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Wait for node 0 to learn every peer's real ID before allocating slots.
+# CLUSTER MEET returns OK even when the handshake later expires.
+proc cluster_meet_all_nodes {node_count} {
+    if {$node_count == 1} return
+
+    set port_field port
+    if {$::tls && ![lindex [R 0 CONFIG GET tls-cluster] 1]} {
+        set port_field pport
+    }
+    set peers {}
+    for {set i 1} {$i < $node_count} {incr i} {
+        dict set peers [R $i CLUSTER MYID] $i
+    }
+
+    set node_timeout [lindex [R 0 CONFIG GET cluster-node-timeout] 1]
+    set next_meet 0
+    for {set tries 0} {$tries < 1200} {incr tries} {
+        set missing $peers
+        foreach node [get_cluster_nodes 0] {
+            dict unset missing [dict get $node id]
+        }
+        if {[dict size $missing] == 0} return
+
+        if {[clock milliseconds] >= $next_meet} {
+            foreach i [dict values $missing] {
+                R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+            }
+            # Give node 0 time to discard expired handshakes before retrying.
+            set next_meet [expr {[clock milliseconds] + max($node_timeout, 1000) + 500}]
+        }
+        after 50
+    }
+    fail "Node 0 did not discover peers $missing. CLUSTER NODES: [R 0 CLUSTER NODES]"
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -235,20 +270,7 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
         }
     }
 
-    # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
-    } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
-    }
-
+    cluster_meet_all_nodes $node_count
     $slot_allocator $masters $replicas
 
     wait_for_cluster_propagation
