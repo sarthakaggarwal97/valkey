@@ -31,9 +31,6 @@ typedef struct {
             int req;
             int rdbver;
             compressionAlgo compr; /* The cohort's wire codec. */
-            /* rdbchecksum and per-string LZF, sampled on the main thread. */
-            bool checksum;
-            bool string_lzf;
             sds header_buf;
             sds footer_buf;
             /* Under reply blocking, the replication offset at the end of the
@@ -247,7 +244,7 @@ static int writeSyncPreamble(forklessSaveInfo *saveInfo) {
      * cohort's codec, and checksum it unless it is compressed or rdbchecksum
      * is off. The $EOF framing stays outside both. */
     if (rdbSaveCompressionBegin(&saveInfo->save_rio, &saveInfo->compression_writer, saveInfo->u.repl.compr,
-                                saveInfo->u.repl.checksum, saveInfo->u.repl.string_lzf) == C_ERR) {
+                                server.rdb_checksum) == C_ERR) {
         serverLog(LL_WARNING, "forkless-save: failed to initialize RDB compression");
         return C_ERR;
     }
@@ -853,7 +850,7 @@ int forklessSaveToDisk(const char *filename) {
      * are sampled here once, before the header is written. */
     compressionAlgo compression_algo = rdbCompressionAlgorithm(server.rdb_compression);
     if (rdbSaveCompressionBegin(&saveInfo->save_rio, &saveInfo->compression_writer, compression_algo,
-                                server.rdb_checksum, server.rdb_compression != RDB_COMPRESSION_NO) == C_ERR) {
+                                server.rdb_checksum) == C_ERR) {
         /* Nothing was started yet, so skip the save-failed bookkeeping in werr. */
         serverLog(LL_WARNING, "forkless-save: failed to initialize RDB compression");
         goto cleanup;
@@ -959,17 +956,6 @@ static long long replicationMonitorTimeProc(struct aeEventLoop *eventLoop, long 
     return REPLICATION_MONITOR_INTERVAL_MS;
 }
 
-/* The socket save renders the RDB header and tail into buffer rios on the main
- * thread, and the bg thread writes them through the cohort's stream. Give them
- * the settings sampled at save start, as rdbSaveCompressionBegin() does for the
- * stream rio: no per-string LZF under a stream codec, and no change when
- * rdbcompression is set during the save. */
-static void forklessSetSampledStringLzf(forklessSaveInfo *saveInfo, rio *r) {
-    compressionAlgo compr = saveInfo->u.repl.compr;
-    r->flags |= RIO_FLAG_STRING_LZF_SAMPLED;
-    if (saveInfo->u.repl.string_lzf && (compr == ALGO_NONE || compr == ALGO_LZF)) r->flags |= RIO_FLAG_STRING_LZF;
-}
-
 /* Render the RDB tail's main-thread-only parts into the footer_buf
  * for the bg thread to write.
  *
@@ -983,7 +969,8 @@ static int renderForklessRdbTail(forklessSaveInfo *saveInfo) {
 
     rio tail;
     rioInitWithBuffer(&tail, sdsempty());
-    forklessSetSampledStringLzf(saveInfo, &tail);
+    /* The bg thread writes the tail through the cohort's stream codec. */
+    if (saveInfo->u.repl.compr != ALGO_NONE) tail.flags |= RIO_FLAG_SKIP_STRING_LZF;
     rdbSaveInfo rsi, *rsiptr = rdbPopulateSaveInfo(&rsi);
     serverAssert(rsiptr);
 
@@ -1085,10 +1072,7 @@ int forklessSaveToSockets(int req, int rdbver, compressionAlgo compr) {
     saveInfo->write_target = RDB_WRITE_TARGET_SOCKET;
     saveInfo->u.repl.req = req;
     saveInfo->u.repl.rdbver = rdbver;
-    /* Sample the stream settings here; the bg thread applies them. */
     saveInfo->u.repl.compr = compr;
-    saveInfo->u.repl.checksum = server.rdb_checksum;
-    saveInfo->u.repl.string_lzf = server.rdb_compression != RDB_COMPRESSION_NO;
 
     /* Collect matching replicas in WAIT_BGSAVE_END state (already set up by startBgsaveForReplication) */
     saveInfo->u.repl.clients = listCreate();
@@ -1120,7 +1104,8 @@ int forklessSaveToSockets(int req, int rdbver, compressionAlgo compr) {
     saveInfo->u.repl.header_buf = sdsempty();
     saveInfo->u.repl.footer_buf = NULL;
     rioInitWithBuffer(&saveInfo->save_rio, saveInfo->u.repl.header_buf);
-    forklessSetSampledStringLzf(saveInfo, &saveInfo->save_rio);
+    /* The bg thread writes the header through the cohort's stream codec. */
+    if (compr != ALGO_NONE) saveInfo->save_rio.flags |= RIO_FLAG_SKIP_STRING_LZF;
 
     /* Generate the EOF marker here on the main thread */
     getRandomHexChars(saveInfo->u.repl.eofmark, RDB_EOF_MARK_SIZE);

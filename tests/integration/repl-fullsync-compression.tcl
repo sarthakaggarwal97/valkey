@@ -366,6 +366,7 @@ start_server {tags {"repl rdb-compression external:skip needs:debug"} overrides 
                             assert_equal $expected_compressed [rdb_is_compressed $primary]
                         } {
                             $primary config set rdb-key-save-delay 0
+                            $primary config set forkless-policy require-fork
                             $joiner replicaof no one
                             $trigger replicaof no one
                         }
@@ -571,10 +572,10 @@ start_server {tags {"repl rdb-compression external:skip"} overrides {save "" for
         foreach mode $modes {
             foreach {diskless target} {yes "replicas sockets" no disk} {
                 test "[string toupper $mode] full sync to $target with forkless-policy $policy uses $method" {
-                    $primary config set forkless-policy $policy
-                    $primary config set repl-diskless-sync $diskless
-                    $primary config set rdbcompression $mode
-                    $primary config set repl-compression $mode
+                    test_config_set $primary forkless-policy $policy
+                    test_config_set $primary repl-diskless-sync $diskless
+                    test_config_set $primary rdbcompression $mode
+                    test_config_set $primary repl-compression $mode
                     populate_compressible_dataset $primary "fl-$mode-$diskless"
 
                     start_server [list overrides [list save "" repl-compression $mode repl-diskless-load on-empty-db]] {
@@ -610,10 +611,9 @@ start_server {tags {"repl rdb-compression external:skip"} overrides {save "" for
 
 # A forkless socket sync renders the RDB header (aux fields, functions) and tail
 # on the main thread into buffers, which the bg thread then writes through the
-# stream codec. Those strings must follow the save's sampled settings, as on the
-# fork path: no per-string LZF inside an lz4 frame. A disk-load replica with
-# rdbcompression no writes the decoded RDB plain, so the library code must
-# appear in its dump.rdb verbatim.
+# stream codec. Those strings must not be LZF-compressed inside an lz4 frame, as
+# on the fork path. A disk-load replica with rdbcompression no writes the
+# decoded RDB plain, so the library code must appear in its dump.rdb verbatim.
 start_server {tags {"repl rdb-compression external:skip"} overrides {save "" forkless-infrastructure-enabled yes repl-diskless-sync yes repl-diskless-sync-delay 0 rdbcompression yes repl-compression lz4}} {
     set primary [srv 0 client]
     set primary_host [srv 0 host]
@@ -624,7 +624,7 @@ start_server {tags {"repl rdb-compression external:skip"} overrides {save "" for
 
     foreach {policy method} {require-fork fork prefer-forkless forkless} {
         test "LZ4 diskless full sync with forkless-policy $policy does not LZF-compress header strings" {
-            $primary config set forkless-policy $policy
+            test_config_set $primary forkless-policy $policy
             start_server [list overrides [list save "3600 1000000000" rdbcompression no \
                                               repl-compression lz4 repl-diskless-load disabled]] {
                 set replica [srv 0 client]

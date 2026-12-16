@@ -261,55 +261,6 @@ start_server {overrides {save "" enable-debug-command local forkless-infrastruct
         }
     }
 
-    # Per-string LZF is sampled at save start too: turning it off mid-save must
-    # not leave the rest of the keyspace uncompressed.
-    foreach {policy bgsave_type} {require-fork fork prefer-forkless forkless} {
-        test "Disabling rdbcompression during an active $bgsave_type BGSAVE keeps per-string LZF" {
-            r config set forkless-policy $policy
-            with_cleanup {
-                r flushall
-                for {set i 0} {$i < 128} {incr i} {
-                    r set "lzf-race:$i" [string repeat "payload:$i " 128]
-                }
-                set digest [debug_digest]
-                r config set rdbcompression no
-                assert_equal "OK" [r save]
-                set plain_size [file size [dump_rdb_path r]]
-                r config set rdbcompression yes
-                assert_equal "OK" [r save]
-                set lzf_size [file size [dump_rdb_path r]]
-                assert {$lzf_size * 4 < $plain_size}
-
-                r config set rdb-key-save-delay 10000
-                assert_match {*Background saving started*} [r bgsave]
-                wait_for_condition 200 10 {
-                    [s rdb_bgsave_in_progress] eq 1
-                } else {
-                    fail "BGSAVE did not start in time"
-                }
-                assert_equal $bgsave_type [s rdb_current_bgsave_type]
-                r config set rdbcompression no
-                wait_for_condition 500 10 {
-                    [s rdb_bgsave_in_progress] eq 0
-                } else {
-                    fail "BGSAVE did not finish in time"
-                }
-                r config set rdb-key-save-delay 0
-                assert_equal ok [s rdb_last_bgsave_status]
-
-                # Close to the LZF size, far below the plain one.
-                set size [file size [dump_rdb_path r]]
-                assert {$size * 2 < $lzf_size + $plain_size}
-                assert_equal "OK" [r debug reload nosave]
-                assert_equal $digest [debug_digest]
-            } {
-                catch {r config set rdb-key-save-delay 0}
-                catch {r config set rdbcompression yes}
-                catch {r config set forkless-policy require-fork}
-            }
-        }
-    }
-
     foreach {policy bgsave_type} {require-fork fork prefer-forkless forkless} {
         test "$bgsave_type BGSAVE honors every rdbcompression mode" {
             set sizes [dict create]
@@ -634,6 +585,7 @@ start_server {overrides {save "" enable-debug-command local rdbchecksum no forkl
                     assert_equal "OK" [r debug reload nosave]
                     assert_equal $digest [debug_digest]
                 } {
+                    catch {r config set rdbcompression yes}
                     catch {r config set forkless-policy require-fork}
                 }
             }
@@ -800,7 +752,8 @@ start_server {overrides {save "" appendonly yes aof-use-rdb-preamble yes rdbcomp
 # smaller than one 64KB lz4 block, so the frame's data reaches the file only
 # when the frame is finished, after the RDB footer was written successfully.
 # The wrapper needs a plain server binary, and the limit is checked in
-# /proc, so this runs on Linux without valgrind only.
+# /proc, so this runs on Linux without valgrind only. The limit would also
+# truncate the --log-req-res file, hence logreqres:skip.
 if {$::tcl_platform(os) eq "Linux" && !$::valgrind} {
     set fsize_server [tmpfile fsize-limited-server]
     set fd [open $fsize_server w]
@@ -810,7 +763,7 @@ if {$::tcl_platform(os) eq "Linux" && !$::valgrind} {
     file attributes $fsize_server -permissions 0755
     set saved_server_bin $::VALKEY_SERVER_BIN
     set ::VALKEY_SERVER_BIN $fsize_server
-    start_server {overrides {save "" enable-debug-command local forkless-infrastructure-enabled yes}} {
+    start_server {tags {"logreqres:skip"} overrides {save "" enable-debug-command local forkless-infrastructure-enabled yes}} {
         set ::VALKEY_SERVER_BIN $saved_server_bin
 
         test {lz4 forkless BGSAVE that fails to finish the frame leaves dump.rdb and no temp file} {

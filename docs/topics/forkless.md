@@ -58,9 +58,6 @@ For full syncs, the conditions above apply, and Valkey additionally uses `fork()
   - The replica loads a module that does not support forkless operations, and the primary uses diskless sync.
 
   Counted in `forkless_fallbacks_missing_inband_repl`.
-- **Replication compression is enabled.**
-  When `repl-compression` is enabled on both the primary and the replica, the full sync uses `fork()`.
-  Counted in `forkless_fallbacks_compression`.
 - **A client requests an RDB file that contains only functions**, for example with `valkey-cli --functions-rdb`.
   Counted in `forkless_fallbacks_exclude_data`.
 

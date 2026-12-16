@@ -551,13 +551,10 @@ ssize_t rdbSaveRawString(rio *rdb, unsigned char *s, size_t len) {
     /* Try LZF compression. Values under 20 bytes don't compress, skip those.
      * Skip per-string LZF when the rio has whole-stream compression so we
      * don't compress twice; standalone rios (DUMP, AOF rewrite, diskless)
-     * still hit this path. A save whose settings were sampled at its start
-     * (rdbSaveCompressionBegin) keeps them; any other rio, or a NULL one when
-     * rdbSavedObjectLen() calculates the encoded length, follows the live
-     * config. */
-    bool lzf = server.rdb_compression != RDB_COMPRESSION_NO;
-    if (rdb && (rdb->flags & RIO_FLAG_STRING_LZF_SAMPLED)) lzf = rdb->flags & RIO_FLAG_STRING_LZF;
-    if (lzf && len > 20 && !(rdb && rdb->stream_writer)) {
+     * still hit this path. rdb may be NULL when rdbSavedObjectLen() calculates
+     * the encoded length without writing the object. */
+    if (server.rdb_compression != RDB_COMPRESSION_NO && len > 20 &&
+        !(rdb && (rdb->stream_writer || (rdb->flags & RIO_FLAG_SKIP_STRING_LZF)))) {
         n = rdbSaveLzfStringObject(rdb, s, len);
         if (n == -1) return -1;
         if (n > 0) return n;
@@ -1673,15 +1670,9 @@ static int rdbCompressionWrite(void *ctx, const uint8_t *data, size_t len) {
  * compressed; ALGO_NONE and ALGO_LZF attach nothing. The CRC64 trailer is
  * disabled when the stream is compressed or 'checksum' (rdbchecksum) is off,
  * so this must run before the RDB header is written. 'checksum' also enables
- * the codec checksum. 'string_lzf' fixes whether strings are LZF-compressed
- * when the stream is not, so a save in progress ignores later rdbcompression
- * changes. Reads no server config, so the caller decides when the settings are
- * sampled. */
-int rdbSaveCompressionBegin(rio *rdb, streamWriter *writer, compressionAlgo algo, bool checksum, bool string_lzf) {
+ * the codec checksum. */
+int rdbSaveCompressionBegin(rio *rdb, streamWriter *writer, compressionAlgo algo, bool checksum) {
     bool use_streaming_compression = algo != ALGO_NONE && algo != ALGO_LZF;
-
-    rdb->flags |= RIO_FLAG_STRING_LZF_SAMPLED;
-    if (string_lzf) rdb->flags |= RIO_FLAG_STRING_LZF;
 
     if (use_streaming_compression) {
         if (streamWriterInit(writer, algo, checksum, rdbCompressionWrite, rdb) == C_ERR) return C_ERR;
@@ -1735,8 +1726,7 @@ int rdbSaveRio(compressionAlgo compression_algo, int req, int rdbver, rio *rdb, 
 
     /* AOF integrity check relies on the RDB preamble checksum even if rdbchecksum is disabled. */
     bool checksum_enabled = server.rdb_checksum || (server.aof_integrity_check && (rdbflags & RDBFLAGS_AOF_PREAMBLE));
-    if (rdbSaveCompressionBegin(rdb, &compression_writer, compression_algo, checksum_enabled,
-                                server.rdb_compression != RDB_COMPRESSION_NO) == C_ERR) {
+    if (rdbSaveCompressionBegin(rdb, &compression_writer, compression_algo, checksum_enabled) == C_ERR) {
         if (error) *error = EIO;
         return C_ERR;
     }
