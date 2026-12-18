@@ -214,6 +214,33 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet the nodes missing from its nodes table. Returns 1 once it
+# knows every node by its ID. The server drops a handshake that outlives the
+# handshake timeout and does not retry it, so call this until it returns 1.
+proc cluster_meet_missing_nodes {node_count} {
+    set port_field port
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+        if {!$tls_cluster} {set port_field pport}
+    }
+    set known_ids {}
+    foreach node [get_cluster_nodes 0] {
+        lappend known_ids [dict get $node id]
+    }
+    # A node in handshake is listed under a random ID, so node 0 lists fewer
+    # than node_count nodes only when a handshake was dropped or not started.
+    set missing [expr {[llength $known_ids] < $node_count}]
+    set all_known 1
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] != -1} continue
+        set all_known 0
+        if {$missing} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+        }
+    }
+    return $all_known
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,17 +263,10 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+    wait_for_condition 1000 50 {
+        [cluster_meet_missing_nodes $node_count]
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        fail "Node 0 did not complete the handshake with all nodes: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
