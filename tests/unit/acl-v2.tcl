@@ -731,6 +731,46 @@ start_server {tags {"acl external:skip"}} {
         r del allowed:src
     }
 
+    test {Test XREADGROUP consumer that is named like the STREAMS option} {
+        # The STREAMS keyword is permitted as a key name, so the only reason to
+        # reject a command is the stream the server reads from.
+        r ACL setuser test-xreadgroup on nopass ~STREAMS ~allowed:* +xreadgroup
+        test_defer {r ACL deluser test-xreadgroup}
+        test_defer {r del forbidden:stream}
+        r xadd forbidden:stream 1-0 field value
+        r xgroup create forbidden:stream mygroup 0
+
+        # A dedicated client, closed before the user it logs in as is deleted.
+        set r3 [valkey_client]
+        test_defer {$r3 close}
+        $r3 auth test-xreadgroup nopass
+
+        # An option before GROUP moves the consumer name to where the search
+        # for the STREAMS keyword starts, hiding the keyword XREADGROUP uses.
+        assert_equal "User test-xreadgroup has no permissions to access the 'forbidden:stream' key" \
+            [r ACL DRYRUN test-xreadgroup XREADGROUP COUNT 1 GROUP mygroup streams STREAMS forbidden:stream >]
+        assert_error "*NOPERM*key*" {$r3 xreadgroup COUNT 1 GROUP mygroup streams STREAMS forbidden:stream >}
+        # Nothing was delivered to the consumer.
+        assert_equal {} [r xpending forbidden:stream mygroup - + 10]
+
+        # The same arguments are not over-blocked on a permitted stream.
+        assert_equal "OK" \
+            [r ACL DRYRUN test-xreadgroup XREADGROUP COUNT 1 GROUP mygroup streams STREAMS allowed:stream >]
+    }
+
+    test {Test XREADGROUP requires read permission on its streams} {
+        r ACL setuser test-xreadgroup-read %R~read:* %W~write:* +xreadgroup
+        test_defer {r ACL deluser test-xreadgroup-read}
+
+        assert_equal "OK" \
+            [r ACL DRYRUN test-xreadgroup-read XREADGROUP GROUP mygroup consumer STREAMS read:stream >]
+        assert_equal "User test-xreadgroup-read has no permissions to access the 'write:stream' key" \
+            [r ACL DRYRUN test-xreadgroup-read XREADGROUP GROUP mygroup consumer STREAMS write:stream >]
+        # Every stream is checked, not only the first one.
+        assert_equal "User test-xreadgroup-read has no permissions to access the 'write:stream' key" \
+            [r ACL DRYRUN test-xreadgroup-read XREADGROUP GROUP mygroup consumer STREAMS read:stream write:stream > >]
+    }
+
     test {Test DRYRUN with wrong number of arguments} {
         r ACL setuser test-dry-run +@all ~v*
         
