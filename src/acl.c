@@ -2243,6 +2243,22 @@ static inline int shouldRestrictCmd(struct serverCommand *cmd, int argc) {
            doesCommandHaveKeys(cmd);
 }
 
+/* Inline func to check if command works with all databases */
+static inline int doesCommandAccessAllDbs(struct serverCommand *cmd, robj **argv, int argc) {
+    if (cmd->flags & CMD_ALL_DBS) return 1;
+
+    /* The tracking tables are not database specific, so a client tracking in
+     * BCAST mode is sent the names of the keys modified in any database. An
+     * argument of another option that is spelled BCAST matches as well, but
+     * such a command only succeeds when the BCAST option is given too. */
+    if (cmd->proc == clientTrackingCommand && argc > 3 && !strcasecmp(objectGetVal(argv[2]), "on")) {
+        for (int j = 3; j < argc; j++) {
+            if (!strcasecmp(objectGetVal(argv[j]), "bcast")) return 1;
+        }
+    }
+    return 0;
+}
+
 /* Check if the command is ready to be executed according to the
  * ACLs associated with the specified selector.
  *
@@ -2290,7 +2306,7 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
             if (keyidxptr) *keyidxptr = 0;
             return ACL_DENIED_DB;
         }
-    } else if ((cmd->flags & CMD_ALL_DBS) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
+    } else if (doesCommandAccessAllDbs(cmd, argv, argc) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
         for (int i = 0; i < server.dbnum; i++) {
             if (!ACLSelectorCanAccessDb(selector, i)) {
                 if (keyidxptr) *keyidxptr = 0;

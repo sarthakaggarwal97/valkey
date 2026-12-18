@@ -1761,5 +1761,63 @@ start_server {tags {"acl external:skip"}} {
         r ACL DELUSER leak-copy
     }
 
+    test {CLIENT TRACKING BCAST cannot leak key names from an unauthorized DB} {
+        r ACL SETUSER leak-tracking on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER leak-tracking}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth leak-tracking password
+        $rc hello 3
+        $rc select 1
+        assert_error "*NOPERM*database*" {$rc select 0}
+
+        # The server may refuse the mode to a user that cannot access every
+        # database, in which case the user is not sent any key name at all.
+        catch {$rc client tracking on bcast}
+
+        r select 0
+        r set secret-tracking 1
+        test_defer {r del secret-tracking}
+
+        # Broadcast invalidations are queued before the reply to the write is
+        # sent, so one naming the key in DB 0 would be read here ahead of PONG.
+        assert_equal PONG [$rc ping]
+    }
+
+    test {CLIENT TRACKING BCAST requires access to all databases} {
+        r ACL SETUSER bcast-db-user on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER bcast-db-user}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth bcast-db-user password
+        $rc hello 3
+
+        r ACL LOG RESET
+        assert_error "*NOPERM*database*" {$rc client tracking on bcast}
+        set entry [lindex [r ACL LOG] 0]
+        assert_equal "database" [dict get $entry reason]
+        assert_equal "client|tracking" [dict get $entry object]
+        assert_error "*NOPERM*database*" {$rc client tracking on bcast prefix bcast-db:}
+        assert_match "*has no permissions to access database*" [r ACL DRYRUN bcast-db-user CLIENT TRACKING on BCAST]
+
+        # Tracking only the keys that the client reads is not restricted.
+        assert_equal "OK" [r ACL DRYRUN bcast-db-user CLIENT TRACKING on]
+        assert_equal OK [$rc client tracking on]
+        assert_equal OK [$rc client tracking off]
+
+        r ACL SETUSER bcast-db-user alldbs
+        assert_equal OK [$rc client tracking on bcast prefix bcast-db:]
+
+        r set bcast-db:key 1
+        test_defer {r del bcast-db:key}
+
+        # The invalidation is queued before the reply to the write is sent, so
+        # it is read here ahead of PONG.
+        assert_equal {invalidate bcast-db:key} [$rc ping]
+        assert_equal PONG [$rc read]
+    }
+
     $r2 close
 }
