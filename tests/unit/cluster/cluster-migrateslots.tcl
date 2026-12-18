@@ -2842,14 +2842,14 @@ start_cluster 3 0 {tags {logreqres:skip external:skip cluster network}} {
         set jobname [get_job_name 2 16383]
         wait_for_migration_field 2 $jobname state waiting-to-pause
 
+        set loglines [count_log_lines -2]
         set rd [valkey_deferring_client_by_addr [srv -2 host] [srv -2 port]]
         $rd EVAL {while true do end} 0
         $rd flush
-        wait_for_condition 50 100 {
-            [catch {R 2 PING} e] == 1 && [string match {BUSY*} $e]
-        } else {
-            fail "Script did not become busy"
-        }
+        # A command read in the same batch as the EVAL waits for the script to
+        # return instead of getting -BUSY, so only ping once the script yields.
+        wait_for_log_messages -2 {"*Slow script detected*"} $loglines 100 100
+        assert_error {BUSY*} {R 2 PING}
 
         # The target sends an ACK every second
         after 1500
