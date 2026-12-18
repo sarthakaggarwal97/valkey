@@ -181,9 +181,14 @@ run_solo {defrag} {
     #    populate {code} - required, populates initial unfragmented data
     #    fragment {code} - required, fragments the populated data
     #    while_defragging {code} - optional, code executed after defrag has started
-    #    latency <ms> - optional, verifies the latency to a ms target (default 5)
+    #    latency <ms> - optional, verifies the latency to a ms target (default 20)
     proc perform_defrag_test {name args} {
-        set opts(latency) 5
+        # A defrag cycle normally runs for active-defrag-cycle-us (500us).  When the defrag timer
+        # was kept waiting, the server makes up for it with a longer cycle: up to 1.5 times the
+        # wait at the 60% CPU limit set below.  The default allows for a runner that stalls the
+        # server for about 10ms, well below what a stage that isn't incremental takes on the
+        # amount of data these tests defrag.
+        set opts(latency) 20
         set opts(while_defragging) {}
         array set opts $args
         assert {[info exists opts(populate)]}
