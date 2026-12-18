@@ -153,3 +153,41 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot its owner claims again cannot be taken with a lower epoch" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and marks it as open to a claim with any epoch. No command shows the
+        # mark, so wait for the log line of the packet that sets it.
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+        assert_equal $node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 claims the slot again and takes the highest epoch. Node 2
+        # drops its links with node 0 in between, so that it learns the epoch
+        # from a packet that claims the slot, with no older packet behind it.
+        assert_equal OK [R 0 CLUSTER ADDSLOTS 0]
+        assert_equal OK [R 2 DEBUG CLUSTERLINK KILL ALL $node0_id]
+        assert_match "*BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set node0_epoch [CI 0 cluster_my_epoch]
+        assert_morethan $node0_epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 did not learn epoch $node0_epoch of node 0: [cluster_get_node_by_id 2 $node0_id]"
+        }
+
+        # Node 1 claims the slot with a lower epoch. Node 0 is paused, so that
+        # node 2 keeps what it made of the claim.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal $node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+    }
+}
