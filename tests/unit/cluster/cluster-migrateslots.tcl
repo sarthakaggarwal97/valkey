@@ -1706,9 +1706,18 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
 
             # Node 1 is not the target and claims the slot with a lower epoch.
             # Node 0 rejects the claim and node 1 gives up on the slot.
+            # SETSLOT does not broadcast the claim, so node 1 ignores the
+            # cluster bus until node 0 has seen it. Otherwise a packet from
+            # the owner, with its higher epoch, could make node 1 give up on
+            # the slot before its claim has reached node 0.
             set loglines [count_log_lines 0]
+            assert_match "OK" [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -2]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+            assert_equal 1 [is_slot_migrated 1 0]
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1]
+            assert_match "OK" [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 0]
             wait_for_condition 100 100 {
                 ![is_slot_migrated 1 0]
             } else {
