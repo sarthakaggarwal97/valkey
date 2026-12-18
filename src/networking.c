@@ -6299,9 +6299,19 @@ void clientTrackingCommand(client *c) {
             /* We will require the client with the specified ID to exist
              * right now, even if it is possible that it gets disconnected
              * later. Still a valid sanity check. */
-            if (lookupClientByID(redir) == NULL) {
+            client *redir_client = lookupClientByID(redir);
+            if (redir_client == NULL) {
                 addReplyError(c, "The client ID you want redirect to "
                                  "does not exist");
+                zfree(prefix);
+                return;
+            }
+            /* Invalidation messages carry key names and are written to the
+             * target whatever its ACL rules are, so a client can only
+             * redirect them to a connection of its own user. */
+            if (redir_client->user != c->user) {
+                addReplyError(c, "The client ID you want redirect to "
+                                 "belongs to another user");
                 zfree(prefix);
                 return;
             }

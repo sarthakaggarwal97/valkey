@@ -1130,6 +1130,138 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
+    test {CLIENT TRACKING REDIRECT does not send invalidations to a client of another user} {
+        r ACL SETUSER tracking-user on nopass resetchannels ~tracking-user:* +get +client|tracking
+        r ACL SETUSER pubsub-user on nopass resetchannels &pubsub-user:* +subscribe +ping +client|id
+        test_defer {r ACL DELUSER tracking-user pubsub-user}
+
+        # A Pub/Sub connection of a user that can only use its own channels.
+        set rd_pubsub [valkey_deferring_client]
+        test_defer [list $rd_pubsub close]
+        $rd_pubsub AUTH pubsub-user pass
+        assert_equal OK [$rd_pubsub read]
+        $rd_pubsub CLIENT ID
+        set pubsub_id [$rd_pubsub read]
+        $rd_pubsub SUBSCRIBE pubsub-user:channel
+        assert_equal {subscribe pubsub-user:channel 1} [$rd_pubsub read]
+
+        # A connection of another user tracks a key and asks for the
+        # invalidations to go to that connection. The server may refuse the
+        # redirection, so the reply is not checked.
+        set tracking [valkey_client]
+        test_defer [list $tracking close]
+        assert_equal OK [$tracking AUTH tracking-user pass]
+        catch {$tracking CLIENT TRACKING on REDIRECT $pubsub_id}
+        $tracking GET tracking-user:key
+
+        test_defer [list $rd_sg DEL tracking-user:key]
+        $rd_sg SET tracking-user:key 1
+
+        # An invalidation is queued while the write runs, so it would be read
+        # before the reply to this PING.
+        $rd_pubsub PING
+        assert_equal {pong {}} [$rd_pubsub read]
+    }
+
+    test {CLIENT TRACKING REDIRECT to a client of another user is refused} {
+        r ACL SETUSER tracking-user on nopass +client|tracking +client|getredir
+        test_defer {r ACL DELUSER tracking-user}
+
+        set tracking [valkey_client]
+        test_defer [list $tracking close]
+        assert_equal OK [$tracking AUTH tracking-user pass]
+        assert_error "ERR*belongs to another user*" {$tracking CLIENT TRACKING on REDIRECT [r CLIENT ID]}
+        assert_equal -1 [$tracking CLIENT GETREDIR]
+    }
+
+    test {CLIENT TRACKING redirection breaks when the target authenticates as another user} {
+        r ACL SETUSER pubsub-user on nopass resetchannels &pubsub-user:* +subscribe +ping
+        test_defer {r ACL DELUSER pubsub-user}
+
+        set rd_pubsub [valkey_deferring_client]
+        test_defer [list $rd_pubsub close]
+        $rd_pubsub CLIENT ID
+        set pubsub_id [$rd_pubsub read]
+
+        # Both connections are of the same user when the redirection is set up.
+        set tracking [valkey_client]
+        test_defer [list $tracking close]
+        $tracking HELLO 3
+        assert_equal OK [$tracking CLIENT TRACKING on REDIRECT $pubsub_id]
+        $tracking GET tracked-key
+
+        $rd_pubsub AUTH pubsub-user pass
+        assert_equal OK [$rd_pubsub read]
+        $rd_pubsub SUBSCRIBE pubsub-user:channel
+        assert_equal {subscribe pubsub-user:channel 1} [$rd_pubsub read]
+
+        test_defer [list $rd_sg DEL tracked-key]
+        $rd_sg SET tracked-key 1
+
+        # An invalidation is queued while the write runs, so it would be read
+        # before the reply to this PING.
+        $rd_pubsub PING
+        assert_equal {pong {}} [$rd_pubsub read]
+
+        # The tracking connection is told that the redirection is broken. The
+        # push is queued while the write runs too, so it is read as the reply
+        # to this PING, and the reply to the PING after it.
+        assert_equal "tracking-redir-broken $pubsub_id" [$tracking PING]
+        assert_equal PONG [$tracking read]
+        assert_equal {on broken_redirect} [dict get [$tracking CLIENT TRACKINGINFO] flags]
+    }
+
+    test {CLIENT TRACKINGINFO reports broken_redirect only when invalidations are not redirected} {
+        r ACL SETUSER other-user on nopass +ping +auth
+        test_defer {r ACL DELUSER other-user}
+
+        # A RESP3 connection gets the invalidations as push messages, and can
+        # change its user while it is the target of a redirection.
+        set rd_target [valkey_deferring_client]
+        test_defer [list $rd_target close]
+        $rd_target HELLO 3
+        $rd_target read
+        $rd_target CLIENT ID
+        set target_id [$rd_target read]
+
+        set tracking [valkey_client]
+        test_defer [list $tracking close]
+        assert_equal OK [$tracking CLIENT TRACKING on REDIRECT $target_id]
+        $tracking GET resumed-key
+
+        # The target authenticates as another user: the invalidation is not
+        # redirected, and the redirection is reported as broken.
+        $rd_target AUTH other-user pass
+        assert_equal OK [$rd_target read]
+        test_defer [list $rd_sg DEL resumed-key]
+        $rd_sg SET resumed-key 1
+        $rd_target PING
+        assert_equal PONG [$rd_target read]
+        assert_equal {on broken_redirect} [dict get [$tracking CLIENT TRACKINGINFO] flags]
+
+        # The target authenticates back as the user of the tracking connection,
+        # which reads the key again.
+        $rd_target AUTH default pass
+        assert_equal OK [$rd_target read]
+        $tracking GET resumed-key
+        $rd_sg SET resumed-key 2
+
+        # An invalidation is queued while the write runs, so it would be read
+        # before the reply to this PING.
+        $rd_target PING
+        set reply [$rd_target read]
+        set flags [dict get [$tracking CLIENT TRACKINGINFO] flags]
+        if {$reply eq {invalidate resumed-key}} {
+            # The invalidation was redirected, so the redirection is not broken.
+            assert_equal PONG [$rd_target read]
+            assert_equal {on} $flags "the invalidation was redirected to the target"
+        } else {
+            # Nothing was redirected, so the redirection is still broken.
+            assert_equal PONG $reply
+            assert_equal {on broken_redirect} $flags "no invalidation was redirected to the target"
+        }
+    }
+
     $rd_redirection close
     $rd_sg close
     $rd close

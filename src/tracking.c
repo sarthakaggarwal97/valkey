@@ -289,11 +289,18 @@ void sendTrackingMessage(client *c, char *keyname, size_t keylen, int proto) {
     int using_redirection = 0;
     if (c->pubsub_data->client_tracking_redirection) {
         client *redir = lookupClientByID(c->pubsub_data->client_tracking_redirection);
-        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap) {
+        /* Either connection can authenticate as another user after the
+         * redirection is set up, so the user is checked on every message.
+         * A broken redirection stays broken until tracking is enabled again,
+         * even if both connections are of the same user again: the messages
+         * that were not sent in the meantime are lost. */
+        if (c->flag.tracking_broken_redir || !redir || redir->flag.close_after_reply || redir->flag.close_asap ||
+            redir->user != c->user) {
             c->flag.tracking_broken_redir = 1;
             /* We need to signal to the original connection that we
              * are unable to send invalidation messages to the redirected
-             * connection, because the client no longer exist. */
+             * connection, because the client no longer exist or belongs to
+             * another user. */
             if (c->resp > 2) {
                 addReplyPushLen(c, 2);
                 addReplyBulkCBuffer(c, "tracking-redir-broken", 21);
