@@ -18,6 +18,27 @@ foreach id $replica_ids {
     R $id config set cluster-replica-no-failover yes
 }
 
+# A takeover gives the replica a new config epoch only if its own one is not
+# already the greatest it knows. A replica keeps the config epoch it got from
+# the collisions resolved when the cluster was created, which can be the
+# greatest one and also the one of a primary paused below. A replica taking
+# over with it collides with that primary once it resumes, and the primary can
+# then win its slots back. Give the greatest config epoch to a primary that
+# keeps running and wait for the replicas to see it, so that every takeover
+# ends with a config epoch greater than the ones of the paused primaries.
+test "Replicas see a running primary with the greatest config epoch" {
+    set running_primary_id [R 4 cluster myid]
+    set greatest_epoch [lindex [R 4 cluster bumpepoch] 1]
+    foreach id $replica_ids {
+        wait_for_condition 1000 50 {
+            [dict get [cluster_get_node_by_id $id $running_primary_id] config_epoch] >= $greatest_epoch
+        } else {
+            set seen_epoch [dict get [cluster_get_node_by_id $id $running_primary_id] config_epoch]
+            fail "Replica $id sees config epoch $seen_epoch of primary 4, expected at least $greatest_epoch"
+        }
+    }
+}
+
 set paused_pid [srv 0 pid]
 set paused_pid1 [srv -1 pid]
 set paused_pid2 [srv -2 pid]
