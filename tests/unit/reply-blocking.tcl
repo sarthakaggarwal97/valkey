@@ -3575,6 +3575,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes}} {
     test "SORT ... STORE over a destination whose deletion is not durable is held, and the destination survives kill -9" {
+        set dir [lindex [r config get dir] 1]
         assert_equal OK [r set sst:dst v]
         # The next offloaded write takes 10s: the DEL is applied but not durable.
         r debug aof-flush-sleep 10000000
@@ -3609,8 +3610,12 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
         } else {
             fail "the server did not die"
         }
-        restart_server 0 true false
-        assert_equal 1 [r exists sst:dst]
+        # Start a new server on the files the killed one left. restart_server
+        # would check the killed server's valgrind output right away, and a
+        # server ended by kill -9 writes no leak summary.
+        start_server [list overrides [list dir $dir appendonly yes appendfsync always bio-aof-offload-enabled yes] keep_persistence true] {
+            assert_equal 1 [r exists sst:dst]
+        }
     }
 }
 
