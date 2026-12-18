@@ -214,6 +214,52 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet the nodes in 'ids' (instance number and node ID pairs) that
+# it does not know yet, and return how many they are. A handshake is dropped
+# after the node timeout, so a MEET may have to be sent more than once.
+proc cluster_meet_unknown_nodes {ids port_attr} {
+    set known {}
+    set in_handshake 0
+    foreach n [get_cluster_nodes 0] {
+        if {[cluster_has_flag $n handshake]} {
+            set in_handshake 1
+        } else {
+            lappend known [dict get $n id]
+        }
+    }
+    set unknown 0
+    foreach {i id} $ids {
+        if {[lsearch -exact $known $id] != -1} continue
+        incr unknown
+        if {!$in_handshake} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_attr]
+        }
+    }
+    return $unknown
+}
+
+# Have node 0 meet the nodes 1 to 'node_count' - 1 and wait until it knows
+# them all.
+proc cluster_meet_all_nodes {node_count} {
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+    }
+    if {$::tls && !$tls_cluster} {
+        set port_attr pport
+    } else {
+        set port_attr port
+    }
+    set ids {}
+    for {set i 1} {$i < $node_count} {incr i} {
+        lappend ids $i [R $i CLUSTER MYID]
+    }
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $ids $port_attr] == 0
+    } else {
+        fail "Node 0 did not meet all the nodes: [R 0 CLUSTER NODES]"
+    }
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,18 +282,7 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
-    } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
-    }
+    cluster_meet_all_nodes $node_count
 
     $slot_allocator $masters $replicas
 
