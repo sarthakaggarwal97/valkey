@@ -15,7 +15,9 @@ proc start_server_error {executable config_file error} {
 }
 
 proc check_valgrind_errors srv {
-    set res [find_valgrind_errors [dict get $srv stderr] true]
+    # Valgrind writes no leak summary for a process killed with SIGKILL.
+    set on_termination [expr {![dict exists $srv "sigkilled"]}]
+    set res [find_valgrind_errors [dict get $srv stderr] $on_termination]
     if {$res != ""} {
         send_data_packet $::test_server_fd err "Valgrind error: $res\n"
         if {$::dump_logs} {
@@ -863,6 +865,17 @@ proc start_multiple_servers {num options code} {
     uplevel 1 $code
 }
 
+# Kill the server at the given level with SIGKILL, like a crash, and wait for
+# it to exit. kill_server then expects no valgrind leak summary from it.
+proc sigkill_server {{level 0}} {
+    set srv [lindex $::servers end+$level]
+    set pid [dict get $srv "pid"]
+    catch {exec kill -9 $pid}
+    wait_for_process_exit $pid
+    dict set srv "sigkilled" 1
+    lset ::servers end+$level $srv
+}
+
 proc restart_server {level wait_ready rotate_logs {reconnect 1} {shutdown sigterm}} {
     set srv [lindex $::servers end+$level]
     if {$shutdown ne {sigterm}} {
@@ -872,6 +885,8 @@ proc restart_server {level wait_ready rotate_logs {reconnect 1} {shutdown sigter
     kill_server $srv
     # Remove the default client from the server
     dict unset srv "client"
+    # The new process has to leave a leak summary when it exits
+    dict unset srv "sigkilled"
 
     set pid [dict get $srv "pid"]
     set stdout [dict get $srv "stdout"]
