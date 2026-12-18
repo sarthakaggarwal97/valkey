@@ -1340,8 +1340,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Writes first: a command executed by handleReadJobs() may yield to the event loop for a
+     * long time (e.g. a busy script), and a client whose completed write is not handled until
+     * then can be neither read nor written meanwhile. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 

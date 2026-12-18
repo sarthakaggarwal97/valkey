@@ -276,3 +276,61 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    # A single IO thread completes the reads in the order the commands arrived.
+    # The main thread sleeps in the first command, so the script and the
+    # command behind it are both read by the time it queues the next batch.
+    test {A command read in the same batch as a busy script is answered before the script ends} {
+        set server_pid [s process_id]
+        set sleeper [valkey_deferring_client]
+        set pads {}
+        for {set i 0} {$i < 8} {incr i} {
+            lappend pads [valkey_deferring_client]
+        }
+        set busy [valkey_deferring_client]
+        set waiter [valkey_deferring_client]
+        set fd [$waiter channel]
+        test_defer_fail {catch {r script kill}}
+
+        # The main thread can still take the script's read before the read
+        # behind it completes, which is rare, so go through this a few times.
+        for {set round 0} {$round < 5} {incr round} {
+            # Suspend the server so all the commands are read in one event
+            # loop iteration. The pings between the sleep and the script keep
+            # the main thread from finding the script's read before it sleeps.
+            pause_process $server_pid
+            $sleeper debug sleep 0.3
+            foreach rd $pads {
+                $rd ping
+            }
+            $busy eval {while true do end} 0
+            $waiter ping
+            resume_process $server_pid
+
+            # Only SCRIPT KILL ends the script, so poll for the reply instead
+            # of blocking on it.
+            fconfigure $fd -blocking 0
+            set reply ""
+            wait_for_condition 100 100 {
+                [string match "*\r\n" [append reply [read $fd]]]
+            } else {
+                fail "No reply while the script is busy in round $round, got '$reply'"
+            }
+            fconfigure $fd -blocking 1
+            assert_match {-BUSY*} $reply
+
+            assert_equal {OK} [r script kill]
+            assert_error {*killed by user*} {$busy read}
+            assert_equal {OK} [$sleeper read]
+            foreach rd $pads {
+                assert_equal {PONG} [$rd read]
+            }
+        }
+
+        foreach rd [list $sleeper $busy $waiter {*}$pads] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}
