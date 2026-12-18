@@ -75,6 +75,15 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The server is exiting, and a sanitizer or valgrind build checks for
+        # leaks on the way out. Wait for the process to be gone, so that
+        # kill_server does not signal it in the middle of that check.
+        wait_for_condition [expr {$::valgrind ? 1200 : 300}] 100 {
+            ![is_alive $pid]
+        } else {
+            fail "Server (pid $pid) did not exit after the second SIGINT"
+        }
     }
 }
 
