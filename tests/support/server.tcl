@@ -679,6 +679,9 @@ proc start_server {options {code undefined}} {
         # for availability. Other test clients may grab the port before we
         # are able to do it for example.
         if {$port_busy} {
+            # The failed server holds the lock on its cluster config file
+            # until it has exited, and the retry starts in the same dir.
+            wait_for_process_exit $pid 1200 100
             set previous_ready_count 0
             puts "Port $port was already busy, trying another port..."
             set port [find_available_port $::baseport $::portcount]
