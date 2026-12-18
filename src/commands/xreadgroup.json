@@ -19,9 +19,12 @@
         ],
         "key_specs": [
             {
+                "notes": "RW and UPDATE because it modifies the consumer group. INCOMPLETE because the group or the consumer can be named STREAMS",
                 "flags": [
-                    "RO",
-                    "ACCESS"
+                    "RW",
+                    "ACCESS",
+                    "UPDATE",
+                    "INCOMPLETE"
                 ],
                 "begin_search": {
                     "keyword": {

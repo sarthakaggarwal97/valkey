@@ -183,8 +183,11 @@ Here, the `begin_search` and `find_keys` are of type _unknown_.
 The client should revert to calling the `COMMAND GETKEYS` command to extract key names from the arguments, short of implementing it natively.
 The difficulty arises, for example, because the string _"STORE"_ is both a keyword (token) and a valid literal argument for `SORT`.
 
+`XREADGROUP` has the _incomplete_ flag as well.
+Its group and its consumer can be named _"STREAMS"_, and when the _GROUP_ option isn't the first option, the search for the keyword stops at that name instead of at the option.
+
 **Note:**
-the only commands with _incomplete_ key specifications are `SORT` and `MIGRATE`.
+the only commands with _incomplete_ key specifications are `SORT`, `MIGRATE` and `XREADGROUP`.
 We don't expect the addition of such commands in the future.
 
 ### variable_flags

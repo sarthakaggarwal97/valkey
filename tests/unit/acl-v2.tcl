@@ -320,6 +320,98 @@ start_server {tags {"acl external:skip"}} {
         assert_equal {2} [$r2 bitfield readwrite_str get u4 0]
     }
 
+    test {Test XREADGROUP with separate read permission} {
+        r xadd readstream 1-1 field value
+        test_defer {r del readstream}
+        r xgroup create readstream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-R on nopass %R~read* +@all
+        test_defer {r ACL DELUSER xreadgroup-key-permission-R}
+        $r2 auth xreadgroup-key-permission-R password
+        # Deleting a user closes its connections, so leave the user first.
+        test_defer {$r2 auth default password}
+        assert_equal PONG [$r2 PING]
+        assert_equal {{1-1 {field value}}} [$r2 xrange readstream - +]
+
+        # XREADGROUP creates the consumer, moves the last delivered ID of the
+        # group and adds pending entries. We don't have the permission to WRITE key.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup thief streams readstream >}
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup thief noack streams readstream >}
+
+        # The group is left as it was created.
+        set group [lindex [r xinfo groups readstream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+    }
+
+    test {Test XREADGROUP with separate write permission} {
+        r xadd writestream 1-1 field value
+        test_defer {r del writestream}
+        r xgroup create writestream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-W on nopass %W~write* +@all
+        test_defer {r ACL DELUSER xreadgroup-key-permission-W}
+        $r2 auth xreadgroup-key-permission-W password
+        # Deleting a user closes its connections, so leave the user first.
+        test_defer {$r2 auth default password}
+        assert_equal PONG [$r2 PING]
+
+        # XREADGROUP returns the entries. We don't have the permission to READ key.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup consumer streams writestream >}
+
+        # The group is left as it was created.
+        set group [lindex [r xinfo groups writestream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+    }
+
+    test {Test XREADGROUP with read and write permissions} {
+        r xadd readwrite_stream 1-1 field value
+        test_defer {r del readwrite_stream}
+        r xgroup create readwrite_stream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-RW on nopass %RW~readwrite* +@all
+        test_defer {r ACL DELUSER xreadgroup-key-permission-RW}
+        $r2 auth xreadgroup-key-permission-RW password
+        # Deleting a user closes its connections, so leave the user first.
+        test_defer {$r2 auth default password}
+        assert_equal PONG [$r2 PING]
+
+        assert_equal {{readwrite_stream {{1-1 {field value}}}}} [$r2 xreadgroup group mygroup consumer streams readwrite_stream >]
+
+        set group [lindex [r xinfo groups readwrite_stream] 0]
+        assert_equal 1 [dict get $group consumers]
+        assert_equal 1 [dict get $group pending]
+        assert_equal 1-1 [dict get $group last-delivered-id]
+
+        # A consumer named like the STREAMS option is not a key.
+        assert_equal OK [r ACL DRYRUN xreadgroup-key-permission-RW xreadgroup count 1 group mygroup streams streams readwrite_stream >]
+    }
+
+    test {Test XREADGROUP with separate read permission and a consumer named STREAMS} {
+        r xadd readstream 1-1 field value
+        test_defer {r del readstream}
+        r xgroup create readstream mygroup 0
+        # Read permission on the stream, write permission only on another key.
+        r ACL SETUSER xreadgroup-key-permission-streams on nopass %R~read* %RW~streams +@all
+        test_defer {r ACL DELUSER xreadgroup-key-permission-streams}
+        $r2 auth xreadgroup-key-permission-streams password
+        # Deleting a user closes its connections, so leave the user first.
+        test_defer {$r2 auth default password}
+        assert_equal PONG [$r2 PING]
+        assert_error {*NOPERM*key*} {$r2 xgroup createconsumer readstream mygroup streams}
+
+        # The consumer is named like the STREAMS option and GROUP is not the
+        # first option. The stream that is read is readstream, and we don't
+        # have the permission to WRITE key.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup count 1 group mygroup streams streams readstream >}
+
+        # The group is left as it was created.
+        set group [lindex [r xinfo groups readstream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+    }
+
     test {Test ACL log correctly identifies the relevant item when selectors are used} {
         r ACL SETUSER acl-log-test-selector on nopass
         r ACL SETUSER acl-log-test-selector +mget ~key (+mget ~key ~otherkey)
