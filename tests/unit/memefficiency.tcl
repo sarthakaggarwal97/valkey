@@ -181,9 +181,13 @@ run_solo {defrag} {
     #    populate {code} - required, populates initial unfragmented data
     #    fragment {code} - required, fragments the populated data
     #    while_defragging {code} - optional, code executed after defrag has started
-    #    latency <ms> - optional, verifies the latency to a ms target (default 5)
+    #    latency <ms> - optional, verifies the latency to a ms target (default 15)
     proc perform_defrag_test {name args} {
-        set opts(latency) 5
+        # A cycle runs for active-defrag-cycle-us (500us) when it follows the previous one closely.
+        # After a wait of W the server compensates with a cycle of P * W / (100 - P), P being the
+        # CPU percent, which is 1.5 * W at the cycle-max of 60 set below.  The default allows for
+        # a wait of 10ms.
+        set opts(latency) 15
         set opts(while_defragging) {}
         array set opts $args
         assert {[info exists opts(populate)]}
@@ -397,7 +401,7 @@ run_solo {defrag} {
             # number of total fields.  lists are progressively increasing sizes.
             set n 200000
 
-            perform_defrag_test $title latency 5 populate {
+            perform_defrag_test $title populate {
                 set rd [valkey_deferring_client]
                 $rd client reply off
                 set val [string repeat A 350]
