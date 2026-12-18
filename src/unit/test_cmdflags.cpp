@@ -54,3 +54,28 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, TestCommandNameNulByteDoesNotAlias) {
+    /* The command tables hash the full sds length but must not treat a name
+     * with an embedded NUL byte as the command whose name is its NUL-terminated
+     * prefix. Otherwise "xread\0\0\0\0\0" (length 10) could run as xread, and
+     * because its length is 10 xreadCommand() would take the XREADGROUP branch,
+     * bypassing the ACL check made against xread. */
+    char aliased_name[10];
+    memset(aliased_name, 0, sizeof(aliased_name));
+    memcpy(aliased_name, "xread", 5);
+
+    sds real = sdsnew("xread");
+    sds aliased = sdsnewlen(aliased_name, sizeof(aliased_name));
+
+    /* Sanity: an exact name still matches in both tables. */
+    EXPECT_NE(commandSetType.keyCompare(real, real), 0);
+    EXPECT_NE(originalCommandSetType.keyCompare(real, real), 0);
+
+    /* The NUL-padded name must not match the real command in either table. */
+    EXPECT_EQ(commandSetType.keyCompare(real, aliased), 0);
+    EXPECT_EQ(originalCommandSetType.keyCompare(real, aliased), 0);
+
+    sdsfree(real);
+    sdsfree(aliased);
+}
