@@ -33,6 +33,9 @@ start_server {tags {"shutdown external:skip"}} {
         } else {
             fail "temp rdb file was not deleted on shutdown"
         }
+
+        # The server may still be exiting; kill_server must not signal it.
+        wait_for_process_exit [srv 0 pid] [expr {$::valgrind ? 1200 : 100}]
     }
 }
 
@@ -75,6 +78,11 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The temp file is removed before the server calls exit(). Wait for the
+        # process to be gone, so that kill_server does not signal it while it
+        # runs its exit-time leak check.
+        wait_for_process_exit $pid [expr {$::valgrind ? 1200 : 100}]
     }
 }
 
@@ -111,6 +119,9 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
     test {SHUTDOWN can proceed if shutdown command was with nosave} {
         catch {[r shutdown nosave]}
         wait_for_log_messages 0 {"*ready to exit, bye bye*"} 0 100 10
+        # The message is logged before exit(); kill_server must not signal the
+        # server while it is still exiting.
+        wait_for_process_exit $pid [expr {$::valgrind ? 1200 : 100}]
     }
     test {Clean up rdb same named folder} {
         exec rm -r $dump_rdb
