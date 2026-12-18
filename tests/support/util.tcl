@@ -818,6 +818,21 @@ proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
     }
 }
 
+# Crash the server at the given level and wait until it is gone. Under valgrind
+# kill -9 leaves no leak summary for kill_server to check, so the server panics
+# into _exit(), with the crash log off: its stack traces wake a delayed AOF write.
+proc crash_server {{level 0}} {
+    set pid [srv $level pid]
+    if {$::valgrind} {
+        r $level config set crash-log-enabled no
+        r $level config set use-exit-on-panic yes
+        catch {r $level debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid
+}
+
 # Return true if the specified process is paused by pause_process.
 proc process_is_paused pid {
     return [string match {*T*} [lindex [exec ps j $pid] 16]]
