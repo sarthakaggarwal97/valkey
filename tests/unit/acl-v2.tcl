@@ -320,6 +320,78 @@ start_server {tags {"acl external:skip"}} {
         assert_equal {2} [$r2 bitfield readwrite_str get u4 0]
     }
 
+    test {Test XREADGROUP with separate read permission} {
+        r del readstream
+        r xadd readstream 1-1 field value
+        r xgroup create readstream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-R on nopass %R~read* +@all
+        $r2 auth xreadgroup-key-permission-R password
+        test_defer {
+            $r2 auth default password
+            r ACL DELUSER xreadgroup-key-permission-R
+            r del readstream
+        }
+        assert_equal PONG [$r2 PING]
+        assert_equal {{readstream {{1-1 {field value}}}}} [$r2 xread streams readstream 0]
+
+        # XREADGROUP creates the consumer, advances the last delivered ID of
+        # the group and adds pending entries, so it writes to the key.
+        # We don't have the permission to WRITE key.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup thief noack streams readstream >}
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup thief streams readstream >}
+
+        set group [lindex [r xinfo groups readstream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+        assert_equal {{readstream {{1-1 {field value}}}}} [r xreadgroup group mygroup worker streams readstream >]
+    }
+
+    test {Test XREADGROUP with separate write permission} {
+        r del writestream
+        r xadd writestream 1-1 field value
+        r xgroup create writestream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-W on nopass %W~write* +@all
+        $r2 auth xreadgroup-key-permission-W password
+        test_defer {
+            $r2 auth default password
+            r ACL DELUSER xreadgroup-key-permission-W
+            r del writestream
+        }
+        assert_equal PONG [$r2 PING]
+
+        # XREADGROUP returns the entries of the stream.
+        # We don't have the permission to READ key.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup thief noack streams writestream >}
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup thief streams writestream >}
+
+        set group [lindex [r xinfo groups writestream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+    }
+
+    test {Test XREADGROUP with read and write permissions} {
+        r del readwrite_stream
+        r xadd readwrite_stream 1-1 field value
+        r xgroup create readwrite_stream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-RW on nopass %RW~readwrite* +@all
+        $r2 auth xreadgroup-key-permission-RW password
+        test_defer {
+            $r2 auth default password
+            r ACL DELUSER xreadgroup-key-permission-RW
+            r del readwrite_stream
+        }
+        assert_equal PONG [$r2 PING]
+
+        assert_equal {{readwrite_stream {{1-1 {field value}}}}} [$r2 xreadgroup group mygroup worker streams readwrite_stream >]
+
+        set group [lindex [r xinfo groups readwrite_stream] 0]
+        assert_equal 1 [dict get $group consumers]
+        assert_equal 1 [dict get $group pending]
+        assert_equal 1-1 [dict get $group last-delivered-id]
+    }
+
     test {Test ACL log correctly identifies the relevant item when selectors are used} {
         r ACL SETUSER acl-log-test-selector on nopass
         r ACL SETUSER acl-log-test-selector +mget ~key (+mget ~key ~otherkey)
