@@ -75,6 +75,10 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The temp file is removed before the server exits. Wait for the exit,
+        # so that kill_server does not signal a server that is still exiting.
+        wait_for_process_exit $pid [expr {$::valgrind ? 1200 : 100}]
     }
 }
 
