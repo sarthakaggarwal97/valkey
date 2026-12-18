@@ -320,6 +320,55 @@ start_server {tags {"acl external:skip"}} {
         assert_equal {2} [$r2 bitfield readwrite_str get u4 0]
     }
 
+    test {XREADGROUP requires write permission on the stream key} {
+        r del readstream
+        r XADD readstream 1-1 f v
+        r XGROUP CREATE readstream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-R on nopass %R~read* +@all
+        $r2 auth xreadgroup-key-permission-R password
+        # Re-auth first, deleting a user closes the clients logged in as it.
+        test_defer {
+            $r2 auth default password
+            r ACL DELUSER xreadgroup-key-permission-R
+            r del readstream
+        }
+
+        # Reading the entries only needs the read permission.
+        assert_equal [$r2 XREAD STREAMS readstream 0] {{readstream {{1-1 {f v}}}}}
+
+        # Delivering an entry to a consumer creates the consumer, advances the
+        # group's last delivered ID and adds a pending entry.
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP mygroup thief STREAMS readstream >}
+
+        # The consumer group is still as it was created.
+        set group [lindex [r XINFO GROUPS readstream] 0]
+        assert_equal [dict get $group consumers] 0
+        assert_equal [dict get $group pending] 0
+        assert_equal [dict get $group last-delivered-id] 0-0
+    }
+
+    test {XREADGROUP with read and write permissions on the stream key} {
+        r del readwrite_stream
+        r XADD readwrite_stream 1-1 f v
+        r XGROUP CREATE readwrite_stream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission-RW on nopass %RW~readwrite* +@all
+        $r2 auth xreadgroup-key-permission-RW password
+        # Re-auth first, deleting a user closes the clients logged in as it.
+        test_defer {
+            $r2 auth default password
+            r ACL DELUSER xreadgroup-key-permission-RW
+            r del readwrite_stream
+        }
+
+        assert_equal [$r2 XREADGROUP GROUP mygroup consumer STREAMS readwrite_stream >] {{readwrite_stream {{1-1 {f v}}}}}
+
+        # The entry is delivered to the new consumer and is pending.
+        set group [lindex [r XINFO GROUPS readwrite_stream] 0]
+        assert_equal [dict get $group consumers] 1
+        assert_equal [dict get $group pending] 1
+        assert_equal [dict get $group last-delivered-id] 1-1
+    }
+
     test {Test ACL log correctly identifies the relevant item when selectors are used} {
         r ACL SETUSER acl-log-test-selector on nopass
         r ACL SETUSER acl-log-test-selector +mget ~key (+mget ~key ~otherkey)

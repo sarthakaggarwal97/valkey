@@ -19,9 +19,11 @@
         ],
         "key_specs": [
             {
+                "notes": "RW and UPDATE because it updates the consumer group",
                 "flags": [
-                    "RO",
-                    "ACCESS"
+                    "RW",
+                    "ACCESS",
+                    "UPDATE"
                 ],
                 "begin_search": {
                     "keyword": {
