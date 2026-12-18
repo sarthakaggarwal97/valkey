@@ -18,6 +18,37 @@ foreach id $replica_ids {
     R $id config set cluster-replica-no-failover yes
 }
 
+# A takeover generates a new config epoch only if the config epoch of the
+# replica is not already the greatest one it knows. The config epoch
+# collisions resolved when the cluster is created can leave a replica with
+# the greatest one, equal to that of a primary. If a replica takes over with
+# it, a killed primary with the same config epoch resolves the collision when
+# it comes back by getting the greatest config epoch, and keeps its slots.
+# Make the current epoch greater than the config epoch of the replicas, so
+# that every takeover generates a new config epoch.
+test "Current epoch is greater than the config epoch of the replicas" {
+    foreach id $replica_ids {
+        set seen_epoch($id) [CI $id cluster_current_epoch]
+    }
+
+    # Bumpepoch does nothing on the primary that has the greatest config
+    # epoch, the other primary that stays up generates the new one then.
+    wait_for_condition 1000 50 {
+        [string match {BUMPED *} [R 3 cluster bumpepoch]] ||
+        [string match {BUMPED *} [R 4 cluster bumpepoch]]
+    } else {
+        fail "No new config epoch, primary 3 has [CI 3 cluster_my_epoch] and primary 4 has [CI 4 cluster_my_epoch]"
+    }
+
+    foreach id $replica_ids {
+        wait_for_condition 1000 50 {
+            [CI $id cluster_current_epoch] > $seen_epoch($id)
+        } else {
+            fail "Replica $id current epoch is still [CI $id cluster_current_epoch]"
+        }
+    }
+}
+
 set paused_pid [srv 0 pid]
 set paused_pid1 [srv -1 pid]
 set paused_pid2 [srv -2 pid]
