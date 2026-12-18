@@ -569,19 +569,13 @@ start_multiple_servers 3 [list overrides $base_conf] {
 
 } ;# foreach use_atomic_slot_migration
 
+# The tests below do not test --cluster create, so start_cluster sets up their
+# clusters: --cluster create sends each CLUSTER MEET once and then waits
+# without a deadline for the nodes to join.
+
 # Test valkey-cli --cluster del-node
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
-start_multiple_servers 3 [list overrides $base_conf] {
-
-    # Create cluster with 1 primary and 2 replicas for del-node tests
-    exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
-                    127.0.0.1:[srv 0 port] \
-                    127.0.0.1:[srv -1 port] \
-                    127.0.0.1:[srv -2 port] \
-                    --cluster-replicas 2
-
-    # Wait for the cluster to be ready
-    wait_for_cluster_state ok
+# Cluster with 1 primary and 2 replicas for del-node tests
+start_cluster 1 2 {} {
 
     test "del-node: Cannot delete node with slots" {
         set node1 [srv 0 client]
@@ -664,18 +658,10 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
-start_multiple_servers 3 [list overrides $base_conf] {
+# Cluster with 3 primaries, no replicas
+start_cluster 3 0 {} {
 
     test "del-node: Cannot delete unreachable primary with slots" {
-        # Create cluster with 3 primaries, no replicas
-        exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
-                        127.0.0.1:[srv 0 port] \
-                        127.0.0.1:[srv -1 port] \
-                        127.0.0.1:[srv -2 port]
-
-        wait_for_cluster_state ok
-
         set node3 [srv -2 client]
         set node3_id [$node3 CLUSTER MYID]
 
@@ -696,17 +682,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
-start_multiple_servers 3 [list overrides $base_conf] {
-    test {Create cluster for reshard migration failure test} {
-        exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
-                        127.0.0.1:[srv 0 port] \
-                        127.0.0.1:[srv -1 port] \
-                        127.0.0.1:[srv -2 port]
-
-        wait_for_cluster_state ok
-    }
-
+start_cluster 3 0 {} {
     test {valkey-cli reshard propagates migration failure} {
         # key9184688 maps to slot 10923, which is initially owned by node 2.
         set key key9184688
@@ -732,17 +708,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
-start_multiple_servers 3 [list overrides $base_conf] {
-    test {Create cluster for rebalance migration failure test} {
-        exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
-                        127.0.0.1:[srv 0 port] \
-                        127.0.0.1:[srv -1 port] \
-                        127.0.0.1:[srv -2 port]
-
-        wait_for_cluster_state ok
-    }
-
+start_cluster 3 0 {} {
     test {valkey-cli rebalance propagates migration failure} {
         # key9184688 maps to slot 10923, which is initially owned by node 2.
         set key key9184688
