@@ -72,7 +72,7 @@ typedef struct functionsLibMetaData {
 dictType functionDictType = {
     .entryGetKey = dictEntryGetKey,
     .hashFunction = dictCStrCaseHash,
-    .keyCompare = dictSdsKeyCaseCompare,
+    .keyCompare = dictCStrKeyCaseCompare,
     .entryDestructor = dictEntryDestructorSdsKey,
 };
 
@@ -104,7 +104,7 @@ static void dictEntryDestructorSdsKeyEngineFunctionValue(void *entry) {
 dictType libraryFunctionDictType = {
     .entryGetKey = dictEntryGetKey,
     .hashFunction = dictCStrCaseHash,
-    .keyCompare = dictSdsKeyCaseCompare,
+    .keyCompare = dictCStrKeyCaseCompare,
     .entryDestructor = dictEntryDestructorSdsKeyEngineFunctionValue,
 };
 

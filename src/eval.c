@@ -84,7 +84,7 @@ static void dictEntryDestructorSdsKeyScriptValue(void *entry) {
 dictType shaScriptObjectDictType = {
     .entryGetKey = dictEntryGetKey,
     .hashFunction = dictCStrCaseHash,
-    .keyCompare = dictSdsKeyCaseCompare,
+    .keyCompare = dictCStrKeyCaseCompare,
     .entryDestructor = dictEntryDestructorSdsKeyScriptValue,
 };
 

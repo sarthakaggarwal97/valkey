@@ -69,7 +69,7 @@ static engineManager engineMgr = {
 dictType engineDictType = {
     .entryGetKey = dictEntryGetKey,
     .hashFunction = dictCStrCaseHash,
-    .keyCompare = dictSdsKeyCaseCompare,
+    .keyCompare = dictCStrKeyCaseCompare,
     .entryDestructor = zfree,
 };
 

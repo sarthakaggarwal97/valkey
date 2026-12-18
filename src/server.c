@@ -393,8 +393,14 @@ int dictSdsKeyCompare(const void *key1, const void *key2) {
 }
 
 /* A case-insensitive version used for the command lookup table and other
- * places where case insensitive non binary-safe comparison is needed. */
+ * places where case insensitive non binary-safe comparison is needed. Keys of
+ * different length never match, so a key with an embedded NUL byte doesn't
+ * match the key equal to its prefix. */
 int dictSdsKeyCaseCompare(const void *key1, const void *key2) {
+    size_t l1, l2;
+    l1 = sdslen((sds)key1);
+    l2 = sdslen((sds)key2);
+    if (l1 != l2) return 0;
     return strcasecmp(key1, key2) == 0;
 }
 
@@ -731,13 +737,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = dictSdsKeyCaseCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = dictSdsKeyCaseCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */

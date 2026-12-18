@@ -54,3 +54,40 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, CommandTableCompareRejectsEmbeddedNul) {
+    /* The command table hashes the full sds length of the looked-up name but
+     * its comparator must not stop at an embedded NUL byte. A name such as
+     * "xread\0junk" must not be considered equal to "xread": otherwise a
+     * 10-byte alias that passes XREAD's ACL and arity checks reaches
+     * xreadCommand() and runs as XREADGROUP. */
+    sds name = sdsnew("xread");
+    sds upper = sdsnew("XREAD");
+    sds aliased = sdsnewlen("xread\0junk", 10); /* "xread" + NUL + "junk" */
+
+    /* Case-insensitive equality for real command names must still hold. */
+    EXPECT_TRUE(commandSetType.keyCompare(name, upper));
+
+    /* The NUL-embedded alias differs in length and must compare unequal. */
+    EXPECT_FALSE(commandSetType.keyCompare(name, aliased));
+
+    sdsfree(name);
+    sdsfree(upper);
+    sdsfree(aliased);
+}
+
+TEST_F(CmdFlagsTest, OriginalCommandTableCompareRejectsEmbeddedNul) {
+    /* ACL rules and rewritten command vectors look names up in the table of
+     * original command names, which hashes the full sds length as well. */
+    sds name = sdsnew("xread");
+    sds upper = sdsnew("XREAD");
+    sds aliased = sdsnewlen("xread\0junk", 10);
+
+    EXPECT_TRUE(originalCommandSetType.keyCompare(name, upper));
+    EXPECT_FALSE(originalCommandSetType.keyCompare(name, aliased));
+    EXPECT_FALSE(originalCommandSetType.keyCompare(aliased, name));
+
+    sdsfree(name);
+    sdsfree(upper);
+    sdsfree(aliased);
+}
