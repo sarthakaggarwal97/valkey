@@ -1689,6 +1689,15 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             wait_for_cluster_propagation
             assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
 
+            # A packet that node 0 sent before it took slot 0 can reach a node
+            # after a later one. That node then treats the slot as unclaimed
+            # and accepts any claim for it, whatever the epoch. Assign the slot
+            # on every primary, which replicates it to the replicas, so that
+            # all nodes reject the claim of node 1 below.
+            foreach i {0 1 2} {
+                assert_match "OK" [R $i CLUSTER SETSLOT 0 NODE $node0_id]
+            }
+
             # Use debug command to prevent failover
             test_defer_fail { set_debug_prevent_failover 0 }
             test_defer_fail {
@@ -1706,9 +1715,17 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
 
             # Node 1 is not the target and claims the slot with a lower epoch.
             # Node 0 rejects the claim and node 1 gives up on the slot.
+            #
+            # Node 1 gives up as soon as it processes a packet from node 0. It
+            # answers a PING with a PONG that carries the claim first, but a
+            # PONG that node 0 sent before the claim would end the claim
+            # without node 0 seeing it. Drop the PONGs (packet type 1) on
+            # node 1 until node 0 has seen the claim.
             set loglines [count_log_lines 0]
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER 1]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1]
             wait_for_condition 100 100 {
                 ![is_slot_migrated 1 0]
             } else {
