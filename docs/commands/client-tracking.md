@@ -28,6 +28,13 @@ command when enabling tracking:
 * `OPTOUT`: when broadcasting is NOT active, normally track keys in read only commands, unless they are called immediately after a `CLIENT CACHING no` command.
 * `NOLOOP`: don't send notifications about keys modified by this connection itself.
 
+Because invalidation messages in broadcasting mode name the keys modified in
+any database, enabling tracking with `BCAST` requires the caller to have ACL
+access to all databases (the `alldbs` rule). A connection that is in
+broadcasting mode is closed when a change to the ACL rules leaves its user
+without the permission to enable that mode. See
+[database permissions](../topics/acl.md#database-permissions).
+
 ## Reply
 
 `OK` if the connection was successfully put in tracking mode or if the tracking mode was successfully disabled. Otherwise, an error is returned.

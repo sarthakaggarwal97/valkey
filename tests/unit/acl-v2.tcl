@@ -768,6 +768,32 @@ start_server [list overrides [list "dir" $server_path "aclfile" "userwithselecto
         assert_equal "-@all +get" [dict get $test_selector "commands"]
         assert_equal "%R~r*" [dict get $test_selector "keys"]
     }
+
+    test {ACL LOAD disconnects the BCAST tracking clients of a user it confines to a DB} {
+        # The saved rules confine the user to DB 1, the ones in memory do not.
+        r ACL SETUSER load-bcast on nopass +@all ~* db=1
+        r ACL SAVE
+        test_defer {
+            r ACL DELUSER load-bcast
+            r ACL SAVE
+        }
+        r ACL SETUSER load-bcast alldbs
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth load-bcast password
+        $rc hello 3
+        $rc client setname load-bcast-client
+        assert_equal OK [$rc client tracking on bcast]
+
+        r ACL LOAD
+        assert_match "*has no permissions to access database*" [r ACL DRYRUN load-bcast CLIENT TRACKING ON BCAST]
+        wait_for_condition 50 100 {
+            ![string match "*name=load-bcast-client *" [r client list]]
+        } else {
+            fail "BCAST tracking client is still connected: [r client list]"
+        }
+    }
 }
 
 start_server {tags {"acl external:skip"}} {
@@ -1759,6 +1785,147 @@ start_server {tags {"acl external:skip"}} {
         r select 0
         r del secret-copy
         r ACL DELUSER leak-copy
+    }
+
+    test {CLIENT TRACKING BCAST cannot leak key names from an unauthorized DB} {
+        r select 0
+        r ACL SETUSER leak-bcast on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER leak-bcast}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth leak-bcast password
+        $rc hello 3
+        $rc select 1
+        assert_error "*NOPERM*database*" {$rc select 0}
+
+        # Enabling BCAST may itself be refused to a user confined to some databases.
+        catch {$rc client tracking on bcast}
+
+        r set secret-bcast "top-secret-db0"
+        test_defer {r del secret-bcast}
+        # BCAST invalidations are queued once per event loop cycle, and with IO
+        # threads the reply to the write can be sent before that. After one more
+        # round trip, an invalidation for the write is ahead of the PING reply.
+        r ping
+
+        # An invalidation naming the DB 0 key would be read here instead of PONG.
+        assert_equal PONG [$rc ping]
+    }
+
+    test {CLIENT TRACKING BCAST requires access to all databases} {
+        r ACL SETUSER bcast-db-user on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER bcast-db-user}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth bcast-db-user password
+        $rc select 1
+
+        foreach cmd {
+            {CLIENT TRACKING ON BCAST}
+            {CLIENT TRACKING on NOLOOP bcast PREFIX foo}
+        } {
+            r ACL LOG RESET
+            assert_error "*NOPERM*database*" {$rc {*}$cmd}
+            set entry [lindex [r ACL LOG] 0]
+            assert_equal "database" [dict get $entry reason]
+            assert_equal "client|tracking" [dict get $entry object]
+        }
+        assert_match "*has no permissions to access database*" [r ACL DRYRUN bcast-db-user CLIENT TRACKING ON BCAST]
+        assert_equal {off} [dict get [$rc client trackinginfo] flags]
+
+        # Without BCAST the client is only told about the keys it read.
+        assert_equal OK [$rc client tracking on]
+        assert_equal {on} [dict get [$rc client trackinginfo] flags]
+        assert_equal OK [$rc client tracking off]
+
+        r ACL SETUSER bcast-db-user alldbs
+        assert_equal OK [r ACL DRYRUN bcast-db-user CLIENT TRACKING ON BCAST]
+        assert_equal OK [$rc client tracking on bcast]
+        assert_equal {on bcast} [dict get [$rc client trackinginfo] flags]
+    }
+
+    test {CLIENT TRACKING BCAST cannot leak key names after ACL SETUSER confines the user to a DB} {
+        r select 0
+        r ACL SETUSER narrow-bcast on nopass +@all ~*
+        test_defer {r ACL DELUSER narrow-bcast}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth narrow-bcast password
+        $rc hello 3
+        $rc select 1
+        assert_equal OK [$rc client tracking on bcast]
+
+        # The user is confined to DB 1 while its connection is in BCAST mode.
+        r ACL SETUSER narrow-bcast db=1
+        assert_match "*has no permissions to access database*" [r ACL DRYRUN narrow-bcast CLIENT TRACKING ON BCAST]
+
+        r set secret-narrow "top-secret-db0"
+        test_defer {r del secret-narrow}
+        # After one more round trip, an invalidation for the write is ahead of
+        # the PING reply.
+        r ping
+
+        # The server may close the connection or stop its tracking. In either
+        # case the name of the DB 0 key must not reach it.
+        catch {$rc ping} reply
+        assert_no_match "*secret-narrow*" $reply
+    }
+
+    test {ACL SETUSER disconnects the BCAST tracking clients of a user it confines to a DB} {
+        r ACL SETUSER narrow-kill on nopass +@all ~*
+        test_defer {r ACL DELUSER narrow-kill}
+
+        set bcast [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $bcast close]
+        $bcast auth narrow-kill password
+        $bcast hello 3
+        $bcast client setname narrow-kill-bcast
+        assert_equal OK [$bcast client tracking on bcast]
+
+        # Without BCAST a client is only told about the keys it read.
+        set plain [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $plain close]
+        $plain auth narrow-kill password
+        $plain hello 3
+        $plain client setname narrow-kill-plain
+        assert_equal OK [$plain client tracking on]
+
+        # The user keeps all the databases, and so its BCAST client.
+        r ACL SETUSER narrow-kill -flushall
+        assert_match "*name=narrow-kill-bcast *" [r client list]
+
+        r ACL SETUSER narrow-kill db=1
+        wait_for_condition 50 100 {
+            ![string match "*name=narrow-kill-bcast *" [r client list]]
+        } else {
+            fail "BCAST tracking client is still connected: [r client list]"
+        }
+        assert_match "*name=narrow-kill-plain *" [r client list]
+    }
+
+    test {ACL SETROLE disconnects the BCAST tracking clients of the users it confines to a DB} {
+        r ACL SETROLE narrow-role +@all ~*
+        test_defer {r ACL DELROLE narrow-role}
+        r ACL SETUSER narrow-member on nopass role=narrow-role
+        test_defer {r ACL DELUSER narrow-member}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth narrow-member password
+        $rc hello 3
+        $rc client setname narrow-member-bcast
+        assert_equal OK [$rc client tracking on bcast]
+
+        r ACL SETROLE narrow-role db=1
+        assert_match "*has no permissions*" [r ACL DRYRUN narrow-member CLIENT TRACKING ON BCAST]
+        wait_for_condition 50 100 {
+            ![string match "*name=narrow-member-bcast *" [r client list]]
+        } else {
+            fail "BCAST tracking client is still connected: [r client list]"
+        }
     }
 
     $r2 close

@@ -598,6 +598,16 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
+* [`CLIENT TRACKING`](../commands/client-tracking.md) - only when enabling the
+  `BCAST` mode, whose invalidation messages name the keys modified in any
+  database.
+
+Connections that are already tracking keys in `BCAST` mode are closed when
+[`ACL SETUSER`](../commands/acl-setuser.md),
+[`ACL SETROLE`](../commands/acl-setrole.md) or
+[`ACL LOAD`](../commands/acl-load.md) leaves their user without the permission
+to enable that mode, in the same way Pub/Sub clients are disconnected when they
+lose access to their channels.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in
