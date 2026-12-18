@@ -276,3 +276,32 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {config "minimal.conf" tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {enable-debug-command {yes} io-threads 2 io-threads-always-active yes busy-reply-threshold 1}} {
+    test {Command batched behind a busy script is answered while the script runs} {
+        set server_pid [s process_id]
+        set sleeper [valkey_deferring_client]
+        test_defer [list $sleeper close]
+        set busy [valkey_deferring_client]
+        test_defer [list $busy close]
+        set pinger [valkey_deferring_client]
+        test_defer [list $pinger close]
+
+        # The IO thread reads the script and the PING while DEBUG SLEEP holds the
+        # main thread, which then takes both as one batch, the PING behind the
+        # script. Repeat, as the script can instead be batched with the sleep.
+        for {set round 0} {$round < 10} {incr round} {
+            # Send while the server is stopped, so that it finds the three
+            # commands in this order in one event loop iteration.
+            pause_process $server_pid
+            $sleeper debug sleep 0.1
+            $busy eval {local x = 0 for i=1,2000000 do x = x + i end return x} 0
+            $pinger ping
+            resume_process $server_pid
+
+            assert_equal {OK} [$sleeper read]
+            assert_error {BUSY*} {$pinger read}
+            assert_equal 2000001000000 [$busy read]
+        }
+    }
+}

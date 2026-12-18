@@ -95,6 +95,8 @@ void ioThreadFreeArgv(robj **argv);
 void ioThreadPoll(aeEventLoop *el);
 static void ioThreadAccept(client *c);
 
+extern int ProcessingEventsWhileBlocked; /* See processEventsWhileBlocked(). */
+
 int inMainThread(void) {
     return thread_id == 0;
 }
@@ -1340,8 +1342,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Writes first: a command run by handleReadJobs() may yield to the event loop (e.g. a
+     * busy script), and a client whose completed write is still held here could not be
+     * read from until that command returns. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
@@ -1350,6 +1355,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    /* We may be here because a command of the current batch yielded to the event loop
+     * (e.g. a busy script). The clients batched after it are no longer in the outbox:
+     * process them now, or they get no reply until that command returns. */
+    if (ProcessingEventsWhileBlocked) processClientsCommandsBatch();
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;
