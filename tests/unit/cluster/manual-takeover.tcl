@@ -1,5 +1,33 @@
 # Manual takeover test
 
+# Return the config epoch each node reports for itself.
+proc cluster_config_epochs {} {
+    set epochs {}
+    for {set j 0} {$j < [llength $::servers]} {incr j} {
+        lappend epochs [CI $j cluster_my_epoch]
+    }
+    return $epochs
+}
+
+# A node keeps its config epoch when it becomes a replica, and CLUSTER FAILOVER
+# TAKEOVER gives it a new one only if that epoch is not already the greatest in
+# the cluster. Nodes resolve a config epoch collision only while both are
+# primaries, so a replica attached during a collision with its primary would
+# take over with the config epoch of that primary, and the primary could win
+# the slots back when it returns. Attach the replicas once every node has a
+# config epoch of its own.
+proc replica_allocation_with_unique_config_epochs {masters replicas} {
+    # Config epochs only grow, so two equal readings are a state that all the
+    # nodes were in at the same time.
+    wait_for_condition 1000 50 {
+        [set epochs [cluster_config_epochs]] eq [cluster_config_epochs] &&
+        [llength [lsort -unique $epochs]] == [llength $epochs]
+    } else {
+        fail "Config epoch collisions are not resolved, config epochs: $epochs"
+    }
+    default_replica_allocation $masters $replicas
+}
+
 start_cluster 5 5 {tags {external:skip cluster}} {
 
 test "Cluster is up" {
@@ -79,4 +107,4 @@ test "Instance #0, #1, #2 gets converted into a slaves" {
     }
 }
 
-} ;# start_cluster
+} continuous_slot_allocation replica_allocation_with_unique_config_epochs ;# start_cluster
