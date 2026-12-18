@@ -276,3 +276,44 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {tags {"scripting network external:skip"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 100}} {
+    test {A command read together with a script gets a BUSY reply while the script is running} {
+        set server_pid [s process_id]
+        set rd_script [valkey_deferring_client]
+        set rd_ping [valkey_deferring_client]
+
+        # A client in script debugging mode is read by the main thread, not by an IO thread.
+        set rd_list [valkey_deferring_client]
+        $rd_list script debug sync
+        assert_equal {OK} [$rd_list read]
+
+        # Paused, the server finds the three commands in one pass: it hands the EVAL and the
+        # PING to the IO thread, then runs CLIENT LIST, which waits for both reads. So both
+        # are complete, EVAL first, before the main thread processes either.
+        pause_process $server_pid
+        $rd_script eval {while true do end} 0
+        $rd_ping ping
+        $rd_list client list
+        resume_process $server_pid
+        test_defer_fail {catch {r script kill}}
+
+        # Read without blocking, so the test fails instead of hanging if the reply is withheld.
+        set ch [$rd_ping channel]
+        fconfigure $ch -blocking 0
+        set reply ""
+        wait_for_condition 50 100 {
+            [string match {-BUSY*} [append reply [read $ch]]]
+        } else {
+            fail "PING got no BUSY reply while the script is running: '$reply'"
+        }
+        fconfigure $ch -blocking 1
+
+        assert_equal {OK} [r script kill]
+        assert_error {*killed by user*} {$rd_script read}
+        foreach rd [list $rd_script $rd_ping $rd_list] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}

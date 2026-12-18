@@ -34,6 +34,9 @@ typedef enum {
     JOB_PRIORITY_COUNT
 } jobPriority;
 
+/* Set while processEventsWhileBlocked() runs the event loop (networking.c). */
+extern int ProcessingEventsWhileBlocked;
+
 static _Thread_local int thread_id = 0;
 static _Thread_local mpscTicket io_thread_ticket[JOB_PRIORITY_COUNT] = {0};
 /* Backlog of responses when io_shared_outbox is full. Should be rare. */
@@ -1340,8 +1343,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Writes go first: a command run for a read may yield to the event loop (a busy script), and
+     * the re-entered loop cannot reach the jobs dequeued here. A client whose write is left
+     * unfinished is not read again until that command returns. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
@@ -1350,6 +1356,10 @@ static int processOutboxBatch(mpscQueue *outbox) {
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    /* A command that yields to the event loop leaves the commands batched behind it unprocessed.
+     * Run them now, or their clients get no reply until that command returns. */
+    if (ProcessingEventsWhileBlocked) processClientsCommandsBatch();
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;
