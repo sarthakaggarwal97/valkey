@@ -1130,6 +1130,60 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
+    test {CLIENT TRACKING REDIRECT does not deliver invalidations to a client of another user} {
+        # A user that can run nothing but CLIENT TRACKING.
+        r ACL SETUSER tracker on nopass resetchannels -@all +client|tracking
+        test_defer {r ACL DELUSER tracker}
+        test_defer {r DEL redirect:key}
+
+        # The redirection target stays authenticated as the default user.
+        set target [valkey_client]
+        test_defer [list $target close]
+        $target HELLO 3
+        set target_id [$target CLIENT ID]
+
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        assert_equal OK [$tracker AUTH tracker pass]
+        # Refusing the redirection and dropping the invalidation both keep it
+        # out of the other user's connection.
+        catch {$tracker CLIENT TRACKING on BCAST REDIRECT $target_id}
+
+        # An invalidation push would be queued ahead of the PING reply.
+        r SET redirect:key 1
+        assert_equal PONG [$target PING]
+    }
+
+    test {CLIENT TRACKING REDIRECT is broken when the target switches to another user} {
+        r ACL SETUSER other on nopass +@all
+        test_defer {r ACL DELUSER other}
+        test_defer {r DEL redirect:key}
+
+        set target [valkey_client]
+        test_defer [list $target close]
+        $target HELLO 3
+        set target_id [$target CLIENT ID]
+
+        # Both connections belong to the default user.
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        $tracker HELLO 3
+        assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $target_id]
+        $tracker GET redirect:key
+
+        assert_equal OK [$target AUTH other pass]
+        r SET redirect:key 1
+
+        # An invalidation push would be queued ahead of the target's PING
+        # reply. The tracking client is told that the redirection is broken.
+        assert_equal PONG [$target PING]
+        assert_equal "tracking-redir-broken $target_id" [$tracker PING]
+        assert_equal PONG [$tracker read]
+        assert_equal {on broken_redirect} [dict get [$tracker CLIENT TRACKINGINFO] flags]
+
+        assert_error "ERR*belongs to a different user*" {$tracker CLIENT TRACKING on REDIRECT $target_id}
+    }
+
     $rd_redirection close
     $rd_sg close
     $rd close
