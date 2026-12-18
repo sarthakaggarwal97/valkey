@@ -153,3 +153,50 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot its owner claims again is not given to a node with a lower epoch" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 answers no ping, so all it sends to node 2 is on one link and
+        # arrives in the order it was sent.
+        test_defer {R 0 DEBUG DROP-CLUSTER-PACKET-FILTER -1}
+        assert_equal [R 0 DEBUG DROP-CLUSTER-PACKET-FILTER 0] "OK"
+
+        # Node 0 stops claiming slot 0, and node 2 hears that.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 CLUSTER DELSLOTS 0] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again. Node 2 has heard the claim once it
+        # knows the epoch that node 0 takes after it.
+        assert_equal [R 0 CLUSTER ADDSLOTS 0] "OK"
+        assert_match "BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set node0_epoch [CI 0 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 did not learn the epoch of node 0"
+        }
+        assert_morethan $node0_epoch [CI 1 cluster_my_epoch]
+
+        # Node 1 claims the slot with its lower epoch. Node 0 is stopped, so
+        # node 2 keeps what it makes of the claim, and node 1 hears nothing,
+        # so it keeps the claim until node 2 has heard it.
+        pause_process [srv 0 pid]
+        test_defer {
+            R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1
+            R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 0
+        }
+        assert_equal [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1] "OK"
+        assert_equal [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -2] "OK"
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 CLUSTER SETSLOT 0 NODE $node1_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+
+        # Node 2 still has the slot on node 0.
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+    }
+}
