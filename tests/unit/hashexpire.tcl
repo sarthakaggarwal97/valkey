@@ -2955,6 +2955,7 @@ start_server {tags {"hashexpire external:skip"}} {
 }
 
 ### Slot Migration ####
+# Default cluster-node-timeout on purpose: a lower one can expire the node handshake.
 start_cluster 3 0 {tags {"cluster mytest external:skip"}} {
     # Flush all data on all cluster nodes before starting
     for {set i 0} {$i < 3} {incr i} {
