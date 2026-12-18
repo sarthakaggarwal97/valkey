@@ -664,7 +664,10 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+# The cluster bus handshake times out after cluster-node-timeout and valkey-cli
+# sends each CLUSTER MEET only once, so the cluster is created with the default
+# timeout and the test lowers it afterwards.
+set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
 
     test "del-node: Cannot delete unreachable primary with slots" {
@@ -675,6 +678,9 @@ start_multiple_servers 3 [list overrides $base_conf] {
                         127.0.0.1:[srv -2 port]
 
         wait_for_cluster_state ok
+
+        # Mark node3 as failed soon after it becomes unreachable
+        config_set_all_nodes cluster-node-timeout 1000
 
         set node3 [srv -2 client]
         set node3_id [$node3 CLUSTER MYID]
