@@ -681,6 +681,21 @@ proc start_server {options {code undefined}} {
         if {$port_busy} {
             set previous_ready_count 0
             puts "Port $port was already busy, trying another port..."
+
+            # Wait for the failed server to exit before starting another one
+            # in the same dir. In cluster mode it holds the lock on nodes.conf
+            # until it exits, which is slow under a sanitizer or valgrind.
+            set max_wait [expr {$::valgrind ? 120000 : 10000}]
+            set wait 0
+            while {[is_alive $pid]} {
+                incr wait 10
+                if {$wait == $max_wait} {
+                    puts "Forcing process $pid to exit..."
+                    catch {exec kill -KILL $pid}
+                }
+                after 10
+            }
+
             set port [find_available_port $::baseport $::portcount]
             if {$::tls} {
                 set pport [find_available_port $::baseport $::portcount]
