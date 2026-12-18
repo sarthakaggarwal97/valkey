@@ -1992,7 +1992,16 @@ test {config during loading} {
         assert_equal [s loading] 1
 
         # no need to keep waiting for loading to complete
-        exec kill [srv 0 pid]
+        set pid [srv 0 pid]
+        exec kill $pid
+
+        # Wait for the server to exit, so that the process is gone before
+        # the server is killed and no signal reaches its exit-time leak check.
+        wait_for_condition 500 100 {
+            ![is_alive $pid]
+        } else {
+            fail "Server (pid $pid) did not exit after SIGTERM during loading"
+        }
     }
 } {} {external:skip}
 
