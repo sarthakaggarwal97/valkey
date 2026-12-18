@@ -214,6 +214,23 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 send MEET to the nodes it does not know and return how many
+# there are. While node 0 has a handshake in progress nothing is sent, so that
+# a node whose handshake is about to complete does not get a second MEET.
+proc cluster_meet_unknown_nodes {node_count port_attr} {
+    set nodes [R 0 CLUSTER NODES]
+    set handshaking [string match "*handshake*" $nodes]
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[string match "*[R $i CLUSTER MYID]*" $nodes]} continue
+        if {!$handshaking} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_attr]
+        }
+        incr unknown
+    }
+    return $unknown
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -235,18 +252,21 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
         }
     }
 
-    # Have all nodes meet
+    # Have all nodes meet. A handshake that does not complete within the
+    # handshake timeout is dropped, and gossip cannot introduce a node that no
+    # other node knows, so MEET is sent again until node 0 knows every node.
     if {$::tls} {
         set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
     }
     if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+        set port_attr pport
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        set port_attr port
+    }
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count $port_attr] == 0
+    } else {
+        fail "Node 0 did not complete the handshake with every node: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
