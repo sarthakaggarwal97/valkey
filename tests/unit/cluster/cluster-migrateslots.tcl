@@ -1705,7 +1705,13 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             wait_for_migration_field 0 $jobname state failover-granted
 
             # Node 1 is not the target and claims the slot with a lower epoch.
-            # Node 0 rejects the claim and node 1 gives up on the slot.
+            # Node 0 rejects the claim and node 1 gives up on the slot. Only
+            # node 0 may see the claim: a node with a stale view of the slot
+            # would accept it, and on the target that fails the import.
+            for {set i 2} {$i < [llength $::servers]} {incr i} {
+                assert_match "OK" [R $i DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
+                assert_match "OK" [R $i DEBUG DROP-CLUSTER-PACKET-FILTER -2]
+            }
             set loglines [count_log_lines 0]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
