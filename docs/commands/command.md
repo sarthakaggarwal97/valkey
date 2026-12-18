@@ -111,7 +111,7 @@ Valkey Cluster clients need to use other measures, as follows, to locate the key
 You can use the [`COMMAND GETKEYS`](command-getkeys.md) command and have your Valkey server report all keys of a given command's invocation.
 
 Clients can use the [key specifications](#key-specifications) to identify the positions of key names.
-The only commands that require using `COMMAND GETKEYS` are `SORT` and `MIGRATE` for clients that parse keys' specifications.
+The only commands that require using `COMMAND GETKEYS` are `SORT`, `MIGRATE` and `XREADGROUP` for clients that parse keys' specifications.
 
 For more information, please refer to the [key specifications page][tr].
 
