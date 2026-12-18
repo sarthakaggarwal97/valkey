@@ -877,6 +877,15 @@ void trackingBroadcastInvalidationMessages(void) {
             while (raxNext(&ri2)) {
                 client *c;
                 memcpy(&c, ri2.key, sizeof(c));
+                /* The keys can be of any database, and the user of the
+                 * client may not be allowed to enable this mode anymore.
+                 * The client is disconnected, like a Pub/Sub client that
+                 * loses access to a channel, so that it does not rely on
+                 * invalidation messages that it is not sent. */
+                if (!ACLUserCanTrackBcast(c->user)) {
+                    freeClientAsync(c);
+                    continue;
+                }
                 if (c->flag.tracking_noloop) {
                     /* This client may have certain keys excluded. */
                     sds adhoc = trackingBuildBroadcastReply(c, bs->keys);

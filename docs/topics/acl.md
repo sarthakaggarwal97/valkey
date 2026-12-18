@@ -598,6 +598,10 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
+* [`CLIENT TRACKING`](../commands/client-tracking.md) - when enabling the
+  `BCAST` mode, which reports the keys modified in every database.
+  A connection that is already in this mode is closed, instead of being sent
+  the keys, once its user is no longer allowed to enable it.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in

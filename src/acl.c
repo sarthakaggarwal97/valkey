@@ -2243,6 +2243,21 @@ static inline int shouldRestrictCmd(struct serverCommand *cmd, int argc) {
            doesCommandHaveKeys(cmd);
 }
 
+/* Inline func to check if command works with all databases */
+static inline int isAllDbsCmd(struct serverCommand *cmd, robj **argv, int argc) {
+    if (cmd->flags & CMD_ALL_DBS) return 1;
+
+    /* The tracking tables are not specific for each database: a client that
+     * enables tracking in BCAST mode is sent the name of the keys modified
+     * in every database. */
+    if (cmd->proc == clientTrackingCommand && argc > 3 && !strcasecmp(objectGetVal(argv[2]), "on")) {
+        for (int j = 3; j < argc; j++) {
+            if (!strcasecmp(objectGetVal(argv[j]), "bcast")) return 1;
+        }
+    }
+    return 0;
+}
+
 /* Check if the command is ready to be executed according to the
  * ACLs associated with the specified selector.
  *
@@ -2290,7 +2305,7 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
             if (keyidxptr) *keyidxptr = 0;
             return ACL_DENIED_DB;
         }
-    } else if ((cmd->flags & CMD_ALL_DBS) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
+    } else if (!(selector->flags & SELECTOR_FLAG_ALLDBS) && isAllDbsCmd(cmd, argv, argc)) {
         for (int i = 0; i < server.dbnum; i++) {
             if (!ACLSelectorCanAccessDb(selector, i)) {
                 if (keyidxptr) *keyidxptr = 0;
@@ -2544,6 +2559,26 @@ int ACLCheckAllUserCommandPerm(user *u, struct serverCommand *cmd, robj **argv, 
 int ACLCheckAllPerm(client *c, int *idxptr) {
     int dbid = (c->flag.multi && c->cmd->proc != execCommand) ? c->mstate->transaction_db_id : c->db->id;
     return ACLCheckAllUserCommandPerm(c->user, c->cmd, c->argv, c->argc, dbid, idxptr);
+}
+
+/* Returns 1 if the user is allowed to enable tracking in BCAST mode, and 0
+ * otherwise, by repeating the check CLIENT TRACKING is subject to. A client
+ * stays in that mode while the rules of its user change, and when it
+ * authenticates as another user. */
+int ACLUserCanTrackBcast(user *u) {
+    static struct serverCommand *cmd = NULL;
+    static robj *argv[4];
+    int idx;
+
+    if (cmd == NULL) {
+        cmd = ACLLookupCommand("client|tracking");
+        serverAssert(cmd != NULL);
+        argv[0] = createStringObject("client", 6);
+        argv[1] = createStringObject("tracking", 8);
+        argv[2] = createStringObject("on", 2);
+        argv[3] = createStringObject("bcast", 5);
+    }
+    return ACLCheckAllUserCommandPerm(u, cmd, argv, 4, 0, &idx) == ACL_OK;
 }
 
 /* Check if user has allchannels permission from own or role selectors. */
