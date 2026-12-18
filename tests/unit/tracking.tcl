@@ -1130,6 +1130,72 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
+    test {CLIENT TRACKING REDIRECT does not send invalidations to a client of another user} {
+        r ACL SETUSER tracking-user on nopass +client|tracking +get +set ~tracking-user:*
+        r ACL SETUSER subscriber-user on nopass resetchannels &subscriber-channel +subscribe +ping
+        test_defer {r ACL DELUSER tracking-user subscriber-user}
+
+        # A Pub/Sub connection of one user, which may access a single channel.
+        set rd_subscriber [valkey_deferring_client]
+        test_defer [list $rd_subscriber close]
+        $rd_subscriber CLIENT ID
+        set subscriber_id [$rd_subscriber read]
+        $rd_subscriber AUTH subscriber-user pwd
+        assert_equal OK [$rd_subscriber read]
+        $rd_subscriber SUBSCRIBE subscriber-channel
+        assert_equal {subscribe subscriber-channel 1} [$rd_subscriber read]
+
+        # Another user redirects its invalidations to that connection. The
+        # reply is not checked: only what the subscriber receives is.
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        assert_equal OK [$tracker AUTH tracking-user pwd]
+        catch {$tracker CLIENT TRACKING on REDIRECT $subscriber_id}
+        test_defer {r DEL tracking-user:key}
+        assert_equal {} [$tracker GET tracking-user:key]
+        assert_equal OK [$tracker SET tracking-user:key 1]
+
+        # An invalidation is queued while SET runs, so the subscriber would
+        # read it before the PING reply.
+        $rd_subscriber PING
+        assert_equal {pong {}} [$rd_subscriber read]
+    } {} {external:skip}
+
+    test {CLIENT TRACKING REDIRECT breaks when the target authenticates as another user} {
+        r ACL SETUSER subscriber-user on nopass resetchannels &subscriber-channel +subscribe +ping
+        test_defer {r ACL DELUSER subscriber-user}
+
+        # The redirection is set up while both connections are of the same user.
+        set rd_subscriber [valkey_deferring_client]
+        test_defer [list $rd_subscriber close]
+        $rd_subscriber CLIENT ID
+        set subscriber_id [$rd_subscriber read]
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        $tracker HELLO 3
+        assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $subscriber_id]
+
+        $rd_subscriber AUTH subscriber-user pwd
+        assert_equal OK [$rd_subscriber read]
+        $rd_subscriber SUBSCRIBE subscriber-channel
+        assert_equal {subscribe subscriber-channel 1} [$rd_subscriber read]
+
+        # The tracking connection is told that the redirection is broken,
+        # after the reply of the command that modified the key.
+        test_defer {r DEL tracked-key}
+        assert_equal {} [$tracker GET tracked-key]
+        assert_equal OK [$tracker SET tracked-key 1]
+        assert_equal "tracking-redir-broken $subscriber_id" [$tracker read]
+        assert_equal {on broken_redirect} [dict get [$tracker CLIENT TRACKINGINFO] flags]
+
+        # An invalidation is queued while SET runs, so the subscriber would
+        # read it before the PING reply.
+        $rd_subscriber PING
+        assert_equal {pong {}} [$rd_subscriber read]
+
+        assert_error "*different user*" {$tracker CLIENT TRACKING on REDIRECT $subscriber_id}
+    } {} {external:skip}
+
     $rd_redirection close
     $rd_sg close
     $rd close
