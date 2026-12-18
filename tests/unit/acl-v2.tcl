@@ -320,6 +320,94 @@ start_server {tags {"acl external:skip"}} {
         assert_equal {2} [$r2 bitfield readwrite_str get u4 0]
     }
 
+    test {Test XREADGROUP needs the write permission on the key} {
+        # The tests above can leave the two clients on different databases.
+        r select 0
+        r del readstream
+        test_defer {r del readstream}
+        r xadd readstream 1-1 field value
+        r xgroup create readstream mygroup 0
+
+        r ACL SETUSER xreadgroup-key-permission-R on nopass %R~read* +@all
+        $r2 auth xreadgroup-key-permission-R password
+        $r2 select 0
+        assert_equal {{1-1 {field value}}} [$r2 xrange readstream - +]
+
+        # XREADGROUP creates the consumer, moves the last delivered ID of the
+        # group and adds pending entries, so the read permission is not enough.
+        assert_match {*has no permissions to access the 'readstream' key*} \
+            [r ACL DRYRUN xreadgroup-key-permission-R xreadgroup group mygroup consumer streams readstream >]
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup consumer streams readstream >}
+        assert_error {*NOPERM*key*} {$r2 xreadgroup group mygroup consumer noack streams readstream >}
+
+        set group [lindex [r xinfo groups readstream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+
+        # With the write permission as well, the group delivers the entry.
+        r ACL SETUSER xreadgroup-key-permission-RW on nopass %RW~read* +@all
+        $r2 auth xreadgroup-key-permission-RW password
+        $r2 xreadgroup group mygroup consumer streams readstream >
+
+        set group [lindex [r xinfo groups readstream] 0]
+        assert_equal 1 [dict get $group consumers]
+        assert_equal 1 [dict get $group pending]
+        assert_equal 1-1 [dict get $group last-delivered-id]
+    }
+
+    test {Test XREADGROUP with a consumer named streams needs the write permission on the key} {
+        r select 0
+        r del readstream
+        test_defer {r del readstream}
+        r xadd readstream 1-1 field value
+        r xgroup create readstream mygroup 0
+
+        # Read permission on the stream, read and write permission on another key.
+        r ACL SETUSER xreadgroup-consumer-named-streams on nopass %R~read* %RW~STREAMS +@all
+        $r2 auth xreadgroup-consumer-named-streams password
+        $r2 select 0
+        assert_equal {{1-1 {field value}}} [$r2 xrange readstream - +]
+
+        # With NOACK ahead of GROUP the consumer name is the fourth argument,
+        # which is where the key spec starts to look for the STREAMS option.
+        # The key the command reads from is still readstream.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup NOACK GROUP mygroup streams STREAMS readstream >}
+
+        set group [lindex [r xinfo groups readstream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+    }
+
+    test {Test XREADGROUP key permissions with a group or a consumer named streams} {
+        r ACL SETUSER xreadgroup-option-order +@all %R~read* %W~write* %RW~rw*
+        test_defer {r ACL DELUSER xreadgroup-option-order}
+
+        # Every key needs both the read and the write permission.
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-option-order XREADGROUP GROUP group consumer STREAMS rw1 rw2 > >]
+        assert_match {*has no permissions to access the 'read' key*} \
+            [r ACL DRYRUN xreadgroup-option-order XREADGROUP GROUP group consumer STREAMS rw1 read > >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-option-order XREADGROUP GROUP group consumer STREAMS write rw2 > >]
+
+        # With options ahead of GROUP, a group or a consumer named streams is
+        # where the key spec looks for the STREAMS option. The keys are the
+        # ones that follow the option itself.
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-option-order XREADGROUP NOACK GROUP group streams STREAMS rw >]
+        assert_match {*has no permissions to access the 'read' key*} \
+            [r ACL DRYRUN xreadgroup-option-order XREADGROUP NOACK GROUP group streams STREAMS read >]
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-option-order XREADGROUP COUNT 1 GROUP streams consumer STREAMS rw >]
+        assert_match {*has no permissions to access the 'read' key*} \
+            [r ACL DRYRUN xreadgroup-option-order XREADGROUP COUNT 1 GROUP streams consumer STREAMS read >]
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-option-order XREADGROUP BLOCK 0 COUNT 1 GROUP streams streams STREAMS rw >]
+        assert_match {*has no permissions to access the 'read' key*} \
+            [r ACL DRYRUN xreadgroup-option-order XREADGROUP BLOCK 0 COUNT 1 GROUP streams streams STREAMS read >]
+
+        # A stream key named like the option is a key.
+        assert_match {*has no permissions to access the 'streams' key*} \
+            [r ACL DRYRUN xreadgroup-option-order XREADGROUP GROUP group consumer STREAMS streams >]
+    }
+
     test {Test ACL log correctly identifies the relevant item when selectors are used} {
         r ACL SETUSER acl-log-test-selector on nopass
         r ACL SETUSER acl-log-test-selector +mget ~key (+mget ~key ~otherkey)
