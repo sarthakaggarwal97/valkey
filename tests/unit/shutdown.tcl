@@ -75,6 +75,14 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The signal handler exits the process. Wait for it to be gone, so the
+        # server is not signaled while its exit handlers are still running.
+        wait_for_condition 100 [expr {$::valgrind ? 1000 : 100}] {
+            ![is_alive $pid]
+        } else {
+            fail "Server (pid $pid) did not exit after the second SIGINT"
+        }
     }
 }
 
