@@ -681,6 +681,19 @@ proc start_server {options {code undefined}} {
         if {$port_busy} {
             set previous_ready_count 0
             puts "Port $port was already busy, trying another port..."
+
+            # The server that failed to listen exits on its own. Until it is
+            # gone it holds the lock on the cluster config file in the
+            # directory the next attempt starts in, so wait for it to exit.
+            set max_wait [expr {$::valgrind ? 120000 : 10000}]
+            for {set wait 0} {[is_alive $pid]} {incr wait 10} {
+                if {$wait >= $max_wait} {
+                    puts "Process $pid did not exit after failing to listen on port $port"
+                    break
+                }
+                after 10
+            }
+
             set port [find_available_port $::baseport $::portcount]
             if {$::tls} {
                 set pport [find_available_port $::baseport $::portcount]
