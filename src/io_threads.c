@@ -1340,8 +1340,12 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Finish the writes before the reads. A read job can run a command that yields
+     * to the event loop (a busy script). Until that command returns, a write job
+     * taken out of the outbox here would leave its client in CLIENT_COMPLETED_IO,
+     * and the main thread does not read from a client in that state. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
