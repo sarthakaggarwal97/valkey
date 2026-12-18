@@ -214,6 +214,34 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet the nodes it does not know, unless it still has a handshake
+# in progress. Returns 1 if node 0 knows all the nodes.
+proc cluster_meet_unknown_nodes {node_count} {
+    set known_ids {}
+    foreach n [get_cluster_nodes 0] {
+        if {[cluster_has_flag $n handshake]} {return 0}
+        lappend known_ids [dict get $n id]
+    }
+
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+    }
+    if {$::tls && !$tls_cluster} {
+        set port_attr pport
+    } else {
+        set port_attr port
+    }
+
+    set all_known 1
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] == -1} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_attr]
+            set all_known 0
+        }
+    }
+    return $all_known
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -235,18 +263,13 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
         }
     }
 
-    # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+    # Have all nodes meet. Both nodes drop a handshake that does not complete
+    # within the handshake timeout and the server does not start it again, so
+    # the MEET is repeated until node 0 knows all the nodes.
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count]
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        fail "Node 0 did not meet all the nodes: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
