@@ -1887,16 +1887,31 @@ foreach compression {no lz4} {
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
                 # Buffer slow commands on the replica while it is still loading.
-                # Streaming them takes ~3 s natively (~5 s under valgrind), long
-                # enough for the kill below to land mid-stream. The long name of
-                # a missing key adds easily compressed bytes to each. With lz4 a
-                # link check runs once per 1 MB decoded, so under valgrind, where
-                # each union is slow, a longer name keeps that to ~16 commands.
+                # The long name of a missing key adds easily compressed bytes to
+                # each. With lz4 a link check runs once per 1 MB decoded, so
+                # under valgrind, where each union is slow, a longer name keeps
+                # that to ~16 commands.
+                #
+                # The replica notices the broken link when a keepalive write
+                # fails. It writes one per second, and the first write after the
+                # primary closed the link still succeeds, so that can take over
+                # 2 s from the kill below. The unions alone take ~3 s natively
+                # (~5 s under valgrind), less on a fast machine, so a replicated
+                # sleep per 1 MB of them keeps the replica streaming, and
+                # checking the link, for long enough whatever its speed.
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                set sleep_every [expr {1048576 / [string length $pad]}]
+                set sleeps 0
+                for {set i 0} {$i < $n} {incr i} {
+                    if {$i % $sleep_every == 0} {
+                        $rd debug replicate debug sleep 0.5
+                        incr sleeps
+                    }
+                    $rd sunionstore dst bigset $pad
+                }
+                for {set i 0} {$i < $n + $sleeps} {incr i} {$rd read}
                 $rd close
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
