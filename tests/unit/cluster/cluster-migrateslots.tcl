@@ -1689,6 +1689,14 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             wait_for_cluster_propagation
             assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
 
+            # The target stops hearing the cluster bus below, and the epochs
+            # chosen later assume it knows the current one by then.
+            wait_for_condition 100 100 {
+                [CI 2 cluster_current_epoch] == [CI 0 cluster_current_epoch]
+            } else {
+                fail "Node 2 has epoch [CI 2 cluster_current_epoch], node 0 has [CI 0 cluster_current_epoch]"
+            }
+
             # Use debug command to prevent failover
             test_defer_fail { set_debug_prevent_failover 0 }
             test_defer_fail {
@@ -1703,6 +1711,13 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             assert_match "OK" [R 0 CLUSTER MIGRATESLOTS SLOTSRANGE 0 0 NODE $node2_id]
             set jobname [get_job_name 0 0]
             wait_for_migration_field 0 $jobname state failover-granted
+            wait_for_migration_field 2 $jobname state failover-granted
+
+            # Node 1 sends its claim below to every node, and a target that
+            # accepts it fails its import. Only the source's answer is under
+            # test, so the target must not see the claim.
+            assert_match "OK" [R 2 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
+            assert_match "OK" [R 2 DEBUG DROP-CLUSTER-PACKET-FILTER -2]
 
             # Node 1 is not the target and claims the slot with a lower epoch.
             # Node 0 rejects the claim and node 1 gives up on the slot.
@@ -1723,7 +1738,6 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             # The other nodes must not learn the source's new epoch while they
             # still see it as the owner of the slot, or they would answer the
             # target's claim with an UPDATE that hands the slot back.
-            wait_for_migration_field 2 $jobname state failover-granted
             for {set i 1} {$i < [llength $::servers]} {incr i} {
                 assert_match "OK" [R $i DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
                 assert_match "OK" [R $i DEBUG DROP-CLUSTER-PACKET-FILTER -2]
