@@ -681,6 +681,16 @@ proc start_server {options {code undefined}} {
         if {$port_busy} {
             set previous_ready_count 0
             puts "Port $port was already busy, trying another port..."
+
+            # The failed server holds the locks it took in its dir, such as the
+            # cluster config lock, until its process is gone. A server started
+            # in that dir before then cannot take them and exits.
+            if {[catch {wait_for_process_exit $pid 1200} err]} {
+                set ::singledb $old_singledb
+                set ::tags [lrange $::tags 0 end-[llength $tags]]
+                error $err $::errorInfo
+            }
+
             set port [find_available_port $::baseport $::portcount]
             if {$::tls} {
                 set pport [find_available_port $::baseport $::portcount]
