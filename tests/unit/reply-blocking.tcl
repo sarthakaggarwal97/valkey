@@ -3603,7 +3603,16 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
+        # Crash, then start again from the files on disk. Valgrind writes no
+        # leak summary when it is killed, and the test suite reports a server
+        # that ended without one, so under valgrind the server exits on the
+        # hard timeout of the DEL's write, which never reaches the file.
+        if {$::valgrind} {
+            # The server can exit before it replies.
+            catch {r config set aof-offload-write-timeout {0 1}}
+        } else {
+            catch {exec kill -9 [srv 0 pid]}
+        }
         wait_for_condition 100 50 {
             ![process_is_alive [srv 0 pid]]
         } else {
