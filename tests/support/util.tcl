@@ -818,6 +818,20 @@ proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
     }
 }
 
+# Crash the server at the given level, writing nothing on the way out. SIGKILL
+# takes valgrind down before its leak summary, so under valgrind the server
+# exits from DEBUG PANIC, without the crash log that signals the other threads.
+proc crash_server {{level 0}} {
+    set pid [srv $level pid]
+    if {$::valgrind} {
+        r $level config set use-exit-on-panic yes crash-log-enabled no
+        catch {r $level debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid
+}
+
 # Return true if the specified process is paused by pause_process.
 proc process_is_paused pid {
     return [string match {*T*} [lindex [exec ps j $pid] 16]]
