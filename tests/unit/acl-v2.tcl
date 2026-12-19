@@ -586,6 +586,48 @@ start_server {tags {"acl external:skip"}} {
         r del geo:src scratch:ok protected:dst
     }
 
+    test {XREADGROUP options before GROUP cannot bypass key-level ACL} {
+        test_defer {
+            # Re-auth first: deleting the user that $r2 is logged in as closes it.
+            $r2 auth default password
+            r ACL deluser xreadgroup-bypass
+            r del orders
+        }
+        r xadd orders 1-0 item secret
+        r xgroup create orders workers 0
+
+        r ACL SETUSER xreadgroup-bypass on nopass +xreadgroup ~stream*
+        $r2 auth xreadgroup-bypass password
+
+        # 'orders' is outside the user's key patterns.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup GROUP workers streams COUNT 10 STREAMS orders >}
+
+        # COUNT before GROUP moves the consumer name, here 'streams', to where
+        # the STREAMS keyword is searched for. The key read is still 'orders'.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+
+        # Nothing was delivered to the denied consumer, so the group still
+        # hands the entry to its own consumer.
+        assert_equal {{orders {{1-0 {item secret}}}}} [r xreadgroup GROUP workers alice STREAMS orders >]
+    }
+
+    test {Test XREADGROUP options before GROUP check the keys of the STREAMS option} {
+        test_defer {r ACL deluser xreadgroup-dryrun}
+        r ACL setuser xreadgroup-dryrun +xreadgroup %W~write* %RW~rw*
+
+        # A consumer or a group named 'streams' is not the STREAMS option, also
+        # when options before GROUP move it to where the key-spec searches for it.
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 1 GROUP group streams STREAMS rw >]
+        assert_match {*has no permissions to access the 'nothing' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 1 GROUP group streams STREAMS nothing >]
+        assert_match {*has no permissions to access the 'nothing' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 1 NOACK GROUP streams rw STREAMS nothing >]
+
+        # Reading a stream needs read permission on its key.
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP group consumer STREAMS write >]
+    }
+
     # Existence test commands are not marked as access since they are the result
     # of a lot of write commands. We therefore make the claim they can be executed
     # when either READ or WRITE flags are provided.
