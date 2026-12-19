@@ -1909,6 +1909,13 @@ foreach compression {no lz4} {
                 assert_equal 0 [s 0 loading]
                 assert_morethan [$primary client kill type replica] 0
 
+                # The replica only notices when a keepalive write fails: one a
+                # second at most, and the first after the close succeeds. Sleep
+                # it in between, so it can't apply the whole buffer first.
+                for {set i 0} {$i < 10} {incr i} {
+                    $replica debug sleep 1.1
+                    if {[count_log_message 0 "Primary connection lost while streaming"] > 0} break
+                }
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
 
