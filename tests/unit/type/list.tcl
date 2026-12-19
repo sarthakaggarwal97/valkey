@@ -1238,24 +1238,23 @@ foreach {pop} {BLPOP BLMPOP_LEFT} {
         r debug set-active-expire 0
         set rd [valkey_deferring_client]
 
-        set start [clock milliseconds]
         $rd blpop mylist 1
         wait_for_blocked_clients_count 1
 
         # The exec will try to awake the blocked client, but the key is expired,
         # so the client will be blocked again during the command reprocessing.
+        # The sleep holds the server until the timeout of the client has passed.
         r multi
         r rpush mylist a
         r pexpire mylist 100
-        r debug sleep 0.2
+        r debug sleep 1.1
         r exec
 
+        # The re-processed command keeps its original timeout, so the client times
+        # out as soon as it blocks again. With a restarted timeout it would stay
+        # blocked for another second, which is longer than this wait.
+        wait_for_blocked_clients_count 0 50 10
         assert_equal {} [$rd read]
-        set end [clock milliseconds]
-
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1150
 
         r debug set-active-expire 1
         $rd close
