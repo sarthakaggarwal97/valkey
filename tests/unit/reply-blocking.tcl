@@ -3514,7 +3514,15 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
-start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
+# Crash the server with no shutdown, as kill -9 does, in a way that lets valgrind
+# write its leak summary. The server needs use-exit-on-panic yes, and
+# crash-log-enabled no so that no stack trace signal ends the sleep of an AOF write.
+proc rb_crash_server {} {
+    catch {r debug panic}
+    wait_for_process_exit [srv 0 pid]
+}
+
+start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0 use-exit-on-panic yes crash-log-enabled no}} {
     foreach cmd {bgrewriteaof {config set appendonly no}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
             r config set appendonly yes
@@ -3559,12 +3567,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             }
             $w close
             # Crash, then start again from the files on disk.
-            catch {exec kill -9 [srv 0 pid]}
-            wait_for_condition 100 50 {
-                ![process_is_alive [srv 0 pid]]
-            } else {
-                fail "the server did not die"
-            }
+            rb_crash_server
             restart_server 0 true false
             foreach key $acked {
                 assert_equal v [r get $key]
@@ -3573,7 +3576,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
-start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes}} {
+start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes use-exit-on-panic yes crash-log-enabled no}} {
     test "SORT ... STORE over a destination whose deletion is not durable is held, and the destination survives kill -9" {
         assert_equal OK [r set sst:dst v]
         # The next offloaded write takes 10s: the DEL is applied but not durable.
@@ -3603,12 +3606,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
+        rb_crash_server
         restart_server 0 true false
         assert_equal 1 [r exists sst:dst]
     }
