@@ -276,3 +276,76 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+# Skipped under valgrind: it runs one thread at a time and can keep the IO
+# thread from finishing its jobs while the main thread sleeps.
+start_server {config "minimal.conf" tags {"scripting" "network" "needs:debug" "external:skip" "valgrind:skip"} overrides {enable-debug-command {yes} io-threads 2 io-threads-always-active yes busy-reply-threshold 1}} {
+    test {Clients with completed IO jobs get BUSY while a script is running} {
+        set server_pid [s process_id]
+
+        set sleepers {}
+        for {set i 0} {$i < 24} {incr i} {
+            lappend sleepers [valkey_deferring_client]
+        }
+        set ev [valkey_deferring_client]
+        set followers {}
+        for {set i 0} {$i < 4} {incr i} {
+            lappend followers [valkey_deferring_client]
+        }
+        set clients [concat $sleepers $followers]
+
+        # Ends on its own, so that a client that is not served fails the test
+        # instead of hanging it.
+        set script {
+            local start = tonumber(redis.call('time')[1])
+            while tonumber(redis.call('time')[1]) - start < 10 do
+                for _ = 1, 1000 do end
+            end
+            return 1
+        }
+
+        # The sleeps keep the main thread busy while the IO thread finishes its
+        # jobs, so the script's read is collected in one batch with completed
+        # writes of the sleepers and with the reads of the followers.
+        for {set round 0} {$round < 3} {incr round} {
+            pause_process $server_pid
+            foreach c $sleepers {
+                $c debug sleep 0.005
+            }
+            $ev eval $script 0
+            foreach c $followers {
+                $c ping
+            }
+            resume_process $server_pid
+
+            wait_for_condition 100 50 {
+                [catch {r ping} e] && [string match {BUSY*} $e]
+            } else {
+                fail "Script did not become busy: $e"
+            }
+
+            # Each command ran before the script or was rejected by it,
+            # depending on the order the server read them in.
+            foreach c $clients {
+                if {[catch {$c read} res]} {
+                    assert_match "BUSY*" $res
+                }
+            }
+
+            foreach c $clients {
+                $c ping
+            }
+            foreach c $clients {
+                assert_error "BUSY*" {$c read}
+            }
+
+            assert_equal {OK} [r script kill]
+            assert_error {*Script killed by user with SCRIPT KILL*} {$ev read}
+        }
+
+        foreach c [concat $clients $ev] {
+            $c close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}

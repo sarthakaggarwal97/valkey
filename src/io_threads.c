@@ -19,6 +19,9 @@
 #define IO_SPMC_QUEUE_SIZE 4096
 #define IO_SPSC_QUEUE_SIZE 4096
 
+/* Set while processEventsWhileBlocked() runs the event loop (networking.c). */
+extern int ProcessingEventsWhileBlocked;
+
 /* QoS Swim Lanes for I/O threads
  * High priority queues: reserved for critical internal communication such as
  * cluster bus messages, slot migration, and replication streams
@@ -1340,8 +1343,10 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Write completions go first: a read job runs commands, and one that yields to the event
+     * loop (e.g. a busy script) would keep these clients from being read or written until it ends. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
@@ -1350,6 +1355,10 @@ static int processOutboxBatch(mpscQueue *outbox) {
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    /* The command that yielded to the event loop may have been run from the commands batch.
+     * Process the clients left in that batch, they get no reply (not even -BUSY) otherwise. */
+    if (ProcessingEventsWhileBlocked) processClientsCommandsBatch();
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;
