@@ -3603,7 +3603,14 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
+        if {$::valgrind} {
+            # Valgrind writes no leak summary for a process killed with SIGKILL.
+            # Let the hung write pass the hard timeout instead: the server exits
+            # without writing the DEL, possibly before it replies.
+            catch {r config set aof-offload-write-timeout {0 1}}
+        } else {
+            catch {exec kill -9 [srv 0 pid]}
+        }
         wait_for_condition 100 50 {
             ![process_is_alive [srv 0 pid]]
         } else {
