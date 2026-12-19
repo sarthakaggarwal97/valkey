@@ -681,6 +681,12 @@ proc start_server {options {code undefined}} {
         if {$port_busy} {
             set previous_ready_count 0
             puts "Port $port was already busy, trying another port..."
+
+            # The failed server is exiting on its own. Until it is gone it
+            # holds what the next attempt needs in the same dir: in cluster
+            # mode, the lock on the cluster config file.
+            wait_for_process_exit $pid 1200 100
+
             set port [find_available_port $::baseport $::portcount]
             if {$::tls} {
                 set pport [find_available_port $::baseport $::portcount]
