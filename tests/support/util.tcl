@@ -1387,6 +1387,21 @@ proc lmap args {
     set temp
 }
 
+# forward compatibility, try missing in TCL 8.5. Only the form
+# "try body finally cleanup" is supported: cleanup always runs, then the
+# result or the error of body is returned to the caller.
+if {[info commands try] eq ""} {
+    proc try {body finally cleanup} {
+        if {$finally ne "finally"} {
+            error "try: only \"try body finally cleanup\" is supported in TCL 8.5"
+        }
+        catch {uplevel 1 $body} result options
+        uplevel 1 $cleanup
+        dict incr options -level
+        return -options $options $result
+    }
+}
+
 proc format_command {args} {
     set cmd "*[llength $args]\r\n"
     foreach a $args {
