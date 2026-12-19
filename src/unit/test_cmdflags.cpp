@@ -54,3 +54,38 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, CommandNameWithEmbeddedNulDoesNotAliasPrefix) {
+    /* The command table hashes the whole sds of the name but must not treat a
+     * name whose bytes contain an embedded NUL as equal to the command named
+     * by its NUL-truncated prefix. Comparing with strcasecmp alone stops at
+     * the first NUL, so a 10-byte "XREAD\0\0\0\0\0" would compare equal to the
+     * 5-byte "xread" and run as that command (and, being 10 bytes, as
+     * XREADGROUP). The comparator must reject it by length. */
+    sds aliased = sdsnewlen("XREAD\0\0\0\0\0", 10);
+    sds real = sdsnew("xread");
+    EXPECT_FALSE(commandSetType.keyCompare(aliased, real));
+
+    /* A genuine case-insensitive match of equal length must still compare equal. */
+    sds upper = sdsnew("XREAD");
+    EXPECT_TRUE(commandSetType.keyCompare(upper, real));
+
+    sdsfree(aliased);
+    sdsfree(real);
+    sdsfree(upper);
+}
+
+TEST_F(CmdFlagsTest, OriginalCommandNameWithEmbeddedNulDoesNotAliasPrefix) {
+    /* The table of original command names is hashed the same way and is what
+     * lookupCommandOrOriginal falls back to, so it must reject the same name. */
+    sds aliased = sdsnewlen("XREAD\0\0\0\0\0", 10);
+    sds real = sdsnew("xread");
+    EXPECT_FALSE(originalCommandSetType.keyCompare(aliased, real));
+
+    sds upper = sdsnew("XREAD");
+    EXPECT_TRUE(originalCommandSetType.keyCompare(upper, real));
+
+    sdsfree(aliased);
+    sdsfree(real);
+    sdsfree(upper);
+}
