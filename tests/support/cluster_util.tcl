@@ -214,6 +214,26 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet every node it does not know yet. Returns 1 once it knows
+# them all.
+proc cluster_meet_nodes {node_count} {
+    set port_field port
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+        if {!$tls_cluster} {
+            set port_field pport
+        }
+    }
+    set known_nodes [R 0 CLUSTER NODES]
+    set all_known 1
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[string match "*[R $i CLUSTER MYID]*" $known_nodes]} continue
+        R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+        set all_known 0
+    }
+    return $all_known
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -235,18 +255,12 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
         }
     }
 
-    # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+    # Have all nodes meet. A handshake that outlives the node timeout is
+    # dropped by both nodes, so meet again until node 0 knows every node.
+    wait_for_condition 1000 50 {
+        [cluster_meet_nodes $node_count]
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        fail "Node 0 does not know all the nodes: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
