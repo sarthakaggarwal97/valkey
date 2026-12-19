@@ -2243,19 +2243,37 @@ static inline int shouldRestrictCmd(struct serverCommand *cmd, int argc) {
            doesCommandHaveKeys(cmd);
 }
 
-/* Inline func to check if command should require access to all databases */
-static inline int shouldRequireAllDbs(struct serverCommand *cmd, robj **argv, int argc) {
-    if (cmd->flags & CMD_ALL_DBS) return 1;
+/* CLIENT TRACKING ON with the BCAST option registers the client for the names
+ * of the modified keys that start with one of its prefixes, or of every
+ * modified key when it has none, so the selector needs access to all the keys
+ * of each prefix. The name of a key is metadata, which a read or a write
+ * pattern grants. The options are read as clientTrackingCommand() reads them.
+ *
+ * Returns ACL_OK, or ACL_DENIED_KEY with *keyidxptr set to the position of
+ * the first prefix the selector does not cover, which is the position of
+ * BCAST when the command has no prefix. */
+static int ACLSelectorCheckBcastPrefixes(aclSelector *selector, robj **argv, int argc, int *keyidxptr) {
+    if (argc < 4 || strcasecmp(objectGetVal(argv[2]), "on")) return ACL_OK;
 
-    /* The tracking tables are not specific for each DB: a client tracking in
-     * BCAST mode is sent the names of the keys modified in any of them. Every
-     * argument is matched, since the command fails when "bcast" is only the
-     * value of another option. */
-    if (cmd->proc != clientTrackingCommand || argc < 4 || strcasecmp(objectGetVal(argv[2]), "on")) return 0;
+    int bcast = 0, numprefix = 0, denied = 0;
     for (int j = 3; j < argc; j++) {
-        if (!strcasecmp(objectGetVal(argv[j]), "bcast")) return 1;
+        int moreargs = (argc - 1) - j;
+        if (!strcasecmp(objectGetVal(argv[j]), "redirect") && moreargs) {
+            j++;
+        } else if (!strcasecmp(objectGetVal(argv[j]), "bcast")) {
+            bcast = j;
+        } else if (!strcasecmp(objectGetVal(argv[j]), "prefix") && moreargs) {
+            j++;
+            numprefix++;
+            sds prefix = objectGetVal(argv[j]);
+            if (!denied && ACLSelectorCheckKey(selector, prefix, sdslen(prefix), 0, true) != ACL_OK) denied = j;
+        }
     }
-    return 0;
+    if (!bcast) return ACL_OK;
+    if (!numprefix && ACLSelectorCheckKey(selector, "", 0, 0, true) != ACL_OK) denied = bcast;
+    if (!denied) return ACL_OK;
+    if (keyidxptr) *keyidxptr = denied;
+    return ACL_DENIED_KEY;
 }
 
 /* Check if the command is ready to be executed according to the
@@ -2305,7 +2323,7 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
             if (keyidxptr) *keyidxptr = 0;
             return ACL_DENIED_DB;
         }
-    } else if (shouldRequireAllDbs(cmd, argv, argc) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
+    } else if ((cmd->flags & CMD_ALL_DBS) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
         for (int i = 0; i < server.dbnum; i++) {
             if (!ACLSelectorCanAccessDb(selector, i)) {
                 if (keyidxptr) *keyidxptr = 0;
@@ -2335,6 +2353,13 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
                 subid++;
             }
         }
+    }
+
+    /* Check if the user can access the keys that CLIENT TRACKING in BCAST
+     * mode reports the names of. */
+    if (!(selector->flags & SELECTOR_FLAG_ALLKEYS) && cmd->proc == clientTrackingCommand) {
+        ret = ACLSelectorCheckBcastPrefixes(selector, argv, argc, keyidxptr);
+        if (ret != ACL_OK) return ret;
     }
 
     /* Check if the user can execute commands explicitly touching the keys
@@ -2561,17 +2586,23 @@ int ACLCheckAllPerm(client *c, int *idxptr) {
     return ACLCheckAllUserCommandPerm(c->user, c->cmd, c->argv, c->argc, dbid, idxptr);
 }
 
-/* Check if the user of the client can run CLIENT TRACKING ON BCAST, the command
- * that registers a client for the names of the keys modified in any database.
- * The client stays registered after the command returns, while the rules of its
- * user can change and the client can authenticate as another user, so the check
- * the command passed is repeated before the key names are sent.
+/* Check if the client can be sent the names of the keys modified in the
+ * database 'dbid' that start with 'prefix', a prefix it tracks in BCAST mode.
+ * The tracking tables are not specific for each database, and the client stays
+ * registered after CLIENT TRACKING returns, while the rules of its user can
+ * change and the client can authenticate as another user, so the check runs
+ * before the key names are sent.
  *
- * Returns ACL_OK, or the reason the command is denied for, as
- * ACLCheckAllUserCommandPerm() does. */
-int ACLCheckBcastTrackingPerm(client *c) {
+ * Returns ACL_OK when a selector that lets the user run CLIENT TRACKING ON
+ * BCAST with the prefix has access to the database, ACL_DENIED_DB when the
+ * user can run it but with no access to the database, and ACL_DENIED_CMD or
+ * ACL_DENIED_KEY when the user can no longer run it. */
+int ACLCheckBcastTrackingPerm(client *c, const char *prefix, size_t plen, int dbid) {
     static struct serverCommand *cmd = NULL;
-    static robj *argv[4];
+    static robj *argv[3];
+
+    /* If there is no associated user, the connection can run anything. */
+    if (c->user == NULL) return ACL_OK;
 
     if (cmd == NULL) {
         cmd = ACLLookupCommand("client|tracking");
@@ -2579,11 +2610,28 @@ int ACLCheckBcastTrackingPerm(client *c) {
         argv[0] = createStringObject("client", 6);
         argv[1] = createStringObject("tracking", 8);
         argv[2] = createStringObject("on", 2);
-        argv[3] = createStringObject("bcast", 5);
     }
 
-    int idx;
-    return ACLCheckAllUserCommandPerm(c->user, cmd, argv, 4, c->db->id, &idx);
+    int retval = ACL_DENIED_CMD;
+    aclKeyResultCache cache;
+    initACLKeyResultCache(&cache);
+    aclSelectorIterator it;
+    aclSelector *s;
+    ACLSelectorIteratorInit(&it, c->user);
+    while ((s = ACLSelectorIteratorNext(&it))) {
+        if (ACLSelectorCheckCmd(s, cmd, argv, 3, NULL, &cache, dbid) != ACL_OK) continue;
+        if (ACLSelectorCheckKey(s, prefix, plen, 0, true) != ACL_OK) {
+            if (retval == ACL_DENIED_CMD) retval = ACL_DENIED_KEY;
+            continue;
+        }
+        if (ACLSelectorCanAccessDb(s, dbid)) {
+            retval = ACL_OK;
+            break;
+        }
+        retval = ACL_DENIED_DB;
+    }
+    cleanupACLKeyResultCache(&cache);
+    return retval;
 }
 
 /* Check if user has allchannels permission from own or role selectors. */

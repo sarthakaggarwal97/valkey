@@ -1787,39 +1787,78 @@ start_server {tags {"acl external:skip"}} {
         assert_equal "PONG" [$rc ping]
     }
 
-    test {CLIENT TRACKING BCAST requires access to all databases} {
-        r ACL SETUSER db-tracking on nopass +@all ~* db=1
-        test_defer {r ACL DELUSER db-tracking}
+    test {CLIENT TRACKING BCAST requires key access to its prefixes} {
+        r ACL SETUSER key-tracking on nopass +@all ~app:* %W~log:*
+        test_defer {r ACL DELUSER key-tracking}
 
         set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
         test_defer {$rc close}
-        $rc auth db-tracking password
+        $rc auth key-tracking password
 
+        # Without a prefix the client tracks every key.
         r ACL LOG RESET
-        assert_error "*NOPERM*database*" {$rc client tracking on bcast}
+        assert_error "*NOPERM*key*" {$rc client tracking on bcast}
         set entry [lindex [r ACL LOG] 0]
-        assert_equal "database" [dict get $entry reason]
-        assert_equal "client|tracking" [dict get $entry object]
-        assert_error "*NOPERM*database*" {$rc client tracking on prefix foo noloop BCAST}
-        assert_match "*has no permissions to access database*" [r ACL DRYRUN db-tracking CLIENT TRACKING ON BCAST]
+        assert_equal "key" [dict get $entry reason]
+        assert_equal "bcast" [dict get $entry object]
+
+        # Every key that starts with a prefix has to match a pattern of the user.
+        r ACL LOG RESET
+        assert_error "*NOPERM*key*" {$rc client tracking on prefix app: noloop BCAST prefix other:}
+        set entry [lindex [r ACL LOG] 0]
+        assert_equal "key" [dict get $entry reason]
+        assert_equal "other:" [dict get $entry object]
+        assert_error "*NOPERM*key*" {$rc client tracking on bcast prefix ap}
+        assert_match "*has no permissions to access the 'other:' key*" [r ACL DRYRUN key-tracking CLIENT TRACKING ON BCAST PREFIX other:]
+        assert_equal "OK" [r ACL DRYRUN key-tracking CLIENT TRACKING ON BCAST PREFIX app:]
+
+        # The name of a key is metadata, which a write pattern grants as well.
+        assert_equal "OK" [r ACL DRYRUN key-tracking CLIENT TRACKING ON BCAST PREFIX log:]
 
         # Tracking the keys the client reads, and disabling tracking, are not restricted.
-        assert_equal "OK" [r ACL DRYRUN db-tracking CLIENT TRACKING ON]
-        assert_equal "OK" [r ACL DRYRUN db-tracking CLIENT TRACKING OFF BCAST]
+        assert_equal "OK" [r ACL DRYRUN key-tracking CLIENT TRACKING ON]
+        assert_equal "OK" [r ACL DRYRUN key-tracking CLIENT TRACKING OFF BCAST]
         assert_equal "OK" [$rc client tracking on]
         assert_equal "OK" [$rc client tracking off]
 
-        # A user that is given every database by id can enable BCAST.
-        set dbs {}
-        for {set j 0} {$j < [lindex [r config get databases] 1]} {incr j} {
-            lappend dbs $j
-        }
-        r ACL SETUSER db-tracking db=[join $dbs ,]
+        assert_equal "OK" [$rc client tracking on bcast prefix app:users: prefix app:carts:]
+        assert_equal "OK" [$rc client tracking off]
+
+        # A user that is given every key can enable BCAST without a prefix.
+        r ACL SETUSER key-tracking allkeys
         assert_equal "OK" [$rc client tracking on bcast]
     }
 
+    test {CLIENT TRACKING BCAST sends a user confined to a DB the keys of that DB only} {
+        r ACL SETUSER db-tracking on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER db-tracking}
+
+        # RESP3 client that stays on DB 0, which its user cannot access.
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer {$rc close}
+        $rc auth db-tracking password
+        $rc hello 3
+        assert_equal "OK" [$rc client tracking on bcast]
+
+        # The keys of both databases are modified in the same event loop cycle.
+        r select 0
+        test_defer {r select 1; r del tracked-db1; r select 0; r del tracked-db0}
+        r multi
+        r set tracked-db0 foo
+        r select 1
+        r set tracked-db1 bar
+        r select 0
+        assert_equal {OK OK OK OK} [r exec]
+
+        # Broadcasts are queued before the server reads a command sent after
+        # this second reply, so the invalidation of the SETs precedes the PONG.
+        assert_equal "foo" [r get tracked-db0]
+        assert_equal {invalidate tracked-db1} [$rc ping]
+        assert_equal "PONG" [$rc read]
+    }
+
     test {CLIENT TRACKING BCAST cannot leak key names after the user is confined to a DB} {
-        # The user has every database, so its connection may enable BCAST.
+        # The user has every database when its connection enables BCAST.
         r ACL SETUSER late-db-tracking on nopass +@all ~*
         test_defer {r ACL DELUSER late-db-tracking}
 
@@ -1832,7 +1871,7 @@ start_server {tags {"acl external:skip"}} {
 
         # Confine the user to DB 1 while that connection is still registered.
         r ACL SETUSER late-db-tracking db=1
-        assert_match "*has no permissions to access database*" [r ACL DRYRUN late-db-tracking CLIENT TRACKING ON BCAST]
+        assert_match "*has no permissions to access database*" [r ACL DRYRUN late-db-tracking SELECT 0]
 
         r select 0
         test_defer {r del secret-late-tracking}
@@ -1852,23 +1891,23 @@ start_server {tags {"acl external:skip"}} {
         test_defer {r ACL DELROLE bcast-role}
         r ACL SETUSER bcast-by-role on nopass role=bcast-role
         test_defer {r ACL DELUSER bcast-by-role}
-        r ACL SETUSER bcast-db1 on nopass +@all ~* db=1
-        test_defer {r ACL DELUSER bcast-db1}
+        r ACL SETUSER bcast-app on nopass +@all ~app:*
+        test_defer {r ACL DELUSER bcast-app}
 
-        # Loses the permission when its role is confined to DB 1.
+        # Loses the permission when its role is confined to the app: keys.
         set rc1 [valkey [srv 0 host] [srv 0 port] 0 $::tls]
         test_defer {$rc1 close}
         $rc1 auth bcast-by-role password
         $rc1 hello 3
         assert_equal "OK" [$rc1 client tracking on bcast]
-        r ACL SETROLE bcast-role db=1
+        r ACL SETROLE bcast-role resetkeys ~app:*
 
-        # Loses the permission when it authenticates as a user confined to DB 1.
+        # Loses the permission when it authenticates as a user confined to the app: keys.
         set rc2 [valkey [srv 0 host] [srv 0 port] 0 $::tls]
         test_defer {$rc2 close}
         $rc2 hello 3
         assert_equal "OK" [$rc2 client tracking on bcast]
-        assert_equal "OK" [$rc2 auth bcast-db1 password]
+        assert_equal "OK" [$rc2 auth bcast-app password]
 
         # Keeps the permission.
         set rc3 [valkey [srv 0 host] [srv 0 port] 0 $::tls]

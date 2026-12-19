@@ -504,6 +504,10 @@ The insert, update, and delete flags map to the write key permission.
 The access flag maps to the read key permission.
 If the key has no logical operation flags, such as `EXISTS`, the user still needs either key read or key write permissions to execute the command.
 
+[`CLIENT TRACKING`](../commands/client-tracking.md) with the `BCAST` option has no key arguments, but its invalidation messages name the modified keys that start with the given prefixes.
+The user needs either key read or key write permissions on all the keys that start with each prefix, so `~app:*` allows the prefix `app:` and not the prefix `ap`, and on every key when no prefix is given.
+A connection already tracking in this mode is disconnected, before it is sent another invalidation message, once its user is no longer allowed to enable it with the same prefixes.
+
 Note: Side channels to accessing user data are ignored when it comes to evaluating whether read permissions are required to execute a command.
 This means that some write commands that return metadata about the modified key only require write permission on the key to execute.
 For example, consider the following two commands:
@@ -598,15 +602,18 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
-* [`CLIENT TRACKING`](../commands/client-tracking.md) - when tracking is
-  enabled with the `BCAST` option, since invalidation messages then name the
-  keys modified in any database. A connection already tracking in this mode
-  is disconnected, before it is sent another invalidation message, once its
-  user is no longer allowed to enable it.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in
 [`ACL LOG`](../commands/acl-log.md) with the reason `database`.
+
+[`CLIENT TRACKING`](../commands/client-tracking.md) with the `BCAST` option
+registers key prefixes that are not specific for each database, so its
+database permissions are evaluated when invalidation messages are sent and
+not when the command is executed: a connection is sent the keys modified in a
+database only if the root permissions or a selector that give its user access
+to the prefix also give it access to that database. The keys modified in the
+other databases are left out without an error.
 
 ### Connection establishment
 
