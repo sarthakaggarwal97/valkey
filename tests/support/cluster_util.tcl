@@ -214,6 +214,38 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet the nodes it does not know yet. Returns 1 once it knows all
+# of them. A handshake that times out is dropped and the server does not retry
+# it, so the caller has to repeat this until it returns 1.
+proc cluster_meet_all_nodes {node_count} {
+    set known_ids {}
+    foreach n [get_cluster_nodes 0] {
+        # Let the handshakes in progress complete or time out.
+        if {[cluster_has_flag $n handshake]} {
+            return 0
+        }
+        lappend known_ids [dict get $n id]
+    }
+
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+    }
+    if {$::tls && !$tls_cluster} {
+        set port_property pport
+    } else {
+        set port_property port
+    }
+
+    set all_known 1
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] == -1} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_property]
+            set all_known 0
+        }
+    }
+    return $all_known
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,17 +268,10 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+    wait_for_condition 1000 50 {
+        [cluster_meet_all_nodes $node_count]
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        fail "Node 0 did not meet all nodes: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
