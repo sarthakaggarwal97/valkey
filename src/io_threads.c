@@ -88,6 +88,9 @@ static inline void untagJob(void *tagged_ptr, void **ptr, int *type) {
     *ptr = (void *)((uintptr_t)tagged_ptr & JOB_PTR_MASK);
 }
 
+/* Set while processEventsWhileBlocked() runs the event loop (networking.c). */
+extern int ProcessingEventsWhileBlocked;
+
 /* Handler prototypes */
 void ioThreadReadQueryFromClient(client *c);
 void ioThreadWriteToClient(client *c);
@@ -1340,8 +1343,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Complete the writes first. A command executed by handleReadJobs() can yield to the event
+     * loop (e.g. a busy script), and a client whose write is not completed is not read from, so
+     * the clients of these write jobs would not be served until that command returns. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
@@ -1350,6 +1356,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    /* When called from processEventsWhileBlocked(), the command that yields (e.g. a busy script)
+     * may have been executed from a commands batch that still holds other clients. Execute them
+     * now, so they get their reply (e.g. -BUSY) instead of waiting for that command to return. */
+    if (ProcessingEventsWhileBlocked) processClientsCommandsBatch();
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;
