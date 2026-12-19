@@ -54,3 +54,21 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, EmbeddedNullDoesNotAliasCommandName) {
+    /* The command table hashes the full sds length of a name but must not
+     * treat a name with an embedded NUL byte as equal to its prefix, which a
+     * plain strcasecmp comparison would, letting e.g. "xread\0group" alias
+     * "xread". The comparator must distinguish names of different length. */
+    char aliased[] = {'x', 'r', 'e', 'a', 'd', '\0', 'g', 'r', 'o', 'u', 'p'};
+    sds name = sdsnew("xread");
+    sds name_with_null = sdsnewlen(aliased, sizeof(aliased));
+
+    EXPECT_FALSE(commandSetType.keyCompare(name, name_with_null));
+    EXPECT_FALSE(originalCommandSetType.keyCompare(name, name_with_null));
+    /* Identical names still compare equal. */
+    EXPECT_TRUE(commandSetType.keyCompare(name, name));
+
+    sdsfree(name);
+    sdsfree(name_with_null);
+}
