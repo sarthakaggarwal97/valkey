@@ -1909,6 +1909,24 @@ foreach compression {no lz4} {
                 assert_equal 0 [s 0 loading]
                 assert_morethan [$primary client kill type replica] 0
 
+                # The replica notices only when a keepalive write fails: it writes one
+                # per wall-clock second, then serves clients, and the first write after
+                # the close succeeds. Hold the stream still while each second ends.
+                set replica_pid [srv 0 pid]
+                for {set i 0} {$i < 10} {incr i} {
+                    if {[count_log_message 0 "Primary connection lost while streaming"] > 0} break
+                    pause_process $replica_pid
+                    set sec [clock seconds]
+                    wait_for_condition 200 10 {
+                        [clock seconds] != $sec
+                    } else {
+                        fail "The clock is still at second $sec"
+                    }
+                    resume_process $replica_pid
+                    # INFO is answered in every state, once the replica serves clients.
+                    s 0 loading
+                }
+
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
 
