@@ -276,3 +276,98 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+# Returns a deferring client that the main thread reads itself, as it does for a
+# SCRIPT DEBUG client. SCRIPT DEBUG has to be the first command on the connection,
+# as it is refused while a reply is still unsent.
+proc main_thread_read_client {} {
+    set rd [valkey_deferring_client_by_addr [srv 0 host] [srv 0 port]]
+    $rd script debug yes
+    assert_equal {OK} [$rd read]
+    return $rd
+}
+
+proc wait_for_busy_script {} {
+    wait_for_condition 50 100 {
+        [catch {r ping} e] == 1 && [string match {BUSY*} $e]
+    } else {
+        fail "Script did not become busy: $e"
+    }
+}
+
+# A single IO thread completes the reads in the order the commands were sent while
+# the server was paused, and the blocker's DEBUG SLEEP holds the main thread until
+# all of them are complete.
+start_server {tags {"scripting" "network" "needs:debug" "external:skip"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    test {Client queued behind a busy script in the commands batch gets a BUSY reply} {
+        set server_pid [s process_id]
+        set ev [valkey_deferring_client]
+        set rd [valkey_deferring_client]
+        set blocker [main_thread_read_client]
+        test_defer_fail {catch {r script kill}}
+
+        # The main thread takes EVAL and PING from the IO thread in one batch.
+        pause_process $server_pid
+        $ev eval {while true do end} 0
+        $rd ping
+        $blocker debug sleep 0.2
+        resume_process $server_pid
+        assert_equal {OK} [$blocker read]
+
+        wait_for_busy_script
+        assert_equal {OK} [r script kill]
+
+        assert_error {BUSY*} {$rd read}
+        assert_error {*Script killed by user with SCRIPT KILL*} {$ev read}
+        foreach client [list $ev $rd $blocker] {
+            $client close
+        }
+        assert_equal {PONG} [r ping]
+    }
+
+    test {Clients whose write completes along with a busy script's read get a BUSY reply} {
+        set server_pid [s process_id]
+        set rds {}
+        for {set i 0} {$i < 15} {incr i} {
+            lappend rds [valkey_deferring_client]
+        }
+        set sleeper [valkey_deferring_client]
+        set ev [valkey_deferring_client]
+        set blocker [main_thread_read_client]
+        test_defer_fail {catch {r script kill}}
+
+        # The main thread takes 16 completed IO jobs at a time. The first 16 are the
+        # PINGs and the sleeper's DEBUG SLEEP, which gives the IO thread time to write
+        # the PONGs. Those writes are then taken together with the EVAL.
+        pause_process $server_pid
+        foreach rd $rds {
+            $rd ping
+        }
+        $sleeper debug sleep 0.1
+        $ev eval {while true do end} 0
+        $blocker debug sleep 0.2
+        resume_process $server_pid
+        assert_equal {OK} [$blocker read]
+        assert_equal {OK} [$sleeper read]
+        foreach rd $rds {
+            assert_equal {PONG} [$rd read]
+        }
+
+        wait_for_busy_script
+        foreach rd $rds {
+            $rd ping
+        }
+        # The reply shows that the server has handled the PINGs sent before it.
+        assert_error {BUSY*} {r ping}
+        assert_equal {OK} [r script kill]
+
+        foreach rd $rds {
+            assert_error {BUSY*} {$rd read}
+        }
+        assert_error {*Script killed by user with SCRIPT KILL*} {$ev read}
+        foreach client [list $ev $sleeper $blocker {*}$rds] {
+            $client close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}
