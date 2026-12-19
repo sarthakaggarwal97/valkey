@@ -586,6 +586,39 @@ start_server {tags {"acl external:skip"}} {
         r del geo:src scratch:ok protected:dst
     }
 
+    test {XREADGROUP options before GROUP cannot bypass key-level ACL with a consumer named STREAMS} {
+        r del orders
+        test_defer {r del orders}
+        r xadd orders 1-0 item widget
+        r xgroup create orders workers 0
+
+        r ACL SETUSER xreadgroup-reorder on nopass +xreadgroup +acl|whoami ~stream*
+        test_defer {r ACL deluser xreadgroup-reorder}
+        $r2 auth xreadgroup-reorder password
+        test_defer {$r2 auth default password}
+        assert_equal "xreadgroup-reorder" [$r2 acl whoami]
+
+        # 'orders' matches none of the user's key patterns.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup GROUP workers streams COUNT 10 STREAMS orders >}
+
+        # COUNT before GROUP moves the consumer name, 'streams', to where the
+        # STREAMS keyword is looked for. The keyword itself, sent in lower case,
+        # matches the user's pattern, and the stream that is read is 'orders'.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+
+        # The entry was not delivered, so the group's own consumer gets it.
+        assert_equal {{orders {{1-0 {item widget}}}}} [r xreadgroup GROUP workers worker-1 STREAMS orders >]
+    }
+
+    test {XREADGROUP requires read permission on every stream it reads} {
+        r ACL SETUSER xreadgroup-read +xreadgroup %R~read* %W~write* %RW~rw*
+        test_defer {r ACL deluser xreadgroup-read}
+
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-read XREADGROUP GROUP workers worker-1 STREAMS rw1 rw2 > >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-read XREADGROUP GROUP workers worker-1 STREAMS rw1 write > >]
+    }
+
     # Existence test commands are not marked as access since they are the result
     # of a lot of write commands. We therefore make the claim they can be executed
     # when either READ or WRITE flags are provided.
