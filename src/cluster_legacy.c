@@ -4927,6 +4927,13 @@ int clusterProcessPacket(clusterLink *link) {
                     }
                 }
             }
+        } else if (sender && sender_claims_to_be_primary) {
+            /* The claim matches the slots bound to the sender, so nothing above
+             * cleared owner_not_claiming_slot for a slot it claims again. A slot
+             * left marked can be taken by any node regardless of its configEpoch. */
+            for (unsigned int i = 0; i < sizeof(msg->myslots); i++) {
+                server.cluster->owner_not_claiming_slot[i] &= ~msg->myslots[i];
+            }
         }
 
         /* If our config epoch collides with the sender's try to fix
