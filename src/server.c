@@ -7616,7 +7616,12 @@ static void sigShutdownHandler(int sig) {
             rdbRemoveTempFile(server.child_pid, 1);
             aofRemoveTempFile(server.child_pid, 1);
         }
-        exit(1); /* Exit with an error since this was not a clean shutdown. */
+        /* Exit with an error since this was not a clean shutdown. Only
+         * async-signal-safe functions may be called from a signal handler, so
+         * use _exit() rather than exit(): the atexit handlers (the leak check
+         * in sanitizer builds, the gcov dump in coverage builds) can block on a
+         * lock held by the code this signal interrupted. */
+        _exit(1);
     } else if (server.loading) {
         msg = "Received shutdown signal during loading, scheduling shutdown.";
     }
