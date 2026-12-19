@@ -1895,8 +1895,18 @@ foreach compression {no lz4} {
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                # The replica finds the link dead when a keepalive newline fails. It
+                # writes at most one a second, and the first after the kill succeeds,
+                # so sleeps more than 1 MB apart keep the link checks a second apart.
+                set sleeps 4
+                set sleep_every [expr {1200000 / [string length $pad]}]
+                for {set i 0} {$i < $n} {incr i} {
+                    if {$i % $sleep_every == 0 && $i < $sleeps * $sleep_every} {
+                        $rd debug replicate debug sleep 1
+                    }
+                    $rd sunionstore dst bigset $pad
+                }
+                for {set i 0} {$i < $n + $sleeps} {incr i} {$rd read}
                 $rd close
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
