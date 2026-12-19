@@ -289,19 +289,23 @@ void sendTrackingMessage(client *c, char *keyname, size_t keylen, int proto) {
     int using_redirection = 0;
     if (c->pubsub_data->client_tracking_redirection) {
         client *redir = lookupClientByID(c->pubsub_data->client_tracking_redirection);
-        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap || redir->user != c->user) {
+        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap) {
             c->flag.tracking_broken_redir = 1;
             /* We need to signal to the original connection that we
              * are unable to send invalidation messages to the redirected
-             * connection, because the client no longer exist, or because
-             * it is a client of a different user: either client may have
-             * authenticated as another user after the redirection was
-             * accepted. */
+             * connection, because the client no longer exist. */
             if (c->resp > 2) {
                 addReplyPushLen(c, 2);
                 addReplyBulkCBuffer(c, "tracking-redir-broken", 21);
                 addReplyLongLong(c, c->pubsub_data->client_tracking_redirection);
             }
+            if (!old_flags.pushing) c->flag.pushing = 0;
+            return;
+        }
+        /* In RESP2 the invalidation is a Pub/Sub message, so a client of
+         * another user gets it only if its user can access the channel. */
+        if (redir->resp == 2 && redir->user != c->user &&
+            ACLUserCheckChannelPerm(redir->user, objectGetVal(TrackingChannelName), 0) != ACL_OK) {
             if (!old_flags.pushing) c->flag.pushing = 0;
             return;
         }
