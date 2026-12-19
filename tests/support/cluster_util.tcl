@@ -214,6 +214,34 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet the nodes it does not know, unless it has a handshake in
+# progress, and return how many they are. The server does not retry a
+# handshake that timed out, so call this until it returns 0.
+proc cluster_meet_unknown_nodes {node_count} {
+    set port_field port
+    if {$::tls && ![lindex [R 0 CONFIG GET tls-cluster] 1]} {
+        set port_field pport
+    }
+    set known {}
+    set in_handshake 0
+    foreach node [get_cluster_nodes 0] {
+        if {[cluster_has_flag $node handshake]} {
+            set in_handshake 1
+        } else {
+            lappend known [dict get $node id]
+        }
+    }
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known [R $i CLUSTER MYID]] != -1} continue
+        incr unknown
+        if {!$in_handshake} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+        }
+    }
+    return $unknown
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,21 +264,15 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
-    } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
-    }
+    cluster_meet_unknown_nodes $node_count
 
     $slot_allocator $masters $replicas
 
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count] == 0
+    } else {
+        fail "Node 0 did not meet all the nodes: [R 0 CLUSTER NODES]"
+    }
     wait_for_cluster_propagation
 
     # Setup master/replica relationships
