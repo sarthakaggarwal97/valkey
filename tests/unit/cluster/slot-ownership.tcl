@@ -153,3 +153,50 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+# Node 0 is paused for a moment below. The longer timeout keeps the other nodes
+# from marking it as failing meanwhile.
+start_cluster 3 0 {tags {external:skip cluster} overrides {cluster-node-timeout 15000}} {
+    test "A lower epoch claim is rejected after the slot owner claimed its slot again" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and takes note that its owner does not claim it.
+        set loglines [count_log_lines -2]
+        assert_equal "OK" [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again. Killing the links drops any packet of
+        # node 0 from before that, and only a packet of node 0 itself carries
+        # its new config epoch, so node 2 has seen the claim once it knows it.
+        assert_equal "OK" [R 0 CLUSTER ADDSLOTS 0]
+        assert_equal "OK" [R 2 DEBUG CLUSTERLINK KILL ALL $node0_id]
+        assert_match "*BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set node0_epoch [CI 0 cluster_my_epoch]
+        assert_morethan $node0_epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 did not learn config epoch $node0_epoch of node 0: [R 2 CLUSTER NODES]"
+        }
+
+        # Node 1 claims the slot with a lower epoch. Node 0 is paused so that
+        # it cannot take the slot back on node 2 before we look at it.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        set slot_owner ""
+        foreach range [R 2 CLUSTER SLOTS] {
+            if {[lindex $range 0] == 0} {
+                set slot_owner [lindex $range 2 2]
+            }
+        }
+        assert_equal $slot_owner $node0_id
+
+        # Node 1 gives the slot back once it hears from node 0.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+    }
+}
