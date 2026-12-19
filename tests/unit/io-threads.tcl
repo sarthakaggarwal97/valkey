@@ -276,3 +276,52 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {config "minimal.conf" tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    test {Busy script does not hold back clients handled in the same IO threads batch} {
+        set server_pid [s process_id]
+
+        set rds {}
+        for {set i 0} {$i < 16} {incr i} {
+            lappend rds [valkey_deferring_client]
+        }
+        set ev [valkey_deferring_client]
+        set rd [valkey_deferring_client]
+        # A client in SCRIPT DEBUG mode is read by the main thread, not by an IO thread.
+        set dbg [valkey_deferring_client]
+        $dbg script debug yes
+        assert_equal {OK} [$dbg read]
+
+        # The stopped server reads all of this in one go, and each CLIENT LIST waits for
+        # the IO threads. So the main thread takes their responses, 16 at a time, as the
+        # reads of $rds, and then the script, the PING after it and 14 written PONGs.
+        pause_process $server_pid
+        foreach c [lrange $rds 0 14] {
+            $c ping
+        }
+        [lindex $rds 15] client list
+        $ev eval {while true do end} 0
+        $rd ping
+        $dbg client list
+        set loglines [count_log_lines 0]
+        resume_process $server_pid
+
+        # A command sent before the script is busy could be queued behind it as well,
+        # so the busy state is read from the log.
+        wait_for_log_messages 0 {"*Slow script detected*"} $loglines 100 100
+        set first [lindex $rds 0]
+        $first ping
+        assert_equal {OK} [r script kill]
+        assert_error {*killed by user*} {$ev read}
+
+        # Both clients were served while the script was busy, not after it ended.
+        assert_error {BUSY*} {$rd read}
+        assert_equal {PONG} [$first read]
+        assert_error {BUSY*} {$first read}
+
+        foreach c [list $dbg $ev $rd {*}$rds] {
+            $c close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}

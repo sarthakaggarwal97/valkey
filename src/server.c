@@ -1962,6 +1962,10 @@ void beforeSleep(struct aeEventLoop *eventLoop) {
      * events to handle. */
     if (ProcessingEventsWhileBlocked) {
         uint64_t processed = 0;
+        /* The command that yields may be running from a batch of commands read by the
+         * IO threads. Process the clients behind it in that batch now (they get e.g.
+         * -BUSY), as nothing else serves them before that command returns. */
+        processClientsCommandsBatch();
         processed += processIOThreadsResponses();
         processed += connTypeProcessPendingData();
         /* Keep an online compressed primary draining when a long-running
