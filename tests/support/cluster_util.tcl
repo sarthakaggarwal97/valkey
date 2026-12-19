@@ -214,6 +214,37 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Have node 0 meet every node it does not know yet, and return how many those
+# are. A handshake that is not completed within the handshake timeout is
+# dropped, so the MEET is repeated once node 0 has no handshake in progress.
+proc cluster_meet_unknown_nodes {node_count port_attr} {
+    set known_ids {}
+    set handshaking 0
+    foreach n [get_cluster_nodes 0] {
+        lappend known_ids [dict get $n id]
+        if {[cluster_has_flag $n handshake]} {set handshaking 1}
+    }
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] != -1} continue
+        incr unknown
+        if {!$handshaking} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_attr]
+        }
+    }
+    return $unknown
+}
+
+# Have node 0 meet the other nodes and wait until it knows all of them. The
+# nodes then learn about each other from node 0's gossip.
+proc cluster_meet_all_nodes {node_count {port_attr port}} {
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count $port_attr] == 0
+    } else {
+        fail "Node 0 did not meet every node: [R 0 CLUSTER NODES]"
+    }
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -240,13 +271,9 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
         set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
     }
     if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+        cluster_meet_all_nodes $node_count pport
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        cluster_meet_all_nodes $node_count port
     }
 
     $slot_allocator $masters $replicas
