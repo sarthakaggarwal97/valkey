@@ -187,7 +187,7 @@ start_server {tags {"tls"}} {
             set valkey_key [format "%s/tests/tls/valkey.key" [pwd]]
             set valkey_ec_crt [format "%s/tests/tls/valkey-ec.crt" [pwd]]
             set valkey_ec_key [format "%s/tests/tls/valkey-ec.key" [pwd]]
-            try {
+            with_cleanup {
                 r CONFIG SET tls-cert-file $valkey_ec_crt tls-key-file $valkey_ec_key tls-alt-cert-file $valkey_crt tls-alt-key-file $valkey_key
                 set s [valkey_client]
                 assert_equal "PONG" [$s PING]
@@ -196,7 +196,7 @@ start_server {tags {"tls"}} {
                 set port [lindex [r config get tls-port] 1]
                 catch {exec openssl s_client -connect localhost:$port -CAfile $valkey_crt -sigalgs "rsa_pss_pss_sha256:rsa_pss_rsae_sha256" < /dev/null} out
                 assert_match {*Peer signature type: [rR][sS][aA][-_][pP][sS][sS]*} $out
-            } finally {
+            } {
                 #cleanup
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file $orig_server_alt_crt tls-alt-key-file $orig_server_alt_key
             }
@@ -255,7 +255,7 @@ start_server {tags {"tls"}} {
             file copy -force $rsa_crt $tmp_alt_crt
             file copy -force $rsa_key $tmp_alt_key
 
-            try {
+            with_cleanup {
                 start_server [list overrides [list tls-cert-file $tmp_crt tls-key-file $tmp_key \
                                                   tls-alt-cert-file $tmp_alt_crt tls-alt-key-file $tmp_alt_key \
                                                   tls-auto-reload-interval 1]] {
@@ -278,7 +278,7 @@ start_server {tags {"tls"}} {
                     assert_equal $before_alt [getInfoProperty $info tls_server_cert_serial]
                     assert_equal $before_primary [getInfoProperty $info tls_server_alt_cert_serial]
                 }
-            } finally {
+            } {
                 file delete -force $tmp_crt $tmp_key $tmp_alt_crt $tmp_alt_key
             }
         }
@@ -290,14 +290,14 @@ start_server {tags {"tls"}} {
             set orig_server_alt_crt [lindex [r config get tls-alt-cert-file] 1]
             set orig_server_alt_key [lindex [r config get tls-alt-key-file] 1]
 
-            try {
+            with_cleanup {
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file "" tls-alt-key-file ""
 
                 catch {r CONFIG SET tls-alt-cert-file $orig_server_crt} e
                 assert_match {*related to argument 'tls-alt-cert-file'*} $e
                 catch {r CONFIG SET tls-alt-key-file $orig_server_key} e
                 assert_match {*related to argument 'tls-alt-key-file'*} $e
-            } finally {
+            } {
                 #cleanup
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file $orig_server_alt_crt tls-alt-key-file $orig_server_alt_key
             }
@@ -310,10 +310,10 @@ start_server {tags {"tls"}} {
             set orig_server_alt_crt [lindex [r config get tls-alt-cert-file] 1]
             set orig_server_alt_key [lindex [r config get tls-alt-key-file] 1]
 
-            try {
+            with_cleanup {
                 catch {r CONFIG SET tls-alt-cert-file $orig_server_crt tls-alt-key-file $orig_server_key} e
                 assert_match {*Unable to update TLS configuration*} $e
-            } finally {
+            } {
                 #cleanup
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file $orig_server_alt_crt tls-alt-key-file $orig_server_alt_key
             }
@@ -335,7 +335,7 @@ start_server {tags {"tls"}} {
             set valkey_ec_pw_crt [format "%s/tests/tls/valkey-ec-pw.crt" [pwd]]
             set valkey_ec_pw_key [format "%s/tests/tls/valkey-ec-pw.key" [pwd]]
 
-            try {
+            with_cleanup {
                 r CONFIG SET tls-cert-file $valkey_ec_crt tls-key-file $valkey_ec_key tls-alt-cert-file $valkey_crt tls-alt-key-file $valkey_key
                 set s [valkey_client]
                 assert_equal "PONG" [$s PING]
@@ -346,7 +346,7 @@ start_server {tags {"tls"}} {
                 assert_match {*Unable to update TLS configuration*} $e
                 set logs [exec tail -n 100 < [srv 0 stdout]]
                 assert_match {*Primary and alternate certificates must use different key algorithms*Primary and alternate certificates must use different key algorithms*} $logs
-            } finally {
+            } {
                 #cleanup
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file $orig_server_alt_crt tls-alt-key-file $orig_server_alt_key tls-key-file-pass ""
             }
@@ -368,14 +368,14 @@ start_server {tags {"tls"}} {
             set valkey_ec_pw_crt [format "%s/tests/tls/valkey-ec-pw.crt" [pwd]]
             set valkey_ec_pw_key [format "%s/tests/tls/valkey-ec-pw.key" [pwd]]
 
-            try {
+            with_cleanup {
                 r CONFIG SET tls-cert-file $valkey_ec_pw_crt tls-key-file $valkey_ec_pw_key tls-alt-cert-file $valkey_crt tls-alt-key-file $valkey_key tls-key-file-pass asdf tls-alt-key-file-pass 1234
                 set s [valkey_client]
                 assert_equal "PONG" [$s PING]
                 $s close
                 r CONFIG SET tls-cert-file $valkey_ec_pw_crt tls-key-file $valkey_ec_pw_key tls-alt-cert-file $valkey_pw_crt tls-alt-key-file $valkey_pw_key
                 r CONFIG SET tls-cert-file $valkey_ec_crt tls-key-file $valkey_ec_key tls-alt-cert-file $valkey_pw_crt tls-alt-key-file $valkey_pw_key
-            } finally {
+            } {
                 #cleanup
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file $orig_server_alt_crt tls-alt-key-file $orig_server_alt_key tls-key-file-pass "" tls-alt-key-file-pass ""
             }
@@ -548,7 +548,7 @@ start_server {tags {"tls"}} {
             file copy -force $valkey_alt_key $temp_alt_key
 
             # Ensure cleanup happens even if test fails
-            try {
+            with_cleanup {
                 # Update server to use temporary certificate files
                 r CONFIG SET tls-cert-file $temp_crt tls-key-file $temp_key tls-alt-cert-file $temp_alt_crt tls-alt-key-file $temp_alt_key tls-alt-key-file-pass "asdf"
 
@@ -634,7 +634,7 @@ start_server {tags {"tls"}} {
                 set s [valkey_client]
                 assert_equal "PONG" [$s PING]
                 $s close
-            } finally {
+            } {
                 # Restore original configuration
                 r CONFIG SET tls-cert-file $orig_server_crt tls-key-file $orig_server_key tls-alt-cert-file $orig_server_alt_crt tls-alt-key-file $orig_server_alt_key tls-alt-key-file-pass $orig_server_key_pass
 
@@ -655,7 +655,7 @@ start_server {tags {"tls"}} {
             set temp_ca "$orig_ca.temp"
             file copy -force $orig_ca $temp_ca
 
-            try {
+            with_cleanup {
                 r CONFIG SET tls-ca-cert-file $temp_ca
                 r CONFIG SET tls-auto-reload-interval 1
                 after 1100
@@ -668,7 +668,7 @@ start_server {tags {"tls"}} {
                 close $fd
 
                 wait_for_log_messages 0 {"*TLS materials reloaded successfully*"} $loglines 150 100
-            } finally {
+            } {
                 r CONFIG SET tls-ca-cert-file $orig_ca tls-auto-reload-interval 0
                 file delete -force $temp_ca
             }
@@ -682,7 +682,7 @@ start_server {tags {"tls"}} {
             # Save original loglevel
             set orig_loglevel [lindex [r config get loglevel] 1]
 
-            try {
+            with_cleanup {
                 # Enable auto-reload with 1 second interval
                 r CONFIG SET loglevel debug
                 r CONFIG SET tls-auto-reload-interval 1
@@ -693,7 +693,7 @@ start_server {tags {"tls"}} {
                 # Wait for at least one reload check cycle
                 # Use generous timeout for slow/busy CI systems
                 wait_for_log_messages 0 {"*materials unchanged*"} 0 150 100
-            } finally {
+            } {
                 # Disable auto-reload and restore loglevel
                 r CONFIG SET tls-auto-reload-interval 0 loglevel $orig_loglevel
             }
@@ -704,7 +704,7 @@ start_server {tags {"tls"}} {
                 # Auto-reload requires built-in TLS
                 skip "Not supported with TLS built as a module"
             }
-            try {
+            with_cleanup {
                 # Valid intervals
                 r CONFIG SET tls-auto-reload-interval 0
                 r CONFIG SET tls-auto-reload-interval 5
@@ -713,7 +713,7 @@ start_server {tags {"tls"}} {
                 # Invalid intervals should fail
                 catch {r CONFIG SET tls-auto-reload-interval -1} e
                 assert_match {*ERR CONFIG SET failed*} $e
-            } finally {
+            } {
                 # Reset to disabled
                 r CONFIG SET tls-auto-reload-interval 0
             }
@@ -735,7 +735,7 @@ start_server {tags {"tls"}} {
                 close $fd
 
                 # Ensure cleanup happens even if test fails
-                try {
+                with_cleanup {
                     # Enable auto-reload with 1 second interval
                     r CONFIG SET tls-auto-reload-interval 1
 
@@ -746,7 +746,7 @@ start_server {tags {"tls"}} {
                     set s [valkey_client]
                     assert_equal "PONG" [$s PING]
                     $s close
-                } finally {
+                } {
                     # Disable auto-reload
                     r CONFIG SET tls-auto-reload-interval 0
 
