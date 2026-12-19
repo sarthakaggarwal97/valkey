@@ -215,9 +215,9 @@ proc cluster_allocate_replicas {masters replicas} {
 proc no_replica_allocation {primaries replicas} {}
 
 # Make node 0 meet the nodes it does not know and return how many those are.
-# A handshake that does not complete within the handshake timeout is dropped
-# and the node is forgotten, so a node may need to be met more than once. No
-# MEET is sent while node 0 still has a handshake in progress.
+# A handshake that times out is dropped and the node is forgotten, so a node
+# may need to be met more than once. A node in handshake is listed under a
+# random ID and looks unknown too, so no MEET is sent while node 0 has one.
 proc cluster_meet_unknown_nodes {node_count} {
     set port_field port
     if {$::tls} {
