@@ -1174,6 +1174,22 @@ proc wait_for_blocked_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     }
 }
 
+# Call once client 'id' is blocked with 'timeout' milliseconds. Blocks the
+# deferring client 'rd' with the same timeout, so it cannot time out before the
+# deadline client 'id' has now, with a CLIENT UNBLOCK for 'id' queued behind it.
+proc watch_blocked_client_deadline {rd id timeout} {
+    $rd xread block $timeout streams blocked_client_deadline_watch $
+    $rd client unblock $id
+}
+
+# Assert that the client watched through 'rd' had already timed out when 'rd'
+# did. Unlike the time its reply takes to arrive, this does not depend on how
+# late the server notices a timeout.
+proc assert_blocked_client_deadline_kept {rd} {
+    assert_equal {} [$rd read]
+    assert_equal 0 [$rd read] "the client was still blocked after its original deadline"
+}
+
 proc wait_for_watched_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     wait_for_condition $maxtries $delay  {
         [s $idx watching_clients] == $count
