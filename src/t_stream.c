@@ -2434,6 +2434,14 @@ void xreadCommand(client *c) {
                                  "XREADGROUP. You called XREAD instead.");
                 return;
             }
+            /* The key specification of XREADGROUP searches for STREAMS after
+             * the group and consumer names, which are free-form, so GROUP is
+             * accepted only once, as the first argument. */
+            if (i != 1) {
+                addReplyError(c, "The GROUP option must be given once, as the "
+                                 "first argument of XREADGROUP");
+                return;
+            }
             groupname = c->argv[i + 1];
             consumername = c->argv[i + 2];
             i += 2;

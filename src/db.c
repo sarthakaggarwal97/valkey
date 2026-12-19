@@ -3069,11 +3069,7 @@ int georadiusGetKeys(struct serverCommand *cmd, robj **argv, int argc, getKeysRe
 /* XREAD [BLOCK <milliseconds>] [COUNT <count>] [GROUP <groupname> <ttl>]
  *       STREAMS key_1 key_2 ... key_N ID_1 ID_2 ... ID_N
  *
- * XREADGROUP accepts its options in any order, so the group or the consumer
- * name can be the first "STREAMS" argument that its keyword key-spec finds.
- * That key-spec is therefore marked INCOMPLETE, which makes this helper the
- * one used for ACL key extraction too. As a result it must report the flags
- * of the key-specs: the streams are read-only access. */
+ * This command has a fully defined keyspec, so returning flags isn't needed. */
 int xreadGetKeys(struct serverCommand *cmd, robj **argv, int argc, getKeysResult *result) {
     int i, num = 0;
     keyReference *keys;
@@ -3114,7 +3110,7 @@ int xreadGetKeys(struct serverCommand *cmd, robj **argv, int argc, getKeysResult
     keys = getKeysPrepareResult(result, num);
     for (i = streams_pos + 1; i < argc - num; i++) {
         keys[i - streams_pos - 1].pos = i;
-        keys[i - streams_pos - 1].flags = CMD_KEY_RO | CMD_KEY_ACCESS;
+        keys[i - streams_pos - 1].flags = 0;
     }
     result->numkeys = num;
     return num;
