@@ -7273,12 +7273,6 @@ int postponeClientRead(client *c) {
 int processClientIOReadsDone(client *c) {
     serverAssert(c->io_read_state == CLIENT_COMPLETED_IO);
 
-    if (ProcessingEventsWhileBlocked) {
-        /* When ProcessingEventsWhileBlocked we may call processIOThreadsReadDone recursively.
-         * In this case, there may be some clients left in the batch waiting to be processed. */
-        processClientsCommandsBatch();
-    }
-
     c->flag.pending_read = 0;
     c->io_read_state = CLIENT_IDLE;
 

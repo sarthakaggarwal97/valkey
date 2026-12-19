@@ -276,3 +276,55 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {config "minimal.conf" tags {"scripting" "external:skip" "network"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 100}} {
+    test {Commands read in the same batch as a busy script get BUSY} {
+        set server_pid [s process_id]
+
+        set lister [valkey_deferring_client]
+        set leading {}
+        for {set i 0} {$i < 11} {incr i} {
+            lappend leading [valkey_deferring_client]
+        }
+        set script [valkey_deferring_client]
+        set trailing {}
+        for {set i 0} {$i < 3} {incr i} {
+            lappend trailing [valkey_deferring_client]
+        }
+
+        # Suspend the server so that its single IO thread gets all the reads in
+        # the order sent. CLIENT LIST waits for them to finish, so the main
+        # thread then takes the script and the pings behind it in one batch.
+        pause_process $server_pid
+        $lister client list
+        # These keep the IO thread busy until the main thread runs CLIENT LIST.
+        foreach rd $leading {
+            $rd ping
+        }
+        $script eval {while true do end} 0
+        foreach rd $trailing {
+            $rd ping
+        }
+        resume_process $server_pid
+
+        # The last of these replies is written right before the script starts,
+        # so SCRIPT KILL cannot reach the server ahead of the script.
+        assert_match {*cmd=client|list*} [$lister read]
+        foreach rd $leading {
+            assert_equal {PONG} [$rd read]
+        }
+
+        assert_equal {OK} [r script kill]
+        assert_error {*killed by user*} {$script read}
+
+        # A ping that waited for the script to return would get PONG.
+        foreach rd $trailing {
+            assert_error {BUSY*} {$rd read}
+        }
+
+        foreach rd [list $lister $script {*}$leading {*}$trailing] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}

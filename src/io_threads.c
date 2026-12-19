@@ -1340,16 +1340,25 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Writes first: a read job may run a command that yields to the event loop (a busy script,
+     * for example), and a client is not read from until its completed write is handled. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
+
+extern int ProcessingEventsWhileBlocked;
 
 /* Process completed IO jobs from worker threads back onto the main thread.
  * Drains the high-priority outbox first to guarantee control-plane responsiveness,
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    /* A command of the batch being processed may have yielded to the event loop (a busy
+     * script, for example). Serve the clients left in that batch now, even with no pending
+     * response, or they wait for that command to return. */
+    if (ProcessingEventsWhileBlocked) processClientsCommandsBatch();
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;
