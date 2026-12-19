@@ -25,6 +25,11 @@ test "Shutdown cleans up IO threads with pipelined commands" {
         assert_equal 3 [count_log_message 0 "IO thread.*terminated"]
         assert_equal 0 [count_log_message 0 "BUG REPORT START"]
         $rd close
+
+        # The log line is written before the server exits. Wait for it to be
+        # gone, so that kill_server does not signal it while it runs its
+        # exit-time leak check.
+        wait_for_process_exit $server_pid
     }
 } {} {external:skip}
 
