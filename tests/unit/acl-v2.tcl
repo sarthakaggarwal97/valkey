@@ -586,6 +586,43 @@ start_server {tags {"acl external:skip"}} {
         r del geo:src scratch:ok protected:dst
     }
 
+    test {XREADGROUP with options before GROUP checks the stream key permissions} {
+        # COUNT, BLOCK and NOACK are accepted before GROUP, and the group and
+        # the consumer are free-form names. Whatever they are called, the keys
+        # the ACL checks must be the ones that follow the STREAMS option.
+        r ACL setuser xreadgroup-dryrun +xreadgroup ~stream*
+        test_defer {r ACL deluser xreadgroup-dryrun}
+
+        # A stream the user was granted is allowed in any option order.
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP grp consumer COUNT 10 STREAMS stream:ok >]
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 10 GROUP grp consumer STREAMS stream:ok >]
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 10 GROUP grp streams streams stream:ok >]
+
+        # 'protected:*' is not granted to this user, so it is denied on that key.
+        assert_match {*has no permissions to access the 'protected:orders' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP grp consumer COUNT 10 STREAMS protected:orders >]
+        assert_match {*has no permissions to access the 'protected:orders' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 10 GROUP grp streams streams protected:orders >]
+        assert_match {*has no permissions to access the 'protected:orders' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP NOACK GROUP grp streams streams protected:orders >]
+    }
+
+    test {XREADGROUP checks every stream key with the flags of its key spec} {
+        # The stream keys are found by parsing the options, and each of them
+        # is checked with the access the key spec declares: a pattern that
+        # grants no read permission does not allow reading the stream.
+        r ACL setuser xreadgroup-flags +xreadgroup %W~write* %RW~rw*
+        test_defer {r ACL deluser xreadgroup-flags}
+
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-flags XREADGROUP GROUP grp consumer STREAMS rw >]
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-flags XREADGROUP NOACK GROUP grp streams STREAMS rw1 rw2 > >]
+
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-flags XREADGROUP GROUP grp consumer STREAMS write >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-flags XREADGROUP NOACK GROUP grp streams STREAMS rw write > >]
+    }
+
     # Existence test commands are not marked as access since they are the result
     # of a lot of write commands. We therefore make the claim they can be executed
     # when either READ or WRITE flags are provided.
