@@ -1130,7 +1130,7 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
-    test {CLIENT TRACKING REDIRECT does not deliver invalidations to a client of another user} {
+    test {CLIENT TRACKING REDIRECT does not bypass the channel permissions of another user} {
         r ACL SETUSER tracking-user on nopass resetchannels ~tracked:* -@all +client|tracking +get
         r ACL SETUSER subscriber-user on nopass resetchannels &news -@all +client|id +subscribe +ping
         test_defer {r ACL DELUSER tracking-user subscriber-user}
@@ -1146,13 +1146,11 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {subscribe news 1} [$rd_subscriber read]
 
         # A client of another user tracks a key and names the subscriber as
-        # its redirection target. The user may enable tracking, so an error
-        # here can only be a refusal of the target, which is fine as well.
+        # its redirection target.
         set tracker [valkey_client]
         test_defer [list $tracker close]
         assert_equal OK [$tracker AUTH tracking-user ""]
-        assert_equal OK [$tracker CLIENT TRACKING on]
-        catch {$tracker CLIENT TRACKING on REDIRECT $subscriber_id}
+        assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $subscriber_id]
         $tracker GET tracked:key
 
         # An invalidation is queued while SET runs, so it would come before
@@ -1163,35 +1161,38 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {pong {}} [$rd_subscriber read]
     }
 
-    test {CLIENT TRACKING REDIRECT to a client of another user is refused} {
-        r ACL SETUSER redir-user on nopass -@all +client|tracking +client|getredir +client|id
-        test_defer {r ACL DELUSER redir-user}
+    test {CLIENT TRACKING REDIRECT to a client of another user delivers invalidations} {
+        r ACL SETUSER tracking-user on nopass resetchannels ~tracked:* -@all +client|tracking +get
+        r ACL SETUSER subscriber-user on nopass resetchannels &__redis__:invalidate -@all +client|id +subscribe +ping
+        test_defer {r ACL DELUSER tracking-user subscriber-user}
 
-        # A client of the default user.
-        set rd_target [valkey_deferring_client]
-        test_defer [list $rd_target close]
-        $rd_target CLIENT ID
-        set target_id [$rd_target read]
+        # A RESP2 subscriber of the invalidation channel.
+        set rd_subscriber [valkey_deferring_client]
+        test_defer [list $rd_subscriber close]
+        $rd_subscriber AUTH subscriber-user ""
+        assert_equal OK [$rd_subscriber read]
+        $rd_subscriber CLIENT ID
+        set subscriber_id [$rd_subscriber read]
+        $rd_subscriber SUBSCRIBE __redis__:invalidate
+        assert_equal {subscribe __redis__:invalidate 1} [$rd_subscriber read]
 
         set tracker [valkey_client]
         test_defer [list $tracker close]
-        assert_equal OK [$tracker AUTH redir-user ""]
-        assert_error {ERR *belongs to a different user*} {$tracker CLIENT TRACKING on REDIRECT $target_id}
-        assert_equal -1 [$tracker CLIENT GETREDIR]
+        assert_equal OK [$tracker AUTH tracking-user ""]
+        assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $subscriber_id]
+        $tracker GET tracked:key
 
-        # A client of the same user is accepted.
-        set rd_same_user [valkey_deferring_client]
-        test_defer [list $rd_same_user close]
-        $rd_same_user AUTH redir-user ""
-        assert_equal OK [$rd_same_user read]
-        $rd_same_user CLIENT ID
-        set same_user_id [$rd_same_user read]
-        assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $same_user_id]
-        assert_equal $same_user_id [$tracker CLIENT GETREDIR]
+        # The invalidation is queued while SET runs, so it comes before the
+        # PING reply.
+        test_defer {r DEL tracked:key}
+        r SET tracked:key 1
+        $rd_subscriber PING
+        assert_equal {message __redis__:invalidate tracked:key} [$rd_subscriber read]
+        assert_equal {pong {}} [$rd_subscriber read]
     }
 
-    test {Tracking redirection is broken when the target authenticates as another user} {
-        r ACL SETUSER redir-user on nopass allchannels -@all +subscribe +ping
+    test {Tracking redirection is broken when the target user has no access to the invalidation channel} {
+        r ACL SETUSER redir-user on nopass resetchannels &news -@all +subscribe +ping
         test_defer {r ACL DELUSER redir-user}
 
         set rd_target [valkey_deferring_client]
@@ -1199,16 +1200,17 @@ start_server {tags {"tracking network logreqres:skip"}} {
         $rd_target CLIENT ID
         set target_id [$rd_target read]
 
-        # The redirection is accepted while both clients are of the same user.
         set tracker [valkey_client]
         test_defer [list $tracker close]
         $tracker HELLO 3
         assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $target_id]
 
+        # The target becomes a client of another user after the redirection
+        # is set up.
         $rd_target AUTH redir-user ""
         assert_equal OK [$rd_target read]
-        $rd_target SUBSCRIBE __redis__:invalidate
-        assert_equal {subscribe __redis__:invalidate 1} [$rd_target read]
+        $rd_target SUBSCRIBE news
+        assert_equal {subscribe news 1} [$rd_target read]
 
         test_defer {r DEL tracked:key}
         $tracker GET tracked:key

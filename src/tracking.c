@@ -270,6 +270,15 @@ void trackingRememberKeys(client *tracking, client *executing) {
  * like a reply, see replyBlockingHoldPush(). */
 static long long tracking_push_hold_offset = -1;
 
+/* Return 1 if the invalidation messages of the client 'c' can be written to
+ * 'redir', the client it redirects them to. A RESP2 client in Pub/Sub mode
+ * gets them as messages in the __redis__:invalidate channel, so a client of
+ * another user gets them only if its user can access that channel. */
+static int trackingRedirectionAllowed(client *c, client *redir) {
+    if (redir->user == c->user || redir->resp > 2 || !redir->flag.pubsub) return 1;
+    return ACLUserCheckChannelPerm(redir->user, objectGetVal(TrackingChannelName), 0) == ACL_OK;
+}
+
 /* Given a key name, this function sends an invalidation message in the
  * proper channel (depending on RESP version: PubSub or Push message) and
  * to the proper client (in case of redirection), in the context of the
@@ -289,14 +298,13 @@ void sendTrackingMessage(client *c, char *keyname, size_t keylen, int proto) {
     int using_redirection = 0;
     if (c->pubsub_data->client_tracking_redirection) {
         client *redir = lookupClientByID(c->pubsub_data->client_tracking_redirection);
-        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap || redir->user != c->user) {
+        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap ||
+            !trackingRedirectionAllowed(c, redir)) {
             c->flag.tracking_broken_redir = 1;
             /* We need to signal to the original connection that we
              * are unable to send invalidation messages to the redirected
              * connection, because the client no longer exist, or because
-             * it is a client of a different user: either client may have
-             * authenticated as another user after the redirection was
-             * accepted. */
+             * its user has no access to the channel they are sent in. */
             if (c->resp > 2) {
                 addReplyPushLen(c, 2);
                 addReplyBulkCBuffer(c, "tracking-redir-broken", 21);
