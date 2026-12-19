@@ -3514,6 +3514,17 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
+# Crashes the server and restarts it. A panic that exits stands in for kill -9,
+# which leaves no valgrind leak summary: nothing is flushed either way. The
+# crash log is off: its stack trace signal would end a DEBUG aof-flush-sleep.
+proc rb_crash_and_restart {} {
+    r config set use-exit-on-panic yes
+    r config set crash-log-enabled no
+    catch {r debug panic}
+    wait_for_process_exit [srv 0 pid]
+    restart_server 0 true false
+}
+
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
     foreach cmd {bgrewriteaof {config set appendonly no}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
@@ -3559,13 +3570,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             }
             $w close
             # Crash, then start again from the files on disk.
-            catch {exec kill -9 [srv 0 pid]}
-            wait_for_condition 100 50 {
-                ![process_is_alive [srv 0 pid]]
-            } else {
-                fail "the server did not die"
-            }
-            restart_server 0 true false
+            rb_crash_and_restart
             foreach key $acked {
                 assert_equal v [r get $key]
             }
@@ -3603,13 +3608,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
-        restart_server 0 true false
+        rb_crash_and_restart
         assert_equal 1 [r exists sst:dst]
     }
 }
