@@ -55,7 +55,9 @@ robj *TrackingChannelName;
  * represents the list of keys modified, and the list of clients that need
  * to be notified, for a given prefix. */
 typedef struct bcastState {
-    rax *keys;    /* Keys modified in the current event loop cycle. */
+    rax *keys;    /* Keys modified in the current event loop cycle: a radix
+                     tree of keys for each database ID, since a client is only
+                     notified about the databases its user can access. */
     rax *clients; /* Clients subscribed to the notification events for this
                      prefix. */
 } bcastState;
@@ -83,7 +85,7 @@ void disableTracking(client *c) {
              * table. */
             if (raxSize(bs->clients) == 0) {
                 raxFree(bs->clients);
-                raxFree(bs->keys);
+                freeTrackingRadixTree(bs->keys);
                 zfree(bs);
                 raxRemove(PrefixTable, ri.key, ri.key_len, NULL);
             }
@@ -345,6 +347,7 @@ void sendTrackingMessage(client *c, char *keyname, size_t keylen, int proto) {
 
 typedef struct rememberKeyContext {
     client *c;
+    int dbid;
     char *keyname;
     size_t keylen;
 } rememberKeyContext;
@@ -353,11 +356,20 @@ static int trackingRememberKeyForPrefix(size_t prefix_len, void *data, void *con
     rememberKeyContext *ctx = context;
     bcastState *bs = data;
     raxTryInsert(PrefixesToBroadcast, (unsigned char *)ctx->keyname, prefix_len, NULL, NULL);
+    /* The key goes with the keys modified in the same database. */
+    void *result;
+    rax *keys;
+    if (raxFind(bs->keys, (unsigned char *)&ctx->dbid, sizeof(ctx->dbid), &result)) {
+        keys = result;
+    } else {
+        keys = raxNew();
+        raxInsert(bs->keys, (unsigned char *)&ctx->dbid, sizeof(ctx->dbid), keys, NULL);
+    }
     /* We insert the client pointer as associated value in the radix
      * tree. This way we know who was the client that did the last
      * change to the key, and can avoid sending the notification in the
      * case the client is in NOLOOP mode. */
-    raxInsert(bs->keys, (unsigned char *)ctx->keyname, ctx->keylen, ctx->c, NULL);
+    raxInsert(keys, (unsigned char *)ctx->keyname, ctx->keylen, ctx->c, NULL);
     return 1;
 }
 
@@ -367,8 +379,8 @@ static int trackingRememberKeyForPrefix(size_t prefix_len, void *data, void *con
  * matches one or more prefixes in the prefix table. Later when we
  * return to the event loop, we'll send invalidation messages to the
  * clients subscribed to each prefix. */
-void trackingRememberKeyToBroadcast(client *c, char *keyname, size_t keylen) {
-    rememberKeyContext ctx = {c, keyname, keylen};
+void trackingRememberKeyToBroadcast(client *c, int dbid, char *keyname, size_t keylen) {
+    rememberKeyContext ctx = {c, dbid, keyname, keylen};
     raxForEachPrefix(PrefixTable, (unsigned char *)keyname, keylen, trackingRememberKeyForPrefix, &ctx);
 }
 
@@ -381,6 +393,9 @@ void trackingRememberKeyToBroadcast(client *c, char *keyname, size_t keylen) {
  * context of a client modifying the database (for instance when we delete a
  * key because of expire).
  *
+ * 'dbid' is the ID of the database the key was modified in. It is only used
+ * to schedule the key for broadcasting.
+ *
  * The last argument 'bcast' tells the function if it should also schedule
  * the key for broadcasting to clients in BCAST mode. This is the case when
  * the function is called from the server core once a key is modified, however
@@ -388,13 +403,13 @@ void trackingRememberKeyToBroadcast(client *c, char *keyname, size_t keylen) {
  * of memory pressure: in that case the key didn't really change, so we want
  * just to notify the clients that are in the table for this key, that would
  * otherwise miss the fact we are no longer tracking the key for them. */
-void trackingInvalidateKey(client *c, robj *keyobj, int bcast) {
+void trackingInvalidateKey(client *c, int dbid, robj *keyobj, int bcast) {
     if (TrackingTable == NULL) return;
 
     unsigned char *key = (unsigned char *)objectGetVal(keyobj);
     size_t keylen = sdslen(objectGetVal(keyobj));
 
-    if (bcast && raxSize(PrefixTable) > 0) trackingRememberKeyToBroadcast(c, (char *)key, keylen);
+    if (bcast && raxSize(PrefixTable) > 0) trackingRememberKeyToBroadcast(c, dbid, (char *)key, keylen);
 
     void *result;
     if (!raxFind(TrackingTable, key, keylen, &result)) return;
@@ -530,9 +545,9 @@ void trackingInvalidateKeysOnFlush(int async) {
  * and neither is sent before the write is durable. The offset is not known
  * until the execution unit has propagated, so they are held at the
  * placeholder, which the end of the unit stamps. */
-void trackingInvalidateKeyHeld(client *c, robj *keyobj) {
+void trackingInvalidateKeyHeld(client *c, int dbid, robj *keyobj) {
     tracking_push_hold_offset = LLONG_MAX;
-    trackingInvalidateKey(c, keyobj, 1);
+    trackingInvalidateKey(c, dbid, keyobj, 1);
     tracking_push_hold_offset = -1;
 }
 
@@ -582,7 +597,7 @@ void trackingLimitUsedSlots(void) {
         raxRandomWalk(&ri, 0);
         if (raxEOF(&ri)) break;
         robj *keyobj = createStringObject((char *)ri.key, ri.key_len);
-        trackingInvalidateKey(NULL, keyobj, 0);
+        trackingInvalidateKey(NULL, -1, keyobj, 0);
         decrRefCount(keyobj);
         if (raxSize(TrackingTable) <= max_keys) {
             timeout_counter = 0;
@@ -846,7 +861,7 @@ sds trackingBuildBroadcastReply(client *c, rax *keys) {
  * keys that were modified about each prefix, and will send the
  * notifications to each client in each prefix. */
 void trackingBroadcastInvalidationMessages(void) {
-    raxIterator ri, ri2;
+    raxIterator ri, ri2, dbi;
 
     /* Return ASAP if there is nothing to do here. */
     if (TrackingTable == NULL || raxSize(PrefixesToBroadcast) == 0) return;
@@ -866,10 +881,17 @@ void trackingBroadcastInvalidationMessages(void) {
         if (!raxFind(PrefixTable, ri.key, ri.key_len, &result)) continue;
         bcastState *bs = result;
 
-        if (raxSize(bs->keys)) {
+        /* For each database with keys modified about this prefix... */
+        raxStart(&dbi, bs->keys);
+        raxSeek(&dbi, "^", NULL, 0);
+        while (raxNext(&dbi)) {
+            int dbid;
+            memcpy(&dbid, dbi.key, sizeof(dbid));
+            rax *keys = dbi.data;
+
             /* Generate the common protocol for all the clients that are
              * not using the NOLOOP option. */
-            sds proto = trackingBuildBroadcastReply(NULL, bs->keys);
+            sds proto = trackingBuildBroadcastReply(NULL, keys);
 
             /* Send this array of keys to every client in the list. */
             raxStart(&ri2, bs->clients);
@@ -877,18 +899,20 @@ void trackingBroadcastInvalidationMessages(void) {
             while (raxNext(&ri2)) {
                 client *c;
                 memcpy(&c, ri2.key, sizeof(c));
-                /* The keys can be of any database, so they are sent only
-                 * while the user of the client is allowed to enable the BCAST
-                 * mode. A client that lost the permission is closed, as a
+                /* The keys are sent only while the user of the client can
+                 * track the prefix in their database. A client that can no
+                 * longer track the prefix in any database is closed, as a
                  * client left tracking would trust a cache that is no longer
                  * invalidated. */
-                if (ACLCheckBcastTrackingPerm(c) != ACL_OK) {
+                int perm = ACLCheckBcastTrackingPerm(c, (char *)ri.key, ri.key_len, dbid);
+                if (perm == ACL_DENIED_DB) continue;
+                if (perm != ACL_OK) {
                     freeClientAsync(c);
                     continue;
                 }
                 if (c->flag.tracking_noloop) {
                     /* This client may have certain keys excluded. */
-                    sds adhoc = trackingBuildBroadcastReply(c, bs->keys);
+                    sds adhoc = trackingBuildBroadcastReply(c, keys);
                     if (adhoc) {
                         sendTrackingMessage(c, adhoc, sdslen(adhoc), 1);
                         sdsfree(adhoc);
@@ -898,13 +922,14 @@ void trackingBroadcastInvalidationMessages(void) {
                 }
             }
             raxStop(&ri2);
-
-            /* Clean up: we can remove everything from this state, because we
-             * want to only track the new keys that will be accumulated starting
-             * from now. */
             sdsfree(proto);
         }
-        raxFree(bs->keys);
+        raxStop(&dbi);
+
+        /* Clean up: we can remove everything from this state, because we
+         * want to only track the new keys that will be accumulated starting
+         * from now. */
+        freeTrackingRadixTree(bs->keys);
         bs->keys = raxNew();
     }
     raxStop(&ri);

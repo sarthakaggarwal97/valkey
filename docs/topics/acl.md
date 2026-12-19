@@ -598,15 +598,19 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
-* [`CLIENT TRACKING`](../commands/client-tracking.md) - when tracking is
-  enabled with the `BCAST` option, since invalidation messages then name the
-  keys modified in any database. A connection already tracking in this mode
-  is disconnected, before it is sent another invalidation message, once its
-  user is no longer allowed to enable it.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in
 [`ACL LOG`](../commands/acl-log.md) with the reason `database`.
+
+[`CLIENT TRACKING`](../commands/client-tracking.md) with the `BCAST` option
+tracks keys of every database, but does not require `alldbs`. It requires read
+access to the keys starting with each of its prefixes, see
+[key permissions](#key-permissions), and its invalidation messages name the
+keys modified in a database only for the connections whose user has that
+access in that database. A connection already tracking in this mode is
+disconnected, instead of being sent the invalidation message of a prefix, once
+its user can no longer track that prefix in any database.
 
 ### Connection establishment
 

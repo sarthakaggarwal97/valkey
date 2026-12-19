@@ -803,7 +803,7 @@ void signalModifiedKey(client *c, serverDb *db, robj *key) {
     if (replyBlockingSignalModifiedKey(c, db, key)) {
         return;
     }
-    trackingInvalidateKey(c, key, 1);
+    trackingInvalidateKey(c, db->id, key, 1);
 }
 
 void signalFlushedDb(int dbid, int async) {

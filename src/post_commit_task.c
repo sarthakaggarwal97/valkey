@@ -160,7 +160,7 @@ bool replyBlockingSignalModifiedKey(struct client *c, struct serverDb *db, struc
 
     /* Write the invalidation messages now, as stock does, but hold them in
      * each receiving client's output at this write's offset, like a reply. */
-    trackingInvalidateKeyHeld(c, key);
+    trackingInvalidateKeyHeld(c, db->id, key);
     return true;
 }
 
