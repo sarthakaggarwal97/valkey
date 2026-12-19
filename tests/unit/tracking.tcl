@@ -1130,6 +1130,78 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
+    test {CLIENT TRACKING REDIRECT to a client of another user delivers no invalidation} {
+        r ACL SETUSER tracker on nopass resetchannels ~tracker:* +client|tracking +get +set
+        r ACL SETUSER subscriber on nopass resetchannels &subscriber:* +subscribe +ping
+        test_defer {r ACL DELUSER tracker subscriber}
+
+        set rd_subscriber [valkey_deferring_client]
+        test_defer [list $rd_subscriber close]
+        $rd_subscriber client id
+        set subscriber_id [$rd_subscriber read]
+        $rd_subscriber auth subscriber pass
+        assert_equal {OK} [$rd_subscriber read]
+        $rd_subscriber subscribe subscriber:channel
+        assert_equal {subscribe subscriber:channel 1} [$rd_subscriber read]
+
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        assert_equal {OK} [$tracker auth tracker pass]
+        # The redirection may be refused right away. Either way, nothing may
+        # reach the subscriber.
+        catch {$tracker client tracking on redirect $subscriber_id}
+        test_defer {r del tracker:key}
+        $tracker get tracker:key
+        $tracker set tracker:key 1
+
+        # The PING reply is the first thing the subscriber reads only if no
+        # invalidation message was sent to it.
+        $rd_subscriber ping
+        assert_equal {pong {}} [$rd_subscriber read]
+    }
+
+    test {CLIENT TRACKING REDIRECT to a client of another user is refused} {
+        r ACL SETUSER tracker on nopass +client|tracking +client|trackinginfo
+        test_defer {r ACL DELUSER tracker}
+
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        assert_equal {OK} [$tracker auth tracker pass]
+        assert_error "*belongs to a different user*" {$tracker client tracking on redirect [r client id]}
+        assert_equal {off} [dict get [$tracker client trackinginfo] flags]
+    }
+
+    test {CLIENT TRACKING REDIRECT is broken when the redirection client switches to another user} {
+        r ACL SETUSER subscriber on nopass +ping
+        test_defer {r ACL DELUSER subscriber}
+
+        set rd_redir [valkey_deferring_client]
+        test_defer [list $rd_redir close]
+        $rd_redir hello 3
+        $rd_redir read
+        $rd_redir client id
+        set rd_redir_id [$rd_redir read]
+
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        $tracker hello 3
+        assert_equal {OK} [$tracker client tracking on redirect $rd_redir_id]
+        test_defer {r del tracked:key}
+        $tracker get tracked:key
+
+        $rd_redir auth subscriber pass
+        assert_equal {OK} [$rd_redir read]
+
+        r set tracked:key 1
+        assert_equal "tracking-redir-broken $rd_redir_id" [$tracker read]
+        assert_equal {on broken_redirect} [dict get [$tracker client trackinginfo] flags]
+
+        # The PING reply is the first thing the redirection client reads only
+        # if no invalidation message was sent to it.
+        $rd_redir ping
+        assert_equal {PONG} [$rd_redir read]
+    }
+
     $rd_redirection close
     $rd_sg close
     $rd close
