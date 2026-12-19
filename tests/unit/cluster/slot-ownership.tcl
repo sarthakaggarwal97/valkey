@@ -153,3 +153,45 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot the owner claims again is not given to a node with a lower epoch" {
+        # Node 2 owns the slot, node 0 claims it with a lower epoch and node 1
+        # has to keep it bound to node 2.
+        set slot 16383
+        set owner_id [R 2 cluster myid]
+        set claimer_id [R 0 cluster myid]
+        assert_morethan [CI 2 cluster_my_epoch] [CI 0 cluster_my_epoch]
+        set owner_slots [dict get [cluster_get_node_by_id 1 $owner_id] slots]
+
+        # The owner stops claiming the slot. Node 1 keeps the slot bound to it
+        # and marks the slot as unclaimed, a state no command shows.
+        set loglines [count_log_lines -1]
+        assert_equal OK [R 2 cluster delslots $slot]
+        wait_for_log_messages -1 [list "*Mismatch in topology information for sender node $owner_id*"] $loglines 100 100
+
+        # The owner claims the slot again. Killing node 1's links with it
+        # discards any packet sent before that, and the inbound link is back
+        # once node 1 has read a packet that carries the claim.
+        assert_equal OK [R 2 cluster addslots $slot]
+        assert_equal OK [R 1 debug clusterlink kill all $owner_id]
+        wait_for_condition 100 100 {
+            [has_inbound_links_from 1 [list $owner_id]]
+        } else {
+            fail "Node 1 has no inbound link from the owner: [R 1 cluster links]"
+        }
+
+        # Pause the owner so that it cannot take the slot back in node 1's
+        # view, then let node 0 claim the slot.
+        pause_process [srv -2 pid]
+        set loglines [count_log_lines -1]
+        assert_equal OK [R 0 cluster setslot $slot node $claimer_id]
+        wait_for_log_messages -1 [list "*Mismatch in topology information for sender node $claimer_id*"] $loglines 100 100
+        assert_equal [dict get [cluster_get_node_by_id 1 $owner_id] slots] $owner_slots
+
+        # Node 0 gives the slot back when it hears from the owner.
+        resume_process [srv -2 pid]
+        wait_for_cluster_propagation
+        wait_for_cluster_state ok
+    }
+}

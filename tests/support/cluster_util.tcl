@@ -382,6 +382,20 @@ proc cluster_node_is_replica_of {instance_id replica_id primary_id} {
     expr {[cluster_has_flag $node slave] && [dict get $node slaveof] eq $primary_id}
 }
 
+# 1 if instance id has an inbound cluster link from every node in peer_ids.
+proc has_inbound_links_from {id peer_ids} {
+    set from {}
+    foreach l [R $id cluster links] {
+        if {[dict get $l direction] eq "from"} {
+            lappend from [dict get $l node]
+        }
+    }
+    foreach peer $peer_ids {
+        if {[lsearch -exact $from $peer] == -1} {return 0}
+    }
+    return 1
+}
+
 # Returns 1 if no node knows node_id, 0 if any node knows it.
 proc node_is_forgotten {node_id} {
     for {set j 0} {$j < [llength $::servers]} {incr j} {

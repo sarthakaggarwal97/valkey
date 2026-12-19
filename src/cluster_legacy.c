@@ -4302,6 +4302,21 @@ static int clusterReplicaChainReaches(clusterNode *node, clusterNode *target) {
     return 0;
 }
 
+/* Clear the owner_not_claiming_slot mark of every slot set in 'slots'. The
+ * caller passes the slots a node claims and that are all bound to that node,
+ * so a marked one among them is claimed by its owner again. */
+static void clusterClearOwnerNotClaimingSlots(const unsigned char *slots) {
+    unsigned char *marks = server.cluster->owner_not_claiming_slot;
+    for (size_t w = 0; w < CLUSTER_SLOT_WORDS; w++) {
+        uint64_t marked, claimed;
+        memcpy(&marked, marks + SLOT_WORD_OFFSET(w), sizeof(marked));
+        if (marked == 0) continue;
+        memcpy(&claimed, slots + SLOT_WORD_OFFSET(w), sizeof(claimed));
+        marked &= ~claimed;
+        memcpy(marks + SLOT_WORD_OFFSET(w), &marked, sizeof(marked));
+    }
+}
+
 /* When this function is called, there is a packet to process starting
  * at link->rcvbuf. Releasing the buffer is up to the caller, so this
  * function should just handle the higher level stuff of processing the
@@ -4927,6 +4942,11 @@ int clusterProcessPacket(clusterLink *link) {
                     }
                 }
             }
+        } else if (sender && sender_claims_to_be_primary) {
+            /* A slot the sender stopped claiming stays bound to it, so its new
+             * claim matches our view and is skipped above. Clear the mark, or
+             * any node could take the slot whatever its config epoch. */
+            clusterClearOwnerNotClaimingSlots(msg->myslots);
         }
 
         /* If our config epoch collides with the sender's try to fix

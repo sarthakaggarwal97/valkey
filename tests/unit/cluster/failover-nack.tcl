@@ -82,20 +82,6 @@ proc send_cluster_bus_packet {cport packet} {
     close $sock
 }
 
-# 1 if instance id has an inbound cluster link from every node in peer_ids.
-proc has_inbound_links_from {id peer_ids} {
-    set from {}
-    foreach l [R $id cluster links] {
-        if {[dict get $l direction] eq "from"} {
-            lappend from [dict get $l node]
-        }
-    }
-    foreach peer $peer_ids {
-        if {[lsearch -exact $from $peer] == -1} {return 0}
-    }
-    return 1
-}
-
 # Freeze the candidate's election so that the only NACKs it sees are the ones
 # we inject: the two voters drop FAILOVER_AUTH_REQUEST, the primary is paused,
 # and the candidate has broadcast a request that nobody answers. Returns
