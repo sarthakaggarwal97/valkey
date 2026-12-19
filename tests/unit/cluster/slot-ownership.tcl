@@ -153,3 +153,44 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot that its owner claims again is not taken by a claim with a lower epoch" {
+        set node0_id [R 0 cluster myid]
+        set node1_id [R 1 cluster myid]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and marks it as no longer claimed by its owner. No command shows
+        # that mark, so wait for node 2 to log the packet that sets it.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 cluster delslots 0] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims slot 0 again. Node 2 drops its links with node 0 to
+        # discard the packets sent without the slot, so the epoch bumped after
+        # that only reaches node 2 in a packet that claims the slot.
+        assert_equal [R 0 cluster addslots 0] "OK"
+        assert_equal [R 2 debug clusterlink kill all $node0_id] "OK"
+        assert_match "*BUMPED*" [R 0 cluster bumpepoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == [CI 0 cluster_my_epoch]
+        } else {
+            fail "Node 2 has node 0 at epoch [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch], not [CI 0 cluster_my_epoch]"
+        }
+        assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
+
+        # Node 1 claims slot 0 with a lower epoch. Node 0 is paused so that
+        # node 1 keeps the claim until node 2 has processed it.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 cluster setslot 0 node $node1_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+
+        # Node 1 gives the slot back when it hears from node 0.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+        wait_for_cluster_state ok
+    }
+}
