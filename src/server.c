@@ -535,6 +535,14 @@ const void *hashtableCommandGetOriginalName(const void *element) {
     return command->fullname;
 }
 
+/* Command names are sds strings, and their hash covers every byte. Compare
+ * the lengths too: strcasecmp() stops at the first NUL byte, so a name with
+ * more bytes after one would match the command named before it. */
+static int hashtableCommandKeyCompare(const void *key1, const void *key2) {
+    if (sdslen((sds)key1) != sdslen((sds)key2)) return 0;
+    return strcasecmp(key1, key2) == 0;
+}
+
 const void *hashtableSubcommandGetKey(const void *element) {
     struct serverCommand *command = (struct serverCommand *)element;
     return command->declared_name;
@@ -731,13 +739,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandKeyCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandKeyCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */

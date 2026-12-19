@@ -491,6 +491,26 @@ start_server {tags {"other"}} {
         assert_error {*unknown subcommand*} {r CONFIG GET_XX}
     }
 
+    test {Command name with a suffix after a NUL byte is an unknown command} {
+        # The command table hashes every byte of a name, so such a name finds
+        # the command spelled before the NUL byte only when both hash alike:
+        # about one name in 2^14. Send enough names for some of them to do so.
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd readraw 1
+        for {set i 0} {$i < 500000} {incr i 10000} {
+            set buf ""
+            for {set j $i} {$j < $i + 10000} {incr j} {
+                append buf [format_command "PING\x00[format %06d $j]"]
+            }
+            $rd write $buf
+            $rd flush
+            for {set j 0} {$j < 10000} {incr j} {
+                assert_match "-ERR unknown command*" [$rd read]
+            }
+        }
+    }
+
     test "DEBUG SLOTMIGRATION with missing arguments does not crash" {
         assert_error {ERR *} {r DEBUG SLOTMIGRATION}
         assert_error {ERR *} {r DEBUG SLOTMIGRATION PREVENT-PAUSE}
