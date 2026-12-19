@@ -139,6 +139,12 @@ start_server {tags {"acl external:skip"}} {
     }
 
     test {EXEC condition keys check permissions on the active database} {
+        # Back to the database every client starts on, for the tests that follow.
+        test_defer {
+            r select 9
+            $r2 auth default password
+            $r2 select 9
+        }
         r ACL SETUSER exec-db-selector-user on nopass (db=1 +@all ~*) (db=0 +@all ~public*)
         r select 0
         r set secret secret-value
@@ -170,7 +176,7 @@ start_server {tags {"acl external:skip"}} {
         assert_equal value [$r2 get exec-db1-key]
         $r2 del exec-db1-key
         $r2 auth default password
-        $r2 select 0
+        $r2 select 9
     }
 
     test {Test separate read and write permissions} {
@@ -729,6 +735,51 @@ start_server {tags {"acl external:skip"}} {
         $r3 close
         r ACL deluser test-sort-store
         r del allowed:src
+    }
+
+    test {Test XREADGROUP with options before GROUP and a consumer named STREAMS} {
+        # The consumer is named streams, a key the user may access, and the
+        # STREAMS keyword is spelled the same way, so the only reason to reject
+        # a command is the stream it reads.
+        test_defer {
+            r ACL deluser test-xreadgroup
+            r del allowed:orders forbidden:orders
+        }
+        r ACL setuser test-xreadgroup on nopass ~allowed:* ~streams +xreadgroup
+        foreach key {allowed:orders forbidden:orders} {
+            r xadd $key 1-1 field value
+            r xgroup create $key workers 0
+        }
+
+        # A dedicated client, because deleting the user kills it.
+        set r3 [valkey_client]
+        test_defer {$r3 close}
+        $r3 auth test-xreadgroup nopass
+
+        # An option ahead of GROUP is accepted, and a permitted stream is read.
+        assert_match "*1-1*field*value*" [$r3 xreadgroup count 10 group workers streams streams allowed:orders >]
+
+        # The documented argument order.
+        assert_error "*NOPERM*key*" {$r3 xreadgroup group workers streams count 10 streams forbidden:orders >}
+
+        # An option ahead of GROUP does not hide the stream that is read.
+        foreach option {{count 10} noack} {
+            assert_error "*NOPERM*key*" {$r3 xreadgroup {*}$option group workers streams streams forbidden:orders >}
+            assert_equal "User test-xreadgroup has no permissions to access the 'forbidden:orders' key" \
+                [r ACL DRYRUN test-xreadgroup XREADGROUP {*}$option GROUP workers streams streams forbidden:orders >]
+        }
+        assert_equal 0-0 [dict get [lindex [r xinfo groups forbidden:orders] 0] last-delivered-id]
+    }
+
+    test {Test XREADGROUP requires read permission on every stream it reads} {
+        test_defer {r ACL deluser test-xreadgroup-read}
+        r ACL setuser test-xreadgroup-read +xreadgroup %R~read* %W~write* %RW~rw*
+
+        assert_equal "OK" [r ACL DRYRUN test-xreadgroup-read XREADGROUP GROUP group consumer STREAMS rw1 rw2 > >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN test-xreadgroup-read XREADGROUP GROUP group consumer STREAMS write >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN test-xreadgroup-read XREADGROUP COUNT 10 GROUP group consumer STREAMS rw1 write > >]
     }
 
     test {Test DRYRUN with wrong number of arguments} {
