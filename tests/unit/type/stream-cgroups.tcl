@@ -599,6 +599,7 @@ start_server {
 
         set rd1 [valkey_deferring_client]
         set rd2 [valkey_deferring_client]
+        set rd3 [valkey_deferring_client]
 
         $rd1 xreadgroup GROUP mygroup myuser BLOCK 0 STREAMS mystream >
         wait_for_blocked_clients_count 1
@@ -607,18 +608,25 @@ start_server {
         $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
         wait_for_blocked_clients_count 2
 
+        # rd3 blocks after rd2 with the same timeout, on a key that is never written.
+        $rd3 xread BLOCK 1000 STREAMS mystream2 "$"
+        wait_for_blocked_clients_count 3
+
         # After a while call xadd and let rd2 re-process the command.
         after 200
         r xadd mystream * field value
+
+        # rd2 keeps its original timeout when it re-processes the command, so it
+        # times out no later than rd3. With a restarted timeout it would still
+        # be blocked when rd3 times out.
+        assert_blocked_clients_timed_out $rd3
         assert_equal {} [$rd2 read]
         set end [clock milliseconds]
-
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1199
+        assert_morethan_equal [expr $end-$start] 1000
 
         $rd1 close
         $rd2 close
+        $rd3 close
     }
 
     test {XGROUP DESTROY should unblock XREADGROUP with -NOGROUP} {

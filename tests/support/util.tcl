@@ -1174,6 +1174,14 @@ proc wait_for_blocked_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     }
 }
 
+# Read the timeout reply of 'rd' and check that no client is left blocked. The
+# server unblocks timed out clients in deadline order before it replies to any,
+# so a client that blocked earlier with the same timeout must be unblocked too.
+proc assert_blocked_clients_timed_out {rd {idx 0}} {
+    assert_equal {} [$rd read]
+    assert_equal 0 [s $idx blocked_clients] "a client that blocked earlier is still blocked"
+}
+
 proc wait_for_watched_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     wait_for_condition $maxtries $delay  {
         [s $idx watching_clients] == $count

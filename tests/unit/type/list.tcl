@@ -1237,10 +1237,15 @@ foreach {pop} {BLPOP BLMPOP_LEFT} {
         r flushall
         r debug set-active-expire 0
         set rd [valkey_deferring_client]
+        set rd2 [valkey_deferring_client]
 
         set start [clock milliseconds]
         $rd blpop mylist 1
         wait_for_blocked_clients_count 1
+
+        # rd2 blocks after rd with the same timeout, on a key that is never written.
+        $rd2 blpop mylist2 1
+        wait_for_blocked_clients_count 2
 
         # The exec will try to awake the blocked client, but the key is expired,
         # so the client will be blocked again during the command reprocessing.
@@ -1250,15 +1255,17 @@ foreach {pop} {BLPOP BLMPOP_LEFT} {
         r debug sleep 0.2
         r exec
 
+        # rd keeps its original timeout when it re-processes the command, so it
+        # times out no later than rd2. With a restarted timeout it would still
+        # be blocked when rd2 times out.
+        assert_blocked_clients_timed_out $rd2
         assert_equal {} [$rd read]
         set end [clock milliseconds]
-
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1150
+        assert_morethan_equal [expr $end-$start] 1000
 
         r debug set-active-expire 1
         $rd close
+        $rd2 close
     } {0} {needs:debug}
 
 foreach {pop} {BLPOP BLMPOP_LEFT} {
