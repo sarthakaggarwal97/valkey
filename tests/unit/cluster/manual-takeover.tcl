@@ -39,6 +39,24 @@ test "Cluster should eventually be down" {
 }
 
 test "Use takeover to bring slaves back" {
+    # A takeover keeps the replica's own config epoch when it is the greatest
+    # the replica knows, and that one can be equal to a paused primary's. Give
+    # a running primary a greater one, so that every takeover gets a new one.
+    foreach primary_id {3 4} {
+        set res [R $primary_id cluster bumpepoch]
+        if {[string match {BUMPED *} $res]} break
+    }
+    assert_match {BUMPED *} $res
+    set epoch [lindex $res 1]
+    set nodeid [R $primary_id cluster myid]
+    foreach id $replica_ids {
+        wait_for_condition 1000 50 {
+            [dict get [cluster_get_node_by_id $id $nodeid] config_epoch] >= $epoch
+        } else {
+            fail "Replica $id does not see config epoch $epoch of primary $primary_id"
+        }
+    }
+
     foreach id $replica_ids {
         R $id cluster failover takeover
     }
