@@ -3514,6 +3514,21 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
+# Crashes the server so that nothing more reaches the AOF. Valgrind writes no
+# leak summary after SIGKILL, so there the server panics instead, with the crash
+# log off: its stack trace signal would end aof-flush-sleep and write the AOF.
+proc rb_crash_server {} {
+    set pid [srv 0 pid]
+    if {$::valgrind} {
+        r config set crash-log-enabled no
+        r config set use-exit-on-panic yes
+        catch {r debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid
+}
+
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
     foreach cmd {bgrewriteaof {config set appendonly no}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
@@ -3559,12 +3574,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             }
             $w close
             # Crash, then start again from the files on disk.
-            catch {exec kill -9 [srv 0 pid]}
-            wait_for_condition 100 50 {
-                ![process_is_alive [srv 0 pid]]
-            } else {
-                fail "the server did not die"
-            }
+            rb_crash_server
             restart_server 0 true false
             foreach key $acked {
                 assert_equal v [r get $key]
@@ -3603,12 +3613,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
+        rb_crash_server
         restart_server 0 true false
         assert_equal 1 [r exists sst:dst]
     }
