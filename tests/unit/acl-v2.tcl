@@ -586,6 +586,39 @@ start_server {tags {"acl external:skip"}} {
         r del geo:src scratch:ok protected:dst
     }
 
+    test {XREADGROUP options before GROUP cannot bypass key-level ACL} {
+        # COUNT before GROUP moves the consumer name, which is the word STREAMS
+        # here, to where the key spec starts looking for the STREAMS keyword.
+        # The ACL must still check the stream that is read.
+        r XADD orders 1-0 item widget
+        r XGROUP CREATE orders workers 0
+
+        r ACL SETUSER stream-reader on nopass +xreadgroup ~stream*
+        test_defer {
+            $r2 auth default password
+            r ACL deluser stream-reader
+            r del orders
+        }
+        $r2 auth stream-reader password
+
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP workers streams COUNT 10 STREAMS orders >}
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP COUNT 10 GROUP workers streams streams orders >}
+
+        # Nothing was delivered: the entry is still new to the group's own consumer.
+        assert_equal {{orders {{1-0 {item widget}}}}} [r XREADGROUP GROUP workers worker-1 STREAMS orders >]
+    }
+
+    test {XREADGROUP requires read permission on the stream it reads} {
+        r ACL setuser command-test +@all %R~read* %W~write* %RW~rw*
+
+        assert_equal "OK" [r ACL DRYRUN command-test XREADGROUP GROUP group consumer STREAMS rw >]
+        assert_match {*has no permissions to access the 'write' key*} [r ACL DRYRUN command-test XREADGROUP GROUP group consumer STREAMS write >]
+
+        # The same key is checked when the consumer is named like the STREAMS keyword.
+        assert_equal "OK" [r ACL DRYRUN command-test XREADGROUP COUNT 10 GROUP group streams STREAMS rw >]
+        assert_match {*has no permissions to access the 'write' key*} [r ACL DRYRUN command-test XREADGROUP COUNT 10 GROUP group streams STREAMS write >]
+    }
+
     # Existence test commands are not marked as access since they are the result
     # of a lot of write commands. We therefore make the claim they can be executed
     # when either READ or WRITE flags are provided.
