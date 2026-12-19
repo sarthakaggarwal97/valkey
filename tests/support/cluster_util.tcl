@@ -214,6 +214,37 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Make node 0 meet the other nodes. Returns 1 once node 0 knows them all.
+# A handshake that times out is dropped by both nodes and the server does not
+# start it again, so CLUSTER MEET is sent again to a node that node 0 has lost.
+proc cluster_meet_nodes {node_count} {
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+    }
+    if {$::tls && !$tls_cluster} {
+        set port_field pport
+    } else {
+        set port_field port
+    }
+
+    set known_ids {}
+    foreach n [get_cluster_nodes 0] {
+        if {[cluster_has_flag $n handshake]} {
+            return 0
+        }
+        lappend known_ids [dict get $n id]
+    }
+
+    set met 1
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] == -1} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+            set met 0
+        }
+    }
+    return $met
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,17 +267,10 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+    wait_for_condition 1000 50 {
+        [cluster_meet_nodes $node_count]
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        fail "Node 0 did not meet all nodes: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
