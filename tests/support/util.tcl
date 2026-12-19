@@ -1174,6 +1174,25 @@ proc wait_for_blocked_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     }
 }
 
+# Block a new deferring client for 'timeout' seconds, with CLIENT LIST for the
+# client 'id' queued behind it. Call it once that client has blocked with the
+# same timeout, so that its deadline is no later than the probe's.
+proc start_blocked_timeout_probe {id timeout} {
+    set probe [valkey_deferring_client]
+    test_defer [list $probe close]
+    $probe blpop blocked-timeout-probe $timeout
+    $probe client list id $id
+    return $probe
+}
+
+# Return 1 if the client that the probe lists was still blocked when the probe
+# timed out, and 0 if it had timed out by then.
+proc blocked_at_probe_timeout {probe} {
+    assert_equal {} [$probe read]
+    set flags [get_field_in_client_info [$probe read] flags]
+    return [string match *b* $flags]
+}
+
 proc wait_for_watched_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     wait_for_condition $maxtries $delay  {
         [s $idx watching_clients] == $count

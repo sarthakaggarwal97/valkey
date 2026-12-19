@@ -599,6 +599,8 @@ start_server {
 
         set rd1 [valkey_deferring_client]
         set rd2 [valkey_deferring_client]
+        $rd2 client id
+        set id [$rd2 read]
 
         $rd1 xreadgroup GROUP mygroup myuser BLOCK 0 STREAMS mystream >
         wait_for_blocked_clients_count 1
@@ -606,6 +608,8 @@ start_server {
         set start [clock milliseconds]
         $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
         wait_for_blocked_clients_count 2
+        set probe [start_blocked_timeout_probe $id 1]
+        wait_for_blocked_clients_count 3
 
         # After a while call xadd and let rd2 re-process the command.
         after 200
@@ -613,9 +617,10 @@ start_server {
         assert_equal {} [$rd2 read]
         set end [clock milliseconds]
 
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1199
+        # Re-processing the command must keep the timeout of rd2: it times out no
+        # earlier than that, and no later than the probe that blocked after it.
+        assert_morethan_equal [expr $end-$start] 1000
+        assert_equal 0 [blocked_at_probe_timeout $probe]
 
         $rd1 close
         $rd2 close
