@@ -54,3 +54,36 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, TestCommandNameWithEmbeddedNulIsNotAliased) {
+    /* The command set hashes names over their full sds length, so a name with
+     * an embedded NUL byte must not be treated as equal to a command whose name
+     * is just the prefix before the NUL (e.g. "xread\0group" aliasing "xread").
+     * The key comparison therefore has to be length-aware, not a strcasecmp()
+     * that stops at the first NUL. */
+    sds name = sdsnew("xread");
+    sds aliased = sdsnewlen("xread\0group", 11);
+
+    EXPECT_EQ(commandSetType.keyCompare(name, aliased), 0);
+    EXPECT_EQ(originalCommandSetType.keyCompare(name, aliased), 0);
+
+    sdsfree(name);
+    sdsfree(aliased);
+}
+
+TEST_F(CmdFlagsTest, TestCommandNameCompareIsCaseInsensitive) {
+    /* Names are compared without regard to case over their full sds length,
+     * including the bytes that follow an embedded NUL byte. */
+    sds name = sdsnewlen("xread\0group", 11);
+    sds upper = sdsnewlen("XREAD\0GROUP", 11);
+    sds other = sdsnewlen("xread\0croup", 11);
+
+    EXPECT_EQ(commandSetType.keyCompare(name, upper), 1);
+    EXPECT_EQ(originalCommandSetType.keyCompare(name, upper), 1);
+    EXPECT_EQ(commandSetType.keyCompare(name, other), 0);
+    EXPECT_EQ(originalCommandSetType.keyCompare(name, other), 0);
+
+    sdsfree(name);
+    sdsfree(upper);
+    sdsfree(other);
+}
