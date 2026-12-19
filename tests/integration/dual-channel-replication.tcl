@@ -1909,6 +1909,15 @@ foreach compression {no lz4} {
                 assert_equal 0 [s 0 loading]
                 assert_morethan [$primary client kill type replica] 0
 
+                # The replica notices the dead link when a keepalive write to it
+                # fails. It writes at most one per second, and the first write
+                # after the primary closed the link still succeeds. The replica
+                # serves each sleep between two chunks of the stream and writes
+                # a keepalive after it, so the second one fails within a few
+                # chunks of the kill rather than after two seconds of streaming.
+                $replica debug sleep 1.1
+                $replica debug sleep 1.1
+
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
 
