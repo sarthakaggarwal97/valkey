@@ -65,6 +65,7 @@
 #include "trace/trace_commands.h"
 
 #include <time.h>
+#include <ctype.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -540,6 +541,20 @@ const void *hashtableSubcommandGetKey(const void *element) {
     return command->declared_name;
 }
 
+/* Case-insensitive compare of two command names, both sds strings. Like
+ * dictSdsCaseHash() it covers every byte of the names, so a name with an
+ * embedded NUL byte doesn't match the command named by the bytes before it.
+ * Returns 1 when the names match. */
+static int hashtableCommandNameCompare(const void *key1, const void *key2) {
+    const unsigned char *s1 = key1, *s2 = key2;
+    size_t len = sdslen((sds)key1);
+    if (len != sdslen((sds)key2)) return 0;
+    for (size_t j = 0; j < len; j++) {
+        if (tolower(s1[j]) != tolower(s2[j])) return 0;
+    }
+    return 1;
+}
+
 /* Entry destructor that frees object key and the dictEntry itself */
 void dictEntryDestructorObjectKey(void *entry) {
     dictEntry *de = entry;
@@ -731,13 +746,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandNameCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandNameCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
