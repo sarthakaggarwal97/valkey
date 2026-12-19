@@ -587,9 +587,10 @@ start_server {tags {"acl external:skip"}} {
     }
 
     test {XREADGROUP options before GROUP cannot bypass key-level ACL} {
-        # The consumer name is free-form and may equal the STREAMS keyword. With
-        # an option before GROUP it must not be taken for that keyword, which
-        # would make the ACL check the keyword instead of the stream key.
+        # The consumer name is free-form and may equal the STREAMS keyword. The
+        # key-spec skips it only when GROUP is the first argument: anywhere
+        # else the ACL would check the keyword instead of the stream key, so
+        # the command must be rejected.
         test_defer {
             $r2 auth default password
             r ACL deluser xreadgroup-bypass
@@ -605,12 +606,16 @@ start_server {tags {"acl external:skip"}} {
         # The user has no access to the stream when GROUP is the first option.
         assert_error {*NOPERM*key*} {$r2 xreadgroup GROUP workers streams COUNT 10 STREAMS orders >}
 
-        # The same read with COUNT before GROUP is denied on the stream key
-        # too, and delivers nothing to the consumer.
-        assert_error {*NOPERM*key*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+        # The same read with COUNT before GROUP, or with a second GROUP, is a
+        # syntax error and delivers nothing to the consumer.
+        assert_error {ERR*GROUP option must be the first argument*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+        assert_error {ERR*GROUP option must be the first argument*} {$r2 xreadgroup GROUP workers c1 GROUP workers streams streams orders >}
         assert_equal {} [r xpending orders workers - + 10]
-        assert_match {*has no permissions to access the 'orders' key*} \
-            [r ACL DRYRUN xreadgroup-bypass XREADGROUP COUNT 10 GROUP workers streams streams orders >]
+
+        # The order is enforced for every user, whatever the names are.
+        assert_error {ERR*GROUP option must be the first argument*} {r xreadgroup COUNT 10 GROUP workers c1 STREAMS orders >}
+        assert_error {ERR*GROUP option must be the first argument*} {r xreadgroup GROUP workers c1 GROUP workers c2 STREAMS orders >}
+        assert_equal {} [r xpending orders workers - + 10]
     }
 
     test {XREADGROUP requires read permission on the keys of the STREAMS option} {
@@ -628,12 +633,18 @@ start_server {tags {"acl external:skip"}} {
             [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer STREAMS nothing >]
 
         # A group and a consumer named like the STREAMS keyword are not that
-        # keyword, wherever the GROUP option is and however often it is given.
-        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP NOACK GROUP streams streams STREAMS read >]
+        # keyword.
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP streams streams NOACK STREAMS read >]
         assert_match {*has no permissions to access the 'write' key*} \
-            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP NOACK GROUP streams streams STREAMS write >]
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP streams streams NOACK STREAMS write >]
         assert_match {*has no permissions to access the 'nothing' key*} \
-            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer GROUP mygroup streams STREAMS nothing >]
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP streams streams STREAMS nothing >]
+
+        # With GROUP anywhere else such a name is where the key-spec looks for
+        # the keyword, and the permission would be checked on the wrong
+        # argument, so the command refuses that order.
+        assert_error {ERR*GROUP option must be the first argument*} {r xreadgroup NOACK GROUP streams streams STREAMS write >}
+        assert_error {ERR*GROUP option must be the first argument*} {r xreadgroup GROUP mygroup myconsumer GROUP mygroup streams STREAMS nothing >}
     }
 
     # Existence test commands are not marked as access since they are the result
