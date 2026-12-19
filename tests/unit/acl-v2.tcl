@@ -586,6 +586,43 @@ start_server {tags {"acl external:skip"}} {
         r del geo:src scratch:ok protected:dst
     }
 
+    test {XREADGROUP with a consumer named STREAMS cannot bypass key-level ACL} {
+        r XADD orders 1-0 item widget
+        r XGROUP CREATE orders workers 0
+        test_defer {r del orders}
+
+        # Key patterns are case sensitive: stream* matches the word "streams"
+        # as spelled below, and does not match the stream "orders".
+        r ACL SETUSER xreadgroup-bypass on nopass +xreadgroup ~stream*
+        test_defer {r ACL deluser xreadgroup-bypass}
+        $r2 auth xreadgroup-bypass password
+        test_defer {$r2 auth default password}
+
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP workers streams COUNT 10 streams orders >}
+
+        # An option before GROUP moves the consumer name to where the STREAMS
+        # keyword is searched for. The key is still "orders".
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP COUNT 10 GROUP workers streams streams orders >}
+
+        # Nothing was delivered, so a consumer of the group still gets the entry.
+        assert_equal {{orders {{1-0 {item widget}}}}} [r XREADGROUP GROUP workers alice STREAMS orders >]
+    }
+
+    test {XREADGROUP checks the key permissions of its stream keys in any option order} {
+        r ACL SETUSER xreadgroup-dryrun +xreadgroup %R~read* %W~write* %RW~rw*
+        test_defer {r ACL deluser xreadgroup-dryrun}
+
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP workers alice STREAMS rw >]
+        # A consumer named STREAMS is not mistaken for the keyword, whose keys follow it.
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 10 GROUP workers streams STREAMS rw >]
+
+        # The entries are returned, which a write-only key pattern does not allow.
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP workers alice STREAMS write >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP COUNT 10 GROUP workers streams STREAMS rw write > >]
+    }
+
     # Existence test commands are not marked as access since they are the result
     # of a lot of write commands. We therefore make the claim they can be executed
     # when either READ or WRITE flags are provided.
