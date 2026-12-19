@@ -75,6 +75,11 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The signal handler exits after deleting the file. Wait for the exit,
+        # so that kill_server does not signal the server again while it runs
+        # its exit-time leak check.
+        wait_for_process_exit $pid
     }
 }
 
