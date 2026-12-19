@@ -3603,12 +3603,11 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
+        # Crash with the DEL not written: past the hard timeout the server
+        # exits, maybe before it replies. Unlike kill -9, that leaves valgrind
+        # able to write the leak summary the test suite looks for.
+        catch {r config set aof-offload-write-timeout {1 1}}
+        wait_for_process_exit [srv 0 pid]
         restart_server 0 true false
         assert_equal 1 [r exists sst:dst]
     }
