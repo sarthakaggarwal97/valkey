@@ -2592,10 +2592,16 @@ start_server {tags {"zset"}} {
             r flushall
             r debug set-active-expire 0
             set rd [valkey_deferring_client]
+            set rd2 [valkey_deferring_client]
 
             set start [clock milliseconds]
             $rd bzpopmin zset{t} 1
             wait_for_blocked_clients_count 1
+
+            # rd2 blocks after rd with the same timeout, on a key that gets no data,
+            # so it cannot time out before the timeout rd started with.
+            $rd2 bzpopmin otherzset{t} 1
+            wait_for_blocked_clients_count 2
 
             # The exec will try to awake the blocked client, but the key is expired,
             # so the client will be blocked again during the command reprocessing.
@@ -2605,16 +2611,22 @@ start_server {tags {"zset"}} {
             r debug sleep 0.2
             r exec
 
+            # Queued behind rd2's BZPOPMIN, so it runs once rd2 has timed out.
+            # Re-processing the command must not restart rd's timeout, so rd has
+            # timed out by then and no client is blocked.
+            $rd2 info clients
+
             assert_equal {} [$rd read]
             set end [clock milliseconds]
-
-            # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-            # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-            assert_range [expr $end-$start] 1000 1150
+            assert_morethan_equal [expr $end-$start] 1000
             puts "Time: [expr $end-$start]"
+
+            assert_equal {} [$rd2 read]
+            assert_equal 0 [getInfoProperty [$rd2 read] blocked_clients]
 
             r debug set-active-expire 1
             $rd close
+            $rd2 close
         } {0} {needs:debug}
 
         test "BZPOPMIN with same key multiple times should work" {
