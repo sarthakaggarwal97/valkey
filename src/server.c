@@ -65,6 +65,7 @@
 #include "trace/trace_commands.h"
 
 #include <time.h>
+#include <ctype.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -535,6 +536,19 @@ const void *hashtableCommandGetOriginalName(const void *element) {
     return command->fullname;
 }
 
+/* Case-insensitive, binary-safe compare function for command names, which are
+ * sds strings. The names are hashed in full, so every byte is compared too,
+ * including the ones after an embedded NUL byte. */
+static int hashtableCommandNameCompare(const void *key1, const void *key2) {
+    const char *name1 = key1, *name2 = key2;
+    size_t len = sdslen(name1);
+    if (len != sdslen(name2)) return 0;
+    for (size_t i = 0; i < len; i++) {
+        if (tolower((unsigned char)name1[i]) != tolower((unsigned char)name2[i])) return 0;
+    }
+    return 1;
+}
+
 const void *hashtableSubcommandGetKey(const void *element) {
     struct serverCommand *command = (struct serverCommand *)element;
     return command->declared_name;
@@ -731,13 +745,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandNameCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandNameCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
