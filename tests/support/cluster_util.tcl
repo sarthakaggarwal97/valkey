@@ -498,3 +498,10 @@ proc wait_for_slot_state {srv_idx pattern} {
         fail "incorrect slot state on R $srv_idx: expected $pattern; got [get_open_slots $srv_idx]"
     }
 }
+
+# Run CLUSTER SETSLOT with the given arguments through a client such as {R 0}.
+# A primary waits for its replicas to ack the command and replies NOREPLICAS
+# after 2 seconds by default, which a replica on a stalled disk can exceed.
+proc cluster_setslot {client args} {
+    {*}$client cluster setslot {*}$args timeout 60000
+}
