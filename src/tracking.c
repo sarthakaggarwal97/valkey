@@ -287,16 +287,14 @@ void sendTrackingMessage(client *c, char *keyname, size_t keylen, int proto) {
     c->flag.pushing = 1;
 
     int using_redirection = 0;
+    user *tracking_user = c->user;
     if (c->pubsub_data->client_tracking_redirection) {
         client *redir = lookupClientByID(c->pubsub_data->client_tracking_redirection);
-        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap || redir->user != c->user) {
+        if (!redir || redir->flag.close_after_reply || redir->flag.close_asap) {
             c->flag.tracking_broken_redir = 1;
             /* We need to signal to the original connection that we
              * are unable to send invalidation messages to the redirected
-             * connection, because the client no longer exist, or because
-             * it is a client of a different user: either client may have
-             * authenticated as another user after the redirection was
-             * accepted. */
+             * connection, because the client no longer exist. */
             if (c->resp > 2) {
                 addReplyPushLen(c, 2);
                 addReplyBulkCBuffer(c, "tracking-redir-broken", 21);
@@ -315,13 +313,17 @@ void sendTrackingMessage(client *c, char *keyname, size_t keylen, int proto) {
     /* Only send such info for clients in RESP version 3 or more. However
      * if redirection is active, and the connection we redirect to is
      * in Pub/Sub mode, we can support the feature with RESP 2 as well,
-     * by sending Pub/Sub messages in the __redis__:invalidate channel. */
+     * by sending Pub/Sub messages in the __redis__:invalidate channel.
+     * A client of another user gets them only if the ACL of its user
+     * gives it access to that channel. */
     preExecutionOffsetPosition hold_pos = {0};
     if (tracking_push_hold_offset != -1) replyBlockingBeforePush(c, &hold_pos);
     if (c->resp > 2) {
         addReplyPushLen(c, 2);
         addReplyBulkCBuffer(c, "invalidate", 10);
-    } else if (using_redirection && c->flag.pubsub) {
+    } else if (using_redirection && c->flag.pubsub &&
+               (c->user == tracking_user ||
+                ACLUserCheckChannelPerm(c->user, objectGetVal(TrackingChannelName), 0) == ACL_OK)) {
         /* We use a static object to speedup things, however we assume
          * that addReplyPubsubMessage() will not take a reference. */
         addReplyPubsubMessage(c, TrackingChannelName, NULL, shared.messagebulk);
