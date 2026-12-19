@@ -1130,6 +1130,80 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
+    test {CLIENT TRACKING REDIRECT refuses a client that belongs to another user} {
+        r ACL SETUSER tracking-alice on nopass ~alice:* +set +client|id +client|tracking
+        r ACL SETUSER tracking-bob on nopass resetchannels &bob:* +subscribe +ping +client|id
+        test_defer {r ACL DELUSER tracking-alice tracking-bob}
+
+        # A connection of the same user as the tracking client.
+        set rd_alice [valkey_deferring_client]
+        test_defer [list $rd_alice close]
+        $rd_alice AUTH tracking-alice pass
+        assert_equal OK [$rd_alice read]
+        $rd_alice CLIENT ID
+        set alice_id [$rd_alice read]
+
+        # A Pub/Sub connection of another user.
+        set rd_bob [valkey_deferring_client]
+        test_defer [list $rd_bob close]
+        $rd_bob AUTH tracking-bob pass
+        assert_equal OK [$rd_bob read]
+        $rd_bob CLIENT ID
+        set bob_id [$rd_bob read]
+        $rd_bob SUBSCRIBE bob:news
+        assert_equal {subscribe bob:news 1} [$rd_bob read]
+
+        set alice [valkey_client]
+        test_defer [list $alice close]
+        assert_equal OK [$alice AUTH tracking-alice pass]
+
+        # The user may redirect to its own connection, so the error below is
+        # about the user of the target and not about the command.
+        assert_equal OK [$alice CLIENT TRACKING on BCAST REDIRECT $alice_id]
+        assert_equal OK [$alice CLIENT TRACKING off]
+        assert_error "*" {$alice CLIENT TRACKING on BCAST REDIRECT $bob_id}
+
+        # A key the tracking user writes is not announced to the other user.
+        assert_equal OK [$alice SET alice:key 1]
+        $rd_bob PING
+        assert_equal {pong {}} [$rd_bob read]
+    }
+
+    test {CLIENT TRACKING REDIRECT is broken when the target switches to another user} {
+        r ACL SETUSER tracking-alice on nopass ~alice:* +set +get +client|id +client|tracking +client|trackinginfo
+        r ACL SETUSER tracking-bob on nopass resetchannels &bob:* +subscribe +ping
+        test_defer {r ACL DELUSER tracking-alice tracking-bob}
+
+        # The target belongs to the user of the tracking client when the
+        # redirection is set up.
+        set rd_target [valkey_deferring_client]
+        test_defer [list $rd_target close]
+        $rd_target AUTH tracking-alice pass
+        assert_equal OK [$rd_target read]
+        $rd_target CLIENT ID
+        set target_id [$rd_target read]
+
+        set alice [valkey_client]
+        test_defer [list $alice close]
+        assert_equal OK [$alice AUTH tracking-alice pass]
+        assert_equal OK [$alice SET alice:key 1]
+        assert_equal OK [$alice CLIENT TRACKING on REDIRECT $target_id]
+        assert_equal 1 [$alice GET alice:key]
+
+        # The target becomes a Pub/Sub connection of another user.
+        $rd_target AUTH tracking-bob pass
+        assert_equal OK [$rd_target read]
+        $rd_target SUBSCRIBE bob:news
+        assert_equal {subscribe bob:news 1} [$rd_target read]
+
+        # The invalidation of the tracked key is not sent to the other user,
+        # and the tracking client reports its redirection as broken.
+        assert_equal OK [r SET alice:key 2]
+        assert_equal {on broken_redirect} [dict get [$alice CLIENT TRACKINGINFO] flags]
+        $rd_target PING
+        assert_equal {pong {}} [$rd_target read]
+    }
+
     $rd_redirection close
     $rd_sg close
     $rd close
