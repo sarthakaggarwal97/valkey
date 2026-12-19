@@ -214,6 +214,37 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Have node 0 meet each node it does not know yet, unless it still has a
+# handshake in progress, and return how many nodes it does not know. Nodes drop
+# a handshake that outlasts the node timeout, and only a new MEET repeats it.
+proc cluster_meet_unknown_nodes {node_count} {
+    set port port
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+        if {!$tls_cluster} {set port pport}
+    }
+
+    set known {}
+    set in_handshake 0
+    foreach n [get_cluster_nodes 0] {
+        if {[cluster_has_flag $n handshake]} {
+            set in_handshake 1
+        } else {
+            lappend known [dict get $n id]
+        }
+    }
+
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known [R $i CLUSTER MYID]] != -1} continue
+        incr unknown
+        if {!$in_handshake} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port]
+        }
+    }
+    return $unknown
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,20 +267,15 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
-    } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
-    }
+    cluster_meet_unknown_nodes $node_count
 
     $slot_allocator $masters $replicas
+
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count] == 0
+    } else {
+        fail "Node 0 did not complete the handshake with every node: [R 0 CLUSTER NODES]"
+    }
 
     wait_for_cluster_propagation
 
