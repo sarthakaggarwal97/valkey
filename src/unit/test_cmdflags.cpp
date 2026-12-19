@@ -54,3 +54,43 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, CommandNameLookupRejectsEmbeddedNul) {
+    /* The command table hashes the full sds length of a name but compared names
+     * with strcasecmp, which stops at the first NUL. A 10-byte "xread\0\0\0\0\0"
+     * must not be treated as the command "xread" (it would otherwise run as
+     * XREADGROUP, which keys off a 10-byte name). */
+    sds name = sdsnew("xread");
+    sds aliased = sdsnewlen("xread\0\0\0\0\0", 10);
+    EXPECT_FALSE(commandSetType.keyCompare(name, aliased));
+    sdsfree(name);
+    sdsfree(aliased);
+}
+
+TEST_F(CmdFlagsTest, CommandNameLookupComparesWholeNameIgnoringCase) {
+    sds name = sdsnew("xread");
+    sds upper = sdsnew("XREAD");
+    sds aliased = sdsnewlen("xread\0\0\0\0\0", 10);
+    /* Same length as 'aliased', differs only after the embedded NUL. */
+    sds other = sdsnewlen("xread\0\0\0\0x", 10);
+
+    hashtableType *types[] = {&commandSetType, &originalCommandSetType};
+    for (int i = 0; i < 2; i++) {
+        EXPECT_TRUE(types[i]->keyCompare(name, upper));
+        EXPECT_FALSE(types[i]->keyCompare(name, aliased));
+        EXPECT_FALSE(types[i]->keyCompare(aliased, name));
+        EXPECT_FALSE(types[i]->keyCompare(aliased, other));
+    }
+
+    struct serverCommand *cmd = lookupCommandBySds(upper);
+    EXPECT_TRUE(cmd != NULL);
+    if (cmd) {
+        EXPECT_STREQ(cmd->declared_name, "xread");
+    }
+    EXPECT_TRUE(lookupCommandBySds(aliased) == NULL);
+
+    sdsfree(name);
+    sdsfree(upper);
+    sdsfree(aliased);
+    sdsfree(other);
+}

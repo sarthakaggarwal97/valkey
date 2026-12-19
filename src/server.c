@@ -65,6 +65,7 @@
 #include "trace/trace_commands.h"
 
 #include <time.h>
+#include <ctype.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -392,10 +393,25 @@ int dictSdsKeyCompare(const void *key1, const void *key2) {
     return memcmp(key1, key2, l1) == 0;
 }
 
-/* A case-insensitive version used for the command lookup table and other
- * places where case insensitive non binary-safe comparison is needed. */
+/* A case-insensitive version used in places where case insensitive non
+ * binary-safe comparison is needed. */
 int dictSdsKeyCaseCompare(const void *key1, const void *key2) {
     return strcasecmp(key1, key2) == 0;
+}
+
+/* A case-insensitive, binary-safe version used for the command lookup tables.
+ * It compares the whole sds strings, as dictSdsCaseHash hashes them, so a key
+ * with an embedded NUL byte doesn't match the key that is its prefix. */
+static int dictSdsKeyCaseCompareBinarySafe(const void *key1, const void *key2) {
+    const unsigned char *s1 = key1, *s2 = key2;
+    size_t l1, l2;
+    l1 = sdslen((sds)key1);
+    l2 = sdslen((sds)key2);
+    if (l1 != l2) return 0;
+    for (size_t j = 0; j < l1; j++) {
+        if (tolower(s1[j]) != tolower(s2[j])) return 0;
+    }
+    return 1;
 }
 
 void dictObjectDestructor(void *val) {
@@ -731,13 +747,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = dictSdsKeyCaseCompareBinarySafe,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = dictSdsKeyCaseCompareBinarySafe,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
