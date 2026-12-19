@@ -335,12 +335,14 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
 
         set source_node_id [R 0 CLUSTER MYID]
         set target_node_id [R 1 CLUSTER MYID]
-        R 0 CLUSTER SETSLOT 0 MIGRATING $target_node_id
-        R 1 CLUSTER SETSLOT 0 IMPORTING $source_node_id
+        # SETSLOT waits for the replica to acknowledge it, for 2 seconds unless
+        # told otherwise. TIMEOUT 0 waits for as long as a slow replica takes.
+        R 0 CLUSTER SETSLOT 0 MIGRATING $target_node_id TIMEOUT 0
+        R 1 CLUSTER SETSLOT 0 IMPORTING $source_node_id TIMEOUT 0
         assert_error "*Slots are being manually migrated*" {R 0 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383}
         assert_error "*Slots are being manually imported*" {R 1 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383}
-        R 0 CLUSTER SETSLOT 0 STABLE
-        R 1 CLUSTER SETSLOT 0 STABLE
+        R 0 CLUSTER SETSLOT 0 STABLE TIMEOUT 0
+        R 1 CLUSTER SETSLOT 0 STABLE TIMEOUT 0
 
         R 0 CLUSTER DELSLOTS 0
         assert_error "*Slot 0 has no node served*" {R 0 CLUSTER MIGRATESLOTS SLOTSRANGE 0 0}
@@ -545,17 +547,17 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
         wait_for_migration_field 0 $jobname state failed
 
         # Shouldn't be able to use CLUSTER MIGRATESLOTS when SETSLOT was used on source
-        assert_match "OK" [R 2 CLUSTER SETSLOT 0 IMPORTING $node0_id]
+        assert_match "OK" [R 2 CLUSTER SETSLOT 0 IMPORTING $node0_id TIMEOUT 0]
         assert_error "*Slots are being manually imported*" {R 2 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383 NODE $node0_id}
-        assert_match "OK" [R 2 CLUSTER SETSLOT 0 STABLE]
+        assert_match "OK" [R 2 CLUSTER SETSLOT 0 STABLE TIMEOUT 0]
 
         # Same for the target
-        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 IMPORTING $node2_id]
+        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 IMPORTING $node2_id TIMEOUT 0]
         assert_match "OK" [R 2 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383 NODE $node0_id]
         set jobname [get_job_name 2 16383]
         wait_for_migration_field 2 $jobname state failed
         assert_match {*Slots are being manually imported*} [dict get [get_migration_by_name 2 $jobname] message]
-        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 STABLE]
+        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 STABLE TIMEOUT 0]
 
         # Cleanup
         set_debug_prevent_pause 0
@@ -1615,7 +1617,7 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             # Cleanup for the next test
             set_debug_prevent_pause 0
             assert_match "*BUMPED*" [R 0 CLUSTER BUMPEPOCH]
-            assert_match "OK" [R 0 CLUSTER SETSLOT 0 NODE $node0_id]
+            assert_match "OK" [R 0 CLUSTER SETSLOT 0 NODE $node0_id TIMEOUT 0]
             wait_for_migration 0 0
         }
     }
@@ -1707,7 +1709,7 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             # Node 1 is not the target and claims the slot with a lower epoch.
             # Node 0 rejects the claim and node 1 gives up on the slot.
             set loglines [count_log_lines 0]
-            assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+            assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id TIMEOUT 0]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
             wait_for_condition 100 100 {
                 ![is_slot_migrated 1 0]
