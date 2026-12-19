@@ -595,30 +595,36 @@ start_server {
 
     test {Blocking XREADGROUP for stream key that has clients blocked on stream - reprocessing command} {
         r DEL mystream
+        r DEL otherstream
         r XGROUP CREATE mystream mygroup $ MKSTREAM
 
         set rd1 [valkey_deferring_client]
         set rd2 [valkey_deferring_client]
+        set rd3 [valkey_deferring_client]
 
         $rd1 xreadgroup GROUP mygroup myuser BLOCK 0 STREAMS mystream >
         wait_for_blocked_clients_count 1
 
-        set start [clock milliseconds]
         $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
         wait_for_blocked_clients_count 2
+
+        # rd3 blocks after rd2 with the same timeout, on a stream nobody writes to.
+        $rd3 xread BLOCK 1000 STREAMS otherstream $
+        wait_for_blocked_clients_count 3
 
         # After a while call xadd and let rd2 re-process the command.
         after 200
         r xadd mystream * field value
-        assert_equal {} [$rd2 read]
-        set end [clock milliseconds]
 
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1199
+        # rd1 took the entry, so rd2 has to be blocked again, next to rd3.
+        assert_equal 2 [s blocked_clients]
+
+        # A timeout counted again from the xadd would outlast the one of rd3.
+        assert_blocked_client_kept_timeout $rd2 $rd3
 
         $rd1 close
         $rd2 close
+        $rd3 close
     }
 
     test {XGROUP DESTROY should unblock XREADGROUP with -NOGROUP} {

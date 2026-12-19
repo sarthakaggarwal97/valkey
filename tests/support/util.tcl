@@ -1174,6 +1174,15 @@ proc wait_for_blocked_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     }
 }
 
+# Check that the blocked client 'rd' kept its timeout: it has to be unblocked
+# by the time 'ref' times out, a client that blocked after it with the same
+# timeout. The two have to be the only clients still blocked.
+proc assert_blocked_client_kept_timeout {rd ref} {
+    assert_equal {} [$ref read]
+    assert_equal 0 [s blocked_clients] "client is still blocked after a later timeout expired"
+    assert_equal {} [$rd read]
+}
+
 proc wait_for_watched_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     wait_for_condition $maxtries $delay  {
         [s $idx watching_clients] == $count
