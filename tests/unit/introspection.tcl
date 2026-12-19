@@ -1993,6 +1993,10 @@ test {config during loading} {
 
         # no need to keep waiting for loading to complete
         exec kill [srv 0 pid]
+
+        # Let the server exit before the block ends and kill_server signals it
+        # again.
+        wait_for_process_exit [srv 0 pid]
     }
 } {} {external:skip}
 
