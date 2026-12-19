@@ -65,6 +65,7 @@
 #include "trace/trace_commands.h"
 
 #include <time.h>
+#include <ctype.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <errno.h>
@@ -540,6 +541,19 @@ const void *hashtableSubcommandGetKey(const void *element) {
     return command->declared_name;
 }
 
+/* Case-insensitive compare of two sds command names. Returns 1 when they match.
+ * It covers the whole sds length, as dictSdsCaseHash does, where strcasecmp
+ * would stop at an embedded NUL byte and match on the bytes before it. */
+static int hashtableCommandNameCompare(const void *key1, const void *key2) {
+    const unsigned char *name1 = key1, *name2 = key2;
+    size_t len = sdslen(key1);
+    if (len != sdslen(key2)) return 0;
+    for (size_t i = 0; i < len; i++) {
+        if (tolower(name1[i]) != tolower(name2[i])) return 0;
+    }
+    return 1;
+}
+
 /* Entry destructor that frees object key and the dictEntry itself */
 void dictEntryDestructorObjectKey(void *entry) {
     dictEntry *de = entry;
@@ -731,13 +745,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandNameCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandNameCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
