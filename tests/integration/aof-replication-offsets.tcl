@@ -700,6 +700,7 @@ tags {"repl aof external:skip singledb:skip cluster:skip needs:debug"} {
                         wait_for_log_messages 0 [list $error] $loglines $retries 100
                         wait_for_log_messages 0 {"*ready to exit, bye bye*"} $loglines $retries 100
                         verify_no_log_message 0 "*Exiting...*" $loglines
+                        wait_for_process_exit [srv 0 pid]
                     }
                 }
             }

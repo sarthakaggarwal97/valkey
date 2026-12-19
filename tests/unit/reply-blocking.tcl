@@ -2624,6 +2624,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
         catch {r shutdown nosave}
         wait_for_log_messages 0 {"*ready to exit, bye bye*"} 0 100 50
         verify_no_log_message 0 "*crashed by signal*" 0
+        wait_for_process_exit [srv 0 pid]
     }
 }
 

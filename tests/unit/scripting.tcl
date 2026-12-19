@@ -1589,6 +1589,7 @@ start_server {tags {"scripting"}} {
         # Make sure the server was killed
         catch {set rd [valkey_deferring_client]} e
         assert_match {*connection refused*} $e
+        wait_for_process_exit [srv 0 pid]
     } {} {external:skip}
 }
 

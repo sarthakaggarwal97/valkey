@@ -25,6 +25,7 @@ test "Shutdown cleans up IO threads with pipelined commands" {
         assert_equal 3 [count_log_message 0 "IO thread.*terminated"]
         assert_equal 0 [count_log_message 0 "BUG REPORT START"]
         $rd close
+        wait_for_process_exit $server_pid
     }
 } {} {external:skip}
 
