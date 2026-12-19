@@ -214,6 +214,40 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Have node 0 meet the nodes it does not know, and return how many those are.
+# A handshake that both nodes drop on timeout leaves a node that no other node
+# knows, so only another CLUSTER MEET brings it into the cluster.
+proc cluster_meet_unknown_nodes {node_count} {
+    set known {}
+    set handshaking 0
+    foreach n [get_cluster_nodes 0] {
+        if {[cluster_has_flag $n handshake]} {
+            set handshaking 1
+        }
+        lappend known [dict get $n id]
+    }
+
+    if {$::tls} {
+        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+    }
+    if {$::tls && !$tls_cluster} {
+        set port pport
+    } else {
+        set port port
+    }
+
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known [R $i CLUSTER MYID]] != -1} continue
+        incr unknown
+        # A handshake in progress can still complete, and MEET does not restart it.
+        if {!$handshaking} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port]
+        }
+    }
+    return $unknown
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,21 +270,17 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
-    }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
-    } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
-    }
+    cluster_meet_unknown_nodes $node_count
 
     $slot_allocator $masters $replicas
 
+    # Slots are allocated first: a primary turns ok only some time after it
+    # first sees a slot owner, so allocating them after this wait delays that.
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count] == 0
+    } else {
+        fail "Node 0 did not meet all nodes: [R 0 CLUSTER NODES]"
+    }
     wait_for_cluster_propagation
 
     # Setup master/replica relationships
