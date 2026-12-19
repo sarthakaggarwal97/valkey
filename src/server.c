@@ -392,9 +392,18 @@ int dictSdsKeyCompare(const void *key1, const void *key2) {
     return memcmp(key1, key2, l1) == 0;
 }
 
-/* A case-insensitive version used for the command lookup table and other
- * places where case insensitive non binary-safe comparison is needed. */
+/* A case-insensitive version used in places where case insensitive non
+ * binary-safe comparison is needed. */
 int dictSdsKeyCaseCompare(const void *key1, const void *key2) {
+    return strcasecmp(key1, key2) == 0;
+}
+
+/* A case-insensitive version that compares the lengths of the two sds strings
+ * too, used for the command and config lookup tables. They hash the whole sds
+ * with dictSdsCaseHash, so a name with an embedded NUL byte must not match the
+ * name equal to the bytes before it. */
+static int dictSdsKeyLenCaseCompare(const void *key1, const void *key2) {
+    if (sdslen((sds)key1) != sdslen((sds)key2)) return 0;
     return strcasecmp(key1, key2) == 0;
 }
 
@@ -731,13 +740,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = dictSdsKeyLenCaseCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = dictSdsKeyLenCaseCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
@@ -862,7 +871,7 @@ dictType externalStringType = {
 dictType sdsHashDictType = {
     .entryGetKey = dictEntryGetKey,
     .hashFunction = dictSdsCaseHash,
-    .keyCompare = dictSdsKeyCaseCompare,
+    .keyCompare = dictSdsKeyLenCaseCompare,
     .entryDestructor = dictEntryDestructorSdsKeyHeapValue,
 };
 
