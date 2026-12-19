@@ -214,6 +214,28 @@ proc cluster_allocate_replicas {masters replicas} {
 # with a particular replication configuration.
 proc no_replica_allocation {primaries replicas} {}
 
+# Returns the number of nodes that node 0 does not know yet. Unless node 0
+# still has a handshake in progress, it is told to meet each of them: a
+# handshake that does not complete within the node timeout is dropped, and
+# only a new CLUSTER MEET starts it again.
+proc cluster_meet_unknown_nodes {node_count port_field} {
+    set known_ids {}
+    set in_handshake 0
+    foreach n [get_cluster_nodes 0] {
+        lappend known_ids [dict get $n id]
+        if {[cluster_has_flag $n handshake]} {set in_handshake 1}
+    }
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] != -1} continue
+        incr unknown
+        if {!$in_handshake} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+        }
+    }
+    return $unknown
+}
+
 # Setup method to be executed to configure the cluster before the
 # tests run.
 proc cluster_setup {masters replicas node_count slot_allocator replica_allocator options} {
@@ -236,17 +258,14 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     }
 
     # Have all nodes meet
-    if {$::tls} {
-        set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
+    set meet_port port
+    if {$::tls && ![lindex [R 0 CONFIG GET tls-cluster] 1]} {
+        set meet_port pport
     }
-    if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count $meet_port] == 0
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        fail "Node 0 did not meet all the nodes: [R 0 CLUSTER NODES]"
     }
 
     $slot_allocator $masters $replicas
