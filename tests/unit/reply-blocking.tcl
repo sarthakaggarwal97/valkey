@@ -3514,8 +3514,8 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
-start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
-    foreach cmd {bgrewriteaof {config set appendonly no}} {
+foreach cmd {bgrewriteaof {config set appendonly no}} {
+    start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
             r config set appendonly yes
             waitForBgrewriteaof r
@@ -3558,16 +3558,20 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
                 }
             }
             $w close
-            # Crash, then start again from the files on disk.
+            # Crash, then load the files on disk. A new server on the same dir,
+            # not restart_server, which expects a valgrind leak summary in the
+            # stderr of the killed server: a SIGKILL leaves none.
+            set dir [lindex [r config get dir] 1]
             catch {exec kill -9 [srv 0 pid]}
             wait_for_condition 100 50 {
                 ![process_is_alive [srv 0 pid]]
             } else {
                 fail "the server did not die"
             }
-            restart_server 0 true false
-            foreach key $acked {
-                assert_equal v [r get $key]
+            start_server [list overrides [list dir $dir appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0] keep_persistence true] {
+                foreach key $acked {
+                    assert_equal v [r get $key]
+                }
             }
         }
     }
@@ -3603,14 +3607,18 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
+        # A new server on the same dir, not restart_server, which expects a
+        # valgrind leak summary in the stderr of the killed server.
+        set dir [lindex [r config get dir] 1]
         catch {exec kill -9 [srv 0 pid]}
         wait_for_condition 100 50 {
             ![process_is_alive [srv 0 pid]]
         } else {
             fail "the server did not die"
         }
-        restart_server 0 true false
-        assert_equal 1 [r exists sst:dst]
+        start_server [list overrides [list dir $dir appendonly yes appendfsync always bio-aof-offload-enabled yes] keep_persistence true] {
+            assert_equal 1 [r exists sst:dst]
+        }
     }
 }
 
