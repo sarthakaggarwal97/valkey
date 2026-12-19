@@ -1174,6 +1174,14 @@ proc wait_for_blocked_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     }
 }
 
+# Assert that no client is blocked, once the timeouts of the blocked clients
+# are over. The server ends those blocks once per event loop cycle, and the
+# ping makes it run one before blocked_clients is read.
+proc assert_blocked_clients_timed_out {{idx 0}} {
+    r $idx ping
+    assert_equal 0 [s $idx blocked_clients]
+}
+
 proc wait_for_watched_clients_count {count {maxtries 100} {delay 10} {idx 0}} {
     wait_for_condition $maxtries $delay  {
         [s $idx watching_clients] == $count

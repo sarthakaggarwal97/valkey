@@ -603,23 +603,24 @@ start_server {
         $rd1 xreadgroup GROUP mygroup myuser BLOCK 0 STREAMS mystream >
         wait_for_blocked_clients_count 1
 
-        set start [clock milliseconds]
         $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
         wait_for_blocked_clients_count 2
 
-        # After a while call xadd and let rd2 re-process the command.
-        after 200
+        # The xadd lets rd2 re-process the command when the exec is done, which
+        # the sleep delays until the timeout of rd2 is over.
+        r multi
         r xadd mystream * field value
-        assert_equal {} [$rd2 read]
-        set end [clock milliseconds]
+        r debug sleep 1.1
+        r exec
 
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1199
+        # rd1 took the entry and rd2 blocked again with the timeout it first had.
+        # A timeout restarted by the re-processing would have a second to go.
+        assert_blocked_clients_timed_out
+        assert_equal {} [$rd2 read]
 
         $rd1 close
         $rd2 close
-    }
+    } {0} {needs:debug}
 
     test {XGROUP DESTROY should unblock XREADGROUP with -NOGROUP} {
         r config resetstat
