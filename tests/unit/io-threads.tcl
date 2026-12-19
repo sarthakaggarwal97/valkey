@@ -276,3 +276,89 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+# Waits for the reply to a PING that a deferring client sent about when a
+# script became busy. Reads without blocking, so a missing reply fails the test
+# instead of hanging it. The reply is PONG if the PING ran before the script.
+proc wait_for_ping_reply_with_busy_script {rd} {
+    set ch [$rd channel]
+    fconfigure $ch -blocking 0
+    set reply ""
+    wait_for_condition 50 100 {
+        [regexp {^(-BUSY|\+PONG)[^\n]*\n$} [append reply [read $ch]]]
+    } else {
+        fail "PING got no reply while the script was running, read: '$reply'"
+    }
+    fconfigure $ch -blocking 1
+}
+
+start_server {config "minimal.conf" tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    test {Command batched behind a busy script is not held until the script ends} {
+        set server_pid [s process_id]
+        set rd_list [valkey_deferring_client]
+        set rd_script [valkey_deferring_client]
+        set rd_ping [valkey_deferring_client]
+        foreach rd [list $rd_list $rd_script $rd_ping] {
+            test_defer [list $rd close]
+        }
+        test_defer {catch {r script kill}}
+
+        # CLIENT LIST waits for the reads still in flight, so the script and the
+        # PING after it reach the main thread in one batch. The pipelined PINGs
+        # keep the script's read in flight until CLIENT LIST runs.
+        set pipeline [string repeat [format_command ping] 250]
+        append pipeline [format_command eval {while true do end} 0]
+        pause_process $server_pid
+        $rd_list client list
+        $rd_script write $pipeline
+        $rd_script flush
+        $rd_ping ping
+        resume_process $server_pid
+
+        wait_for_ping_reply_with_busy_script $rd_ping
+
+        wait_for_condition 50 100 {
+            [catch {r script kill} e] == 0
+        } else {
+            fail "Could not kill the script: $e"
+        }
+    }
+
+    test {Client whose write completes with a busy script's read is served while the script runs} {
+        set server_pid [s process_id]
+        set rd_ping [valkey_deferring_client]
+        set rd_list [valkey_deferring_client]
+        set rd_fillers {}
+        for {set i 0} {$i < 14} {incr i} {
+            lappend rd_fillers [valkey_deferring_client]
+        }
+        set rd_script [valkey_deferring_client]
+        foreach rd [list $rd_ping $rd_list {*}$rd_fillers $rd_script] {
+            test_defer [list $rd close]
+        }
+        test_defer {catch {r script kill}}
+
+        # CLIENT LIST waits for the first PONG to be written and for the script to
+        # be read. The 14 PINGs keep the script's read out of its batch of 16 IO
+        # responses, so the next batch has the completed write and the script.
+        pause_process $server_pid
+        $rd_ping ping
+        $rd_list client list
+        foreach rd $rd_fillers {
+            $rd ping
+        }
+        $rd_script eval {while true do end} 0
+        resume_process $server_pid
+
+        # The second PING is sent once the write of the first reply has completed.
+        wait_for_ping_reply_with_busy_script $rd_ping
+        $rd_ping ping
+        wait_for_ping_reply_with_busy_script $rd_ping
+
+        wait_for_condition 50 100 {
+            [catch {r script kill} e] == 0
+        } else {
+            fail "Could not kill the script: $e"
+        }
+    }
+}
