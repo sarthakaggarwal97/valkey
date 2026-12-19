@@ -276,3 +276,92 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {config "minimal.conf" tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {enable-debug-command {yes} io-threads 2 io-threads-always-active yes busy-reply-threshold 1}} {
+    # While the main thread sleeps in DEBUG SLEEP, the single IO thread reads the
+    # script and then the PING, so the main thread takes both in one batch.
+    test {Command batched behind a busy script is replied with BUSY} {
+        set server_pid [s process_id]
+
+        set sleepers {}
+        for {set i 0} {$i < 4} {incr i} {
+            lappend sleepers [valkey_deferring_client]
+        }
+        set ev [valkey_deferring_client]
+        set rd [valkey_deferring_client]
+
+        # The PING misses the batch of the script when the main thread takes the
+        # script before the IO thread has read the PING, so do it a few times.
+        for {set round 0} {$round < 5} {incr round} {
+            # Suspend the server so that all the commands are read in the same
+            # event loop iteration.
+            pause_process $server_pid
+            foreach sleeper $sleepers {
+                $sleeper debug sleep 0.02
+            }
+            $ev eval {local x = 0 for i=1,10000000 do x = x + i end return x} 0
+            $rd ping
+            resume_process $server_pid
+
+            foreach sleeper $sleepers {
+                assert_equal {OK} [$sleeper read]
+            }
+            assert_equal 50000005000000 [$ev read]
+            assert_error {BUSY*} {$rd read}
+        }
+
+        foreach client [list $ev $rd {*}$sleepers] {
+            $client close
+        }
+        assert_equal {PONG} [r ping]
+    }
+
+    # The IO thread writes the first PONG after it read the other commands, while the
+    # main thread sleeps in DEBUG SLEEP. The main thread takes 16 completed jobs at a
+    # time, so it takes that write together with the read of the script.
+    test {Client with a completed write is served while a script is busy} {
+        set server_pid [s process_id]
+
+        set rd [valkey_deferring_client]
+        set sleeper [valkey_deferring_client]
+        set fillers {}
+        for {set i 0} {$i < 20} {incr i} {
+            lappend fillers [valkey_deferring_client]
+        }
+        set ev [valkey_deferring_client]
+
+        # Suspend the server so that all the commands are read in the same event
+        # loop iteration.
+        pause_process $server_pid
+        $rd ping
+        $sleeper debug sleep 0.1
+        foreach filler $fillers {
+            $filler ping
+        }
+        $ev eval {while true do end} 0
+        resume_process $server_pid
+
+        assert_equal {PONG} [$rd read]
+        assert_equal {OK} [$sleeper read]
+        foreach filler $fillers {
+            assert_equal {PONG} [$filler read]
+        }
+        wait_for_condition 50 100 {
+            [catch {r ping} e] == 1 && [string match {BUSY*} $e]
+        } else {
+            fail "Script did not become busy"
+        }
+
+        # The PING arrives before the SCRIPT KILL, so it is read while the script
+        # is still running.
+        $rd ping
+        assert_equal {OK} [r script kill]
+        assert_error {*killed by user*} {$ev read}
+        assert_error {BUSY*} {$rd read}
+
+        foreach client [list $rd $sleeper $ev {*}$fillers] {
+            $client close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}
