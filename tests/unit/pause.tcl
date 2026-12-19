@@ -425,10 +425,7 @@ start_server {tags {"pause network"}} {
             set rd [valkey_deferring_client]
             set loglines [count_log_lines 0]
             $rd eval_ro {while true do end} 0
-            # Wait for the script to time out before talking to the replica: a
-            # command read in the same IO threads batch as the script only runs
-            # after the script ends, and would never get its -BUSY reply.
-            wait_for_log_messages 0 {"*Slow script detected*"} $loglines 100 100
+            wait_for_busy_script 0 $loglines
             assert_error {BUSY*} {r ping}
             r script kill
             catch {$rd read}

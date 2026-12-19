@@ -339,6 +339,13 @@ proc wait_for_log_messages {srv_idx patterns from_line maxtries delay} {
     }
 }
 
+# Wait for the script sent after from_line of the server's log to time out, so
+# that other clients get -BUSY. Polling with PING instead can hang: a command
+# an I/O thread reads together with the script is not run until the script ends.
+proc wait_for_busy_script {srv_idx from_line} {
+    wait_for_log_messages $srv_idx {"*Slow script detected*"} $from_line 100 100
+}
+
 # write line to server log file
 proc write_log_line {srv_idx msg} {
     set logfile [srv $srv_idx stdout]

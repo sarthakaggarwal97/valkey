@@ -285,7 +285,9 @@ foreach provider_mode {aof} {
 
                 # Busy read-only script forces the server into processEventsWhileBlocked.
                 set busy [valkey_deferring_client -1]
+                set loglines [count_log_lines -1]
                 $busy eval {while true do end} 0
+                wait_for_busy_script -1 $loglines
 
                 # Confirm the re-entrant event loop is actually running: while busy,
                 # the server answers other clients with -BUSY from beforeSleep re-entry.
@@ -2637,6 +2639,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
         for {set i 0} {$i < 4} {incr i} { r set rbmon:filler $big }
         r DEBUG reply-blocking-pause aof
         set busy [valkey_deferring_client]
+        set loglines [count_log_lines 0]
         $busy eval {
             redis.call('set', KEYS[1], 'monitored-write')
             local t = redis.call('time')
@@ -2646,6 +2649,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             end
             return 1
         } 1 rbmon:busy
+        wait_for_busy_script 0 $loglines
         wait_for_condition 100 20 {
             [catch {r ping} e] == 1 && [string match {BUSY*} $e]
         } else {
@@ -3034,6 +3038,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
         $busy set ab:before x
         wait_for_condition 50 20 {[s master_repl_offset] > $off0} else {fail "write not applied"}
         set off_before [s master_repl_offset]
+        set loglines [count_log_lines 0]
         $busy eval {
             redis.call('set', KEYS[1], 'v')
             local t = redis.call('time')
@@ -3043,6 +3048,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             end
             return 1
         } 1 ab:k
+        wait_for_busy_script 0 $loglines
         wait_for_condition 100 20 {
             [catch {r ping} e] == 1 && [string match {BUSY*} $e]
         } else {

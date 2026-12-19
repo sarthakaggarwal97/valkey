@@ -1387,7 +1387,10 @@ start_server {tags {"scripting"}} {
     test {Timed out read-only scripts can be killed by SCRIPT KILL even when use pcall} {
         set rd [valkey_deferring_client]
         r config set lua-time-limit 10
+        if {!$::external} {set loglines [count_log_lines 0]}
         run_script_on_connection $rd {local f = function() while 1 do redis.call('ping') end end while 1 do pcall(f) end} 0
+        # The log of an external server cannot be read: only poll there.
+        if {!$::external} {wait_for_busy_script 0 $loglines}
 
         wait_for_condition 50 100 {
             [catch {r ping} e] == 1
@@ -1415,11 +1418,14 @@ start_server {tags {"scripting"}} {
     test {Timed out read-only scripts can be killed by SCRIPT KILL even when use nested coroutines} {
         set rd [valkey_deferring_client]
         r config set lua-time-limit 10
+        if {!$::external} {set loglines [count_log_lines 0]}
         run_script_on_connection $rd {
             local function spin() while true do end end
             local function mid() while true do coroutine.resume(coroutine.create(spin)) end end
             while true do coroutine.resume(coroutine.create(mid)) end
         } 0
+        # The log of an external server cannot be read: only poll there.
+        if {!$::external} {wait_for_busy_script 0 $loglines}
 
         wait_for_condition 50 100 {
             [catch {r ping} e] == 1
@@ -1479,8 +1485,11 @@ start_server {tags {"scripting"}} {
             append buf "*3\r\n\$5\r\nfcall\r\n\$4\r\ntest\r\n\$1\r\n0\r\n"
             append buf "*1\r\n\$4\r\nping\r\n"
         }
+        if {!$::external} {set loglines [count_log_lines 0]}
         $rd write $buf
         $rd flush
+        # The log of an external server cannot be read: only poll there.
+        if {!$::external} {wait_for_busy_script 0 $loglines}
 
         wait_for_condition 50 100 {
             [catch {r ping} e] == 1
@@ -2009,10 +2018,12 @@ start_server {tags {"scripting needs:debug external:skip tls:skip"} overrides {a
         # commands in a single write, so the rewrite is started and killed right
         # after the script, before serverCron runs.
         set rd [valkey_deferring_client]
+        set loglines [count_log_lines 0]
         $rd write [format_command eval {while true do end} 0]
         $rd write [format_command bgrewriteaof]
         $rd write [format_command config set appendonly no]
         $rd flush
+        wait_for_busy_script 0 $loglines
         wait_for_condition 50 100 {
             [catch {r ping} e] == 1
         } else {
@@ -2963,6 +2974,7 @@ start_server {tags {"scripting"}} {
             # run a slow script that does one write, then waits for INFO to indicate
             # that the replica dropped, and then runs another write
             set rd [valkey_deferring_client -1]
+            set loglines [count_log_lines -1]
             $rd eval {
                 redis.call('set','x',"script value")
                 while true do
@@ -2976,6 +2988,7 @@ start_server {tags {"scripting"}} {
             } 1 x
 
             # wait for the script to time out and yield
+            wait_for_busy_script -1 $loglines
             wait_for_condition 100 100 {
                 [catch {r -1 ping} e] == 1
             } else {
