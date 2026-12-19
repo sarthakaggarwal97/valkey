@@ -604,18 +604,20 @@ start_server {
         wait_for_blocked_clients_count 1
 
         set start [clock milliseconds]
-        $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
+        $rd2 xreadgroup GROUP mygroup myuser BLOCK 2000 STREAMS mystream >
         wait_for_blocked_clients_count 2
 
         # After a while call xadd and let rd2 re-process the command.
-        after 200
+        after 1000
         r xadd mystream * field value
         assert_equal {} [$rd2 read]
         set end [clock milliseconds]
 
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1199
+        # A timeout that is reset when the command is re-processed expires 2000ms after
+        # the xadd, which is 3000+ (i.e. more than 3000ms) after the start. The original
+        # timeout expires 2000ms after the start, and the rest of the range is for the
+        # time a slow machine takes to notice the timeout and to deliver the reply.
+        assert_range [expr $end-$start] 2000 2999
 
         $rd1 close
         $rd2 close
