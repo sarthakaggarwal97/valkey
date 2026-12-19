@@ -54,3 +54,21 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
 
     EXPECT_EQ(count, expectedCount);
 }
+
+TEST_F(CmdFlagsTest, TestEmbeddedNulNameDoesNotAliasCommand) {
+    /* The command tables hash the full name (dictSdsCaseHash) but must not
+     * treat a longer name that merely shares a NUL-terminated prefix with a
+     * real command as that command. A name such as "xread\0xxxx" (10 bytes)
+     * must compare as a different key from "xread" (5 bytes); otherwise it
+     * aliases XREAD while running XREADGROUP's code path, which keys only on
+     * sdslen(argv[0]) == 10. */
+    sds real_name = sdsnew("xread");
+    sds aliased_name = sdsnewlen("xread\0xxxx", 10);
+
+    EXPECT_NE(sdslen(aliased_name), sdslen(real_name));
+    EXPECT_FALSE(commandSetType.keyCompare(aliased_name, real_name));
+    EXPECT_FALSE(originalCommandSetType.keyCompare(aliased_name, real_name));
+
+    sdsfree(real_name);
+    sdsfree(aliased_name);
+}
