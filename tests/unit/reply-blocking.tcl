@@ -3603,7 +3603,18 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
+        # Valgrind writes its leak summary only when the server exits, and the
+        # test suite reports a server that ended without one. So under valgrind
+        # the server crashes with a panic that exits, which does not flush the
+        # AOF either. The crash log is off because collecting the stack traces
+        # signals the bio thread, which would end its sleep and write the DEL.
+        if {$::valgrind} {
+            r config set use-exit-on-panic yes
+            r config set crash-log-enabled no
+            catch {r debug panic}
+        } else {
+            catch {exec kill -9 [srv 0 pid]}
+        }
         wait_for_condition 100 50 {
             ![process_is_alive [srv 0 pid]]
         } else {
