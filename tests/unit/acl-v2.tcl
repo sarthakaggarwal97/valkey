@@ -768,6 +768,44 @@ start_server [list overrides [list "dir" $server_path "aclfile" "userwithselecto
         assert_equal "-@all +get" [dict get $test_selector "commands"]
         assert_equal "%R~r*" [dict get $test_selector "keys"]
     }
+
+    test {ACL LOAD disconnects BCAST tracking clients of a user that lost access to a DB} {
+        # The saved ACL file confines the user to DB 1, while in memory the
+        # user is then given every database.
+        r ACL SETUSER load-tracking on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER load-tracking}
+        r ACL SAVE
+        r ACL SETUSER load-tracking alldbs
+
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd hello 3 auth load-tracking password
+        $rd read
+        $rd select 1
+        assert_equal "OK" [$rd read]
+        $rd client tracking on bcast
+        assert_equal "OK" [$rd read]
+
+        # The default user has the same rules in the file and in memory.
+        set rd_all [valkey_deferring_client]
+        test_defer [list $rd_all close]
+        $rd_all hello 3
+        $rd_all read
+        $rd_all client tracking on bcast
+        assert_equal "OK" [$rd_all read]
+
+        r ACL LOAD
+
+        # The client of the default user is still broadcast to. Once it has
+        # its invalidation, the confined client has either been sent the same
+        # or been disconnected.
+        test_defer {r del key-load}
+        r set key-load value
+        assert_equal {invalidate key-load} [$rd_all read]
+
+        catch {$rd read} e
+        assert_match {*I/O error*} $e
+    }
 }
 
 start_server {tags {"acl external:skip"}} {
@@ -1759,6 +1797,168 @@ start_server {tags {"acl external:skip"}} {
         r select 0
         r del secret-copy
         r ACL DELUSER leak-copy
+    }
+
+    test {CLIENT TRACKING BCAST cannot leak key names out of an unauthorized DB} {
+        r ACL SETUSER leak-tracking on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER leak-tracking}
+
+        # The restricted user tracks from DB 1, the only database it can access.
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd hello 3 auth leak-tracking password
+        $rd read
+        $rd select 1
+        assert_equal "OK" [$rd read]
+        # Refusing BCAST to this user and filtering what it is sent both keep
+        # DB 0 private, so either reply is accepted.
+        $rd client tracking on bcast
+        catch {$rd read}
+
+        # A user with access to every database tracks the same way from DB 0.
+        set rd_all [valkey_deferring_client]
+        test_defer [list $rd_all close]
+        $rd_all select 0
+        assert_equal "OK" [$rd_all read]
+        $rd_all hello 3
+        $rd_all read
+        $rd_all client tracking on bcast
+        assert_equal "OK" [$rd_all read]
+
+        r select 0
+        test_defer {r del secret-tracking}
+        r set secret-tracking "top-secret-db0"
+
+        # Once the unrestricted client has its invalidation the broadcast of
+        # the write is over: whatever was meant for the restricted client is
+        # queued ahead of its next reply.
+        assert_equal {invalidate secret-tracking} [$rd_all read]
+
+        # The key name from DB 0 must not reach the restricted user.
+        $rd ping
+        assert_equal "PONG" [$rd read]
+    }
+
+    test {CLIENT TRACKING BCAST requires access to all databases} {
+        r ACL SETUSER bcast-user on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER bcast-user}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth bcast-user password
+        $rc select 1
+
+        # BCAST is refused as a database denial and tracking stays off.
+        r ACL LOG RESET
+        assert_error "*NOPERM*database*" {$rc client tracking on bcast}
+        set entry [lindex [r ACL LOG] 0]
+        assert_equal "bcast-user" [dict get $entry username]
+        assert_equal "database" [dict get $entry reason]
+        assert_equal "client|tracking" [dict get $entry object]
+        assert_equal {off} [dict get [$rc client trackinginfo] flags]
+
+        # Tracking only the keys the connection reads is still allowed.
+        assert_equal "OK" [$rc client tracking on]
+        assert_equal "OK" [$rc client tracking off]
+
+        # A selector that has every database but not the command grants nothing.
+        r ACL SETUSER bcast-user (alldbs +ping)
+        assert_error "*NOPERM*database*" {$rc client tracking on bcast}
+
+        r ACL SETUSER bcast-user alldbs
+        assert_equal "OK" [$rc client tracking on bcast]
+        assert_equal {on bcast} [dict get [$rc client trackinginfo] flags]
+    }
+
+    test {CLIENT TRACKING BCAST cannot leak key names after the user loses access to a DB} {
+        r ACL SETUSER revoked-tracking on nopass +@all ~*
+        test_defer {r ACL DELUSER revoked-tracking}
+
+        # The user turns broadcasting on from DB 1 while it has access to
+        # every database.
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        $rd hello 3 auth revoked-tracking password
+        $rd read
+        $rd select 1
+        assert_equal "OK" [$rd read]
+        $rd client tracking on bcast
+        assert_equal "OK" [$rd read]
+
+        # The user is then confined to DB 1, the database the connection is in.
+        r ACL SETUSER revoked-tracking db=1
+        assert_match "*has no permissions to access database 0*" [r ACL DRYRUN revoked-tracking select 0]
+
+        # A user with access to every database tracks the same way from DB 0.
+        set rd_all [valkey_deferring_client]
+        test_defer [list $rd_all close]
+        $rd_all select 0
+        assert_equal "OK" [$rd_all read]
+        $rd_all hello 3
+        $rd_all read
+        $rd_all client tracking on bcast
+        assert_equal "OK" [$rd_all read]
+
+        r select 0
+        test_defer {r del secret-revoked}
+        r set secret-revoked "top-secret-db0"
+
+        # Once the unrestricted client has its invalidation the broadcast of
+        # the write is over: whatever was meant for the confined client is
+        # queued ahead of its next reply.
+        assert_equal {invalidate secret-revoked} [$rd_all read]
+
+        # Closing the confined connection and no longer broadcasting to it
+        # both keep DB 0 private, so either is accepted: collect what the
+        # connection is sent before the reply to the ping, or before it ends.
+        set received {}
+        catch {
+            $rd ping
+            while {[set reply [$rd read]] ne "PONG"} {
+                lappend received $reply
+            }
+        }
+        assert_no_match "*secret-revoked*" $received
+    }
+
+    test {BCAST tracking clients are disconnected when their user loses the permission} {
+        # The user is confined to DB 1 by its own rules, and its role allows
+        # CLIENT TRACKING with every database.
+        r ACL SETROLE bcast-role +client|tracking
+        test_defer {r ACL DELROLE bcast-role}
+        r ACL SETUSER bcast-role-user on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER bcast-role-user}
+
+        foreach revoke {
+            {ACL SETROLE bcast-role db=1}
+            {ACL SETROLE bcast-role -client|tracking}
+            {ACL SETUSER bcast-role-user resetroles}
+        } {
+            r ACL SETROLE bcast-role alldbs +client|tracking
+            r ACL SETUSER bcast-role-user role=bcast-role
+
+            set rd [valkey_deferring_client]
+            test_defer [list $rd close]
+            $rd hello 3 auth bcast-role-user password
+            $rd read
+            $rd select 1
+            assert_equal "OK" [$rd read]
+            $rd client tracking on bcast
+            assert_equal "OK" [$rd read]
+
+            # A change that leaves the role with the command and every
+            # database does not affect the client.
+            r ACL SETROLE bcast-role +ping
+            $rd ping
+            assert_equal "PONG" [$rd read]
+
+            r {*}$revoke
+            wait_for_condition 50 100 {
+                ![string match "*user=bcast-role-user*" [r client list]]
+            } else {
+                fail "'$revoke' left the tracking client connected: [r client list]"
+            }
+        }
     }
 
     $r2 close

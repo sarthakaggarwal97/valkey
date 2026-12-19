@@ -14,6 +14,7 @@ Roles cannot be nested.
 
 Changes to a role take effect immediately for every user holding it.
 If the change removes access to Pub/Sub channels, the clients of those users that are subscribed to channels they can no longer access are disconnected.
+If the change leaves a user without access to all databases, its clients using [`CLIENT TRACKING`](client-tracking.md) with the `BCAST` option are disconnected as well.
 
 Role names are case sensitive and may contain any printable ASCII character except for spaces, commas, quotes (`"` and `'`) and backslashes.
 Roles live in a namespace of their own, so a role may have the same name as a user, a command, or a category.

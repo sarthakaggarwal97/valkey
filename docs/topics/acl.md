@@ -462,7 +462,7 @@ This means a user can be granted permissions on top of a role, but cannot be res
 
 Other things to know about roles:
 
-* Changes to a role with [`ACL SETROLE`](../commands/acl-setrole.md) take effect immediately for every user holding it. Pub/Sub clients of those users that lose access to their channels are disconnected.
+* Changes to a role with [`ACL SETROLE`](../commands/acl-setrole.md) take effect immediately for every user holding it. Pub/Sub clients of those users that lose access to their channels are disconnected, and so are their clients tracking keys in `BCAST` mode if the user no longer has access to all databases.
 * Key patterns only restrict commands that access keys. For example, the `writer` role above also allows [`FUNCTION LOAD`](../commands/function-load.md) and the other commands that change function libraries shared by all users, because they are in `@write`. To exclude them, remove them in the role itself, since a user's own rules cannot restrict what a role grants. See [command categories](#command-categories).
 * Roles cannot be nested, cannot have passwords, and cannot be authenticated against.
 * A role cannot be deleted with [`ACL DELROLE`](../commands/acl-delrole.md) while it is assigned to a user. [`ACL GETROLE`](../commands/acl-getrole.md) lists the users holding a role.
@@ -598,6 +598,10 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
+* [`CLIENT TRACKING`](../commands/client-tracking.md) - only with the `BCAST`
+  option, which reports the keys modified in any database. Clients already
+  tracking in this mode are disconnected if a change to the user's rules, or
+  to those of its roles, takes that access away.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in

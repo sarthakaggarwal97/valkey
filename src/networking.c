@@ -6326,6 +6326,19 @@ void clientTrackingCommand(client *c) {
 
     /* Options are ok: enable or disable the tracking for this client. */
     if (!strcasecmp(objectGetVal(c->argv[2]), "on")) {
+        /* The tracking tables are not specific for each DB: in BCAST mode the
+         * client is sent the names of the keys modified in any database, so
+         * the user must have access to all of them. */
+        if (options.tracking_bcast && ACLUserCheckBcastTrackingPerm(c->user) != ACL_OK) {
+            addACLLogEntry(c, ACL_DENIED_DB, (c->flag.multi) ? ACL_LOG_CTX_MULTI : ACL_LOG_CTX_TOPLEVEL, 0, NULL,
+                           NULL);
+            sds msg = getAclErrorMessage(ACL_DENIED_DB, c->user, c->cmd, NULL, 0);
+            addReplyErrorFormat(c, "-NOPERM %s", msg);
+            sdsfree(msg);
+            zfree(prefix);
+            return;
+        }
+
         /* Before enabling tracking, make sure options are compatible
          * among each other and with the current state of the client. */
         if (!(options.tracking_bcast) && numprefix) {

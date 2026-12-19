@@ -210,6 +210,7 @@ static int ACLStringHasSpaces(const char *s, size_t len);
 static int ACLUserHasAllChannels(user *u);
 static list *ACLUserGetChannels(user *u);
 static int ACLShouldKillPubsubClient(client *c, list *upcoming);
+static void ACLKillBcastTrackingClientsIfNeeded(user *new, user *original);
 
 /* The length of the string representation of a hashed password. */
 #define HASH_PASSWORD_LEN (SHA256_BLOCK_SIZE * 2)
@@ -784,6 +785,19 @@ static sds ACLStringSetRole(user *r, sds rolename, sds *argv, int argc) {
                 }
             }
             listRelease(upcoming);
+        }
+        dictReleaseIterator(mdi);
+    }
+
+    /* Kill the clients of member users that track keys in BCAST mode if the
+     * member is no longer permitted to. As above, the member's effective
+     * permissions already reflect the new state. */
+    if (server.tracking_clients > 0 && dictSize(r->members) > 0) {
+        dictIterator *mdi = dictGetIterator(r->members);
+        dictEntry *mde;
+        while ((mde = dictNext(mdi))) {
+            user *member = dictGetVal(mde);
+            ACLKillBcastTrackingClientsIfNeeded(member, member);
         }
         dictReleaseIterator(mdi);
     }
@@ -2215,6 +2229,17 @@ static inline int ACLSelectorCanAccessDb(aclSelector *selector, long long dbid) 
     return intsetFind(selector->dbs, dbid);
 }
 
+/* Check if selector allows access to every database */
+static inline int ACLSelectorCanAccessAllDbs(aclSelector *selector) {
+    if (selector->flags & SELECTOR_FLAG_ALLDBS)
+        return 1;
+
+    for (int i = 0; i < server.dbnum; i++) {
+        if (!ACLSelectorCanAccessDb(selector, i)) return 0;
+    }
+    return 1;
+}
+
 /* To prevent duplicate calls to getKeysResult, a cache is maintained
  * in between calls to the various selectors. */
 typedef struct {
@@ -2477,6 +2502,36 @@ int ACLUserCheckCmdWithUnrestrictedKeyAccess(user *u, struct serverCommand *cmd,
     return 0;
 }
 
+/* Check if the user can track keys in BCAST mode. The tracking tables are not
+ * specific for each DB, so a client in this mode is sent the names of the
+ * keys modified in any database: like for the commands flagged CMD_ALL_DBS,
+ * a selector that allows CLIENT TRACKING must have access to every database
+ * as well.
+ *
+ * If the user can, ACL_OK is returned; otherwise, ACL_DENIED_DB is returned. */
+int ACLUserCheckBcastTrackingPerm(user *u) {
+    static struct serverCommand *tracking_cmd = NULL;
+
+    /* If there is no associated user, the connection can run anything. */
+    if (u == NULL) return ACL_OK;
+
+    if (tracking_cmd == NULL) {
+        tracking_cmd = ACLLookupCommand("client|tracking");
+        serverAssert(tracking_cmd != NULL);
+    }
+
+    aclSelectorIterator it;
+    aclSelector *s;
+    ACLSelectorIteratorInit(&it, u);
+    while ((s = ACLSelectorIteratorNext(&it))) {
+        /* The command has no keys or channels and, as a subcommand, no
+         * first-arg rules: a selector allows it whatever its arguments are. */
+        if (!(s->flags & SELECTOR_FLAG_ALLCOMMANDS) && !ACLGetSelectorCommandBit(s, tracking_cmd->id)) continue;
+        if (ACLSelectorCanAccessAllDbs(s)) return ACL_OK;
+    }
+    return ACL_DENIED_DB;
+}
+
 /* Check if the channel can be accessed by the client according to
  * the ACLs associated with the specified user.
  *
@@ -2698,6 +2753,34 @@ static void ACLKillPubsubClientsIfNeeded(user *new, user *original) {
     listRelease(channels);
 }
 
+/* Kill a client that tracks keys in BCAST mode. The client may be freed later,
+ * and until then the client it redirects to would still be sent the keys, so
+ * tracking is turned off right away. */
+static void ACLKillBcastTrackingClient(client *c) {
+    disableTracking(c);
+    freeClientOrCloseLater(c, 0);
+}
+
+/* Check if the user's existing clients track keys in BCAST mode while the
+ * rules in `new`, the ones the user is about to get, do not permit this mode,
+ * and kill them if so. */
+static void ACLKillBcastTrackingClientsIfNeeded(user *new, user *original) {
+    /* Do nothing if there are no tracking clients. */
+    if (server.tracking_clients == 0) return;
+
+    if (ACLUserCheckBcastTrackingPerm(new) == ACL_OK) return;
+
+    listIter li;
+    listNode *ln;
+
+    listRewind(server.clients, &li);
+    while ((ln = listNext(&li)) != NULL) {
+        client *c = listNodeValue(ln);
+        if (c->user != original || !c->flag.tracking_bcast) continue;
+        ACLKillBcastTrackingClient(c);
+    }
+}
+
 /* =============================================================================
  * ACL loading / saving functions
  * ==========================================================================*/
@@ -2793,9 +2876,11 @@ sds ACLStringSetUser(user *u, sds username, sds *argv, int argc) {
     }
 
     /* Existing pub/sub clients authenticated with the user may need to be
-     * disconnected if (some of) their channel permissions were revoked. */
+     * disconnected if (some of) their channel permissions were revoked, and
+     * so do those tracking keys in BCAST mode if this is no longer permitted. */
     if (u) {
         ACLKillPubsubClientsIfNeeded(tempu, u);
+        ACLKillBcastTrackingClientsIfNeeded(tempu, u);
     }
 
     /* Overwrite the user with the temporary user we modified above. */
@@ -3334,6 +3419,12 @@ static sds ACLLoadFromFile(const char *filename) {
             if (!new_user || (channels && ACLShouldKillPubsubClient(c, channels))) {
                 clientSetUser(c, DefaultUser, 0);
                 freeClientOrCloseLater(c, 0);
+                continue;
+            }
+            /* A client tracking keys in BCAST mode is dropped if the new user's rules do not permit this mode. */
+            if (c->flag.tracking_bcast && ACLUserCheckBcastTrackingPerm(new_user) != ACL_OK) {
+                clientSetUser(c, DefaultUser, 0);
+                ACLKillBcastTrackingClient(c);
                 continue;
             }
             c->user = new_user;
