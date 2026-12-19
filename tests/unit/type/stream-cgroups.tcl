@@ -599,26 +599,40 @@ start_server {
 
         set rd1 [valkey_deferring_client]
         set rd2 [valkey_deferring_client]
+        set rd3 [valkey_deferring_client]
 
         $rd1 xreadgroup GROUP mygroup myuser BLOCK 0 STREAMS mystream >
         wait_for_blocked_clients_count 1
 
-        set start [clock milliseconds]
+        # The info queued behind the xreadgroup runs as soon as rd2 is unblocked,
+        # so it gives the server's time at that point.
+        set start [s server_time_usec]
         $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
+        $rd2 info server
         wait_for_blocked_clients_count 2
+
+        # rd3 blocks after rd2 with the same timeout, on a key that xadd does not
+        # touch, so it never times out before rd2 does.
+        $rd3 xread BLOCK 1000 STREAMS otherstream "$"
+        wait_for_blocked_clients_count 3
 
         # After a while call xadd and let rd2 re-process the command.
         after 200
         r xadd mystream * field value
-        assert_equal {} [$rd2 read]
-        set end [clock milliseconds]
 
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1199
+        # rd2 keeps its original timeout when it re-processes the command. If the
+        # timeout started over, rd2 would still be blocked when rd3 times out.
+        assert_equal {} [$rd3 read]
+        assert_equal 0 [s blocked_clients]
+
+        # rd2 blocked again, and stayed blocked for no less than its timeout.
+        assert_equal {} [$rd2 read]
+        set end [getInfoProperty [$rd2 read] server_time_usec]
+        assert_morethan_equal [expr {$end - $start}] 1000000
 
         $rd1 close
         $rd2 close
+        $rd3 close
     }
 
     test {XGROUP DESTROY should unblock XREADGROUP with -NOGROUP} {

@@ -1237,10 +1237,19 @@ foreach {pop} {BLPOP BLMPOP_LEFT} {
         r flushall
         r debug set-active-expire 0
         set rd [valkey_deferring_client]
+        set rd2 [valkey_deferring_client]
 
-        set start [clock milliseconds]
+        # The info queued behind the blpop runs as soon as rd is unblocked, so it
+        # gives the server's time at that point.
+        set start [s server_time_usec]
         $rd blpop mylist 1
+        $rd info server
         wait_for_blocked_clients_count 1
+
+        # rd2 blocks after rd with the same timeout, on a key that the exec does
+        # not touch, so it never times out before rd does.
+        $rd2 blpop mylist2 1
+        wait_for_blocked_clients_count 2
 
         # The exec will try to awake the blocked client, but the key is expired,
         # so the client will be blocked again during the command reprocessing.
@@ -1250,15 +1259,19 @@ foreach {pop} {BLPOP BLMPOP_LEFT} {
         r debug sleep 0.2
         r exec
 
-        assert_equal {} [$rd read]
-        set end [clock milliseconds]
+        # rd keeps its original timeout when it re-processes the command. If the
+        # timeout started over, rd would still be blocked when rd2 times out.
+        assert_equal {} [$rd2 read]
+        assert_equal 0 [s blocked_clients]
 
-        # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-        # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-        assert_range [expr $end-$start] 1000 1150
+        # rd blocked again, and stayed blocked for no less than its timeout.
+        assert_equal {} [$rd read]
+        set end [getInfoProperty [$rd read] server_time_usec]
+        assert_morethan_equal [expr {$end - $start}] 1000000
 
         r debug set-active-expire 1
         $rd close
+        $rd2 close
     } {0} {needs:debug}
 
 foreach {pop} {BLPOP BLMPOP_LEFT} {
