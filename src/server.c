@@ -68,6 +68,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <errno.h>
+#include <ctype.h>
 #include <stdarg.h>
 #include <arpa/inet.h>
 #include <sys/stat.h>
@@ -535,6 +536,20 @@ const void *hashtableCommandGetOriginalName(const void *element) {
     return command->fullname;
 }
 
+/* Case-insensitive compare function for command names, which are sds strings
+ * hashed over their whole length. The names are compared over that same
+ * length, since strcasecmp() stops at the first NUL byte and would match two
+ * different names that hold one. */
+static int hashtableCommandKeyCompare(const void *key1, const void *key2) {
+    const char *s1 = key1, *s2 = key2;
+    size_t len = sdslen((sds)key1);
+    if (len != sdslen((sds)key2)) return 0;
+    for (size_t j = 0; j < len; j++) {
+        if (tolower((unsigned char)s1[j]) != tolower((unsigned char)s2[j])) return 0;
+    }
+    return 1;
+}
+
 const void *hashtableSubcommandGetKey(const void *element) {
     struct serverCommand *command = (struct serverCommand *)element;
     return command->declared_name;
@@ -731,13 +746,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandKeyCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandKeyCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
