@@ -276,3 +276,56 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:skip"} overrides {io-threads 5 io-threads-always-active yes busy-reply-threshold 1}} {
+    test {Commands batched behind a script that times out get a reply while it runs} {
+        set server_pid [s process_id]
+
+        set rds {}
+        for {set i 0} {$i < 8} {incr i} {
+            lappend rds [valkey_deferring_client]
+        }
+        set ev [valkey_deferring_client]
+        test_defer_fail {catch {r script kill}}
+
+        for {set round 0} {$round < 10} {incr round} {
+            # Suspend the server so that the script and the commands sent
+            # after it are read together and can end up in one batch.
+            pause_process $server_pid
+            $ev eval {while true do end} 0
+            foreach rd $rds {
+                $rd ping
+            }
+            resume_process $server_pid
+
+            # A PING that ran before the script gets PONG, any other gets
+            # -BUSY once the script times out. The script does not end by
+            # itself, so a PING that waits for it gets no reply at all.
+            foreach rd $rds {
+                set fd [$rd channel]
+                fconfigure $fd -blocking 0
+                set reply ""
+                wait_for_condition 100 100 {
+                    [string match "*\n" [append reply [read $fd]]]
+                } else {
+                    fail "No reply to a PING while the script is running (round $round)"
+                }
+                fconfigure $fd -blocking 1
+                assert {[string match {+PONG*} $reply] || [string match {-BUSY*} $reply]}
+            }
+
+            wait_for_condition 50 100 {
+                [catch {r ping} e] == 1 && [string match {BUSY*} $e]
+            } else {
+                fail "Script did not become busy"
+            }
+            assert_equal {OK} [r script kill]
+            assert_error {ERR Script killed by user with SCRIPT KILL*} {$ev read}
+        }
+
+        foreach rd [list $ev {*}$rds] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}
