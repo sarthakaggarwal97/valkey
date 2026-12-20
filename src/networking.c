@@ -7242,6 +7242,10 @@ void processEventsWhileBlocked(void) {
      * specifically on a busy script during async_loading rdb, and scripts
      * that came from AOF. */
     ProcessingEventsWhileBlocked++;
+    /* Commands the I/O threads batched behind the one that blocks us are handled now, like
+     * the ones read while blocked. Reads are not offloaded meanwhile, so no completed read
+     * would drain the batch in processClientIOReadsDone() before the blocking command ends. */
+    processClientsCommandsBatch();
     while (iterations--) {
         long long startval = server.events_processed_while_blocked;
         long long ae_events =
