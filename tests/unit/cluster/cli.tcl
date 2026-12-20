@@ -32,6 +32,32 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 }
 
+set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+start_multiple_servers 3 [list overrides $base_conf] {
+    test {Create cluster when the CLUSTER MEET handshakes time out} {
+        # The other nodes are told to meet node 0. While it drops their MEET
+        # packets the handshakes time out and the nodes forget it, which only
+        # their logs show once valkey-cli has sent CLUSTER MEET again.
+        R 0 DEBUG DROP-CLUSTER-PACKET-FILTER 2
+        set cli_pid [exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
+                            127.0.0.1:[srv 0 port] \
+                            127.0.0.1:[srv -1 port] \
+                            127.0.0.1:[srv -2 port] >& /dev/null &]
+        test_defer_fail [list catch [list exec kill -9 $cli_pid]]
+        wait_for_log_messages -1 {"*Clusterbus handshake timeout*"} 0 1000 50
+        wait_for_log_messages -2 {"*Clusterbus handshake timeout*"} 0 1000 50
+        R 0 DEBUG DROP-CLUSTER-PACKET-FILTER -1
+
+        wait_for_condition 1000 50 {
+            ![process_is_alive $cli_pid]
+        } else {
+            fail "valkey-cli is still waiting for the cluster to join"
+        }
+        wait_for_cluster_size 3
+        wait_for_cluster_state ok
+    }
+} ;# stop servers
+
 start_cluster 3 0 {tags {tls:skip external:skip cluster singledb ipv6} overrides {bind {127.0.0.1 ::1}}} {
     test {valkey-cli --cluster check accepts bracketed IPv6 address} {
         set endpoint [format {[::1]:%s} [srv 0 port]]
@@ -664,10 +690,6 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-# The node timeout is also the time a CLUSTER MEET handshake has to complete,
-# and valkey-cli waits forever for a node whose handshake expired. The servers
-# start with the default node timeout and the test lowers it once the cluster
-# is up.
 set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
 
@@ -681,9 +703,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
         wait_for_cluster_state ok
 
         # Lower the node timeout so that node3 is marked as failed quickly
-        for {set j 0} {$j < 3} {incr j} {
-            R $j config set cluster-node-timeout 1000
-        }
+        config_set_all_nodes cluster-node-timeout 1000
 
         set node3 [srv -2 client]
         set node3_id [$node3 CLUSTER MYID]
