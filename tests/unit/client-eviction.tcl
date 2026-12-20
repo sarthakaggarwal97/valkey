@@ -661,13 +661,6 @@ start_server {} {
         r flushdb
         r client no-evict on
         r config set maxmemory-clients 100mb
-        r config set client-output-buffer-limit "normal 0 0 0"
-        # Disable copy avoidance so unread replies stay in client output buffers
-        r config set min-io-threads-avoid-copy-reply 0
-        r config set min-string-size-avoid-copy-reply 0
-        r config set min-string-size-avoid-copy-reply-threaded 0
-
-        r setrange fat 300000 x
 
         # First waiter (served first). Must not be the eviction victim.
         set rdA [valkey_deferring_client]
@@ -680,21 +673,13 @@ start_server {} {
         $rdA blpop mylist 0
         $rdA flush
 
-        # Second waiter: inflate server-side output buffer, then block as successor.
+        # Second waiter, blocked as successor. A blocked client keeps its arguments until
+        # it is served or freed, so the large name of a second key is memory that stays.
         set rdB [valkey_deferring_client]
         $rdB client setname blpop_b
         $rdB flush
         assert_equal OK [$rdB read]
-        # tot-mem counts only the replies the server still holds. It writes them to the
-        # socket whenever the kernel buffer takes more, about one reply per write, and
-        # that can happen after tot-mem was sampled here. Fill to twice the size asserted
-        # below, so that a few such writes leave the client above it.
-        while {[client_field blpop_b tot-mem] < 4000000} {
-            $rdB get fat
-            $rdB flush
-        }
-        # Leave GET replies unread so tot-mem stays large while blocked.
-        $rdB blpop mylist 0
+        $rdB blpop mylist [string repeat k 2000000] 0
         $rdB flush
 
         wait_for_blocked_clients_count 2
