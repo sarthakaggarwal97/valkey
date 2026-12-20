@@ -818,6 +818,22 @@ proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
     }
 }
 
+# Crash the server and wait for it to exit. Valgrind writes no leak summary
+# when SIGKILLed, so there DEBUG PANIC ends the server with _exit() instead.
+# The crash report is off: it signals every thread, ending a bio thread's sleep.
+proc crash_server {{level 0}} {
+    set pid [srv $level pid]
+    if {$::valgrind} {
+        set client [srv $level client]
+        $client config set use-exit-on-panic yes
+        $client config set crash-log-enabled no
+        catch {$client debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid [expr {$::valgrind ? 600 : 100}]
+}
+
 # Return true if the specified process is paused by pause_process.
 proc process_is_paused pid {
     return [string match {*T*} [lindex [exec ps j $pid] 16]]
