@@ -1826,9 +1826,6 @@ test {client freed during loading} {
 
         # make sure it's still loading
         assert_equal [s loading] 1
-
-        # no need to keep waiting for loading to complete
-        exec kill [srv 0 pid]
     }
 }
 
