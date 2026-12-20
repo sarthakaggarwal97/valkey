@@ -818,6 +818,22 @@ proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
     }
 }
 
+# Crash the server at the given level and wait for it to exit. It writes and
+# flushes nothing on the way out, so a restart loads only what reached the disk.
+proc crash_server {{level 0}} {
+    set pid [srv $level pid]
+    if {$::valgrind} {
+        # valgrind writes no leak summary when SIGKILLed, so exit from a panic.
+        # The crash log is off: its stack traces signal the bio threads, which
+        # would end a DEBUG aof-flush-sleep early and let the AOF write through.
+        r $level config set use-exit-on-panic yes crash-log-enabled no
+        catch {r $level debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid [expr {$::valgrind ? 600 : 100}]
+}
+
 # Return true if the specified process is paused by pause_process.
 proc process_is_paused pid {
     return [string match {*T*} [lindex [exec ps j $pid] 16]]
