@@ -25,6 +25,9 @@ test "Shutdown cleans up IO threads with pipelined commands" {
         assert_equal 3 [count_log_message 0 "IO thread.*terminated"]
         assert_equal 0 [count_log_message 0 "BUG REPORT START"]
         $rd close
+
+        # kill_server must not signal a server that is already exiting.
+        wait_for_process_exit $server_pid
     }
 } {} {external:skip}
 
@@ -107,6 +110,9 @@ foreach how {sigterm shutdown} {
                 wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 500
                 assert_equal 0 [count_log_message -1 "*Lagging replica*"]
                 verify_log_message -1 "*1 of 1 replicas are in sync*" 0
+
+                # kill_server must not signal a server that is already exiting.
+                wait_for_process_exit $master_pid
             }
         }
     } {} {repl external:skip}
@@ -157,6 +163,9 @@ test {Shutting down master waits for replica timeout} {
             # Wake up replica.
             resume_process $replica_pid
             assert_equal 1 [$replica get k]
+
+            # kill_server must not signal a server that is already exiting.
+            wait_for_process_exit $master_pid
         }
     }
 } {} {repl external:skip}
@@ -310,6 +319,9 @@ test "Shutting down primary wait for replica after previous block" {
 
             # Check for crash.
             assert_equal [count_log_message -1 "*BUG REPORT START*"] 0
+
+            # kill_server must not signal a server that is already exiting.
+            wait_for_process_exit $primary_pid
         }
     }
 } {} {repl external:skip}
