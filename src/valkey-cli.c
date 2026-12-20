@@ -3746,7 +3746,7 @@ static sds clusterManagerNodeInfo(clusterManagerNode *node, int indent);
 static void clusterManagerShowNodes(void);
 static void clusterManagerShowClusterInfo(void);
 static int clusterManagerFlushNodeConfig(clusterManagerNode *node, char **err);
-static void clusterManagerWaitForClusterJoin(void);
+static void clusterManagerWaitForClusterJoin(clusterManagerNode *first, char *first_ip);
 static int clusterManagerCheckCluster(int quiet);
 static void clusterManagerLog(int level, const char *fmt, ...);
 static int clusterManagerIsConfigConsistent(void);
@@ -5595,14 +5595,47 @@ cleanup:
     return success;
 }
 
-/* Wait until the cluster configuration is consistent. */
-static void clusterManagerWaitForClusterJoin(void) {
+/* Send CLUSTER MEET again to every node that knows no other node. A node
+ * forgets the node it was told to meet when the handshake does not complete
+ * within the handshake timeout, and nothing makes it join after that.
+ * 'first' is the node to meet and 'first_ip' is its resolved IP address. */
+static void clusterManagerResendClusterMeet(clusterManagerNode *first, char *first_ip) {
+    if (cluster_manager.nodes == NULL) return;
+    listIter li;
+    listNode *ln;
+    listRewind(cluster_manager.nodes, &li);
+    while ((ln = listNext(&li)) != NULL) {
+        clusterManagerNode *node = ln->value;
+        if (node == first) continue;
+        valkeyReply *reply = CLUSTER_MANAGER_COMMAND(node, "CLUSTER INFO");
+        int alone = 0;
+        if (clusterManagerCheckValkeyReply(node, reply, NULL)) {
+            alone = (getLongInfoField(reply->str, "cluster_known_nodes") == 1);
+        }
+        if (reply != NULL) freeReplyObject(reply);
+        if (!alone) continue;
+        printf("\n");
+        clusterManagerLogInfo(">>> Sending CLUSTER MEET again to node %s:%d\n", node->ip, node->port);
+        if (first->bus_port == 0 || (first->bus_port == first->port + CLUSTER_MANAGER_PORT_INCR)) {
+            reply = CLUSTER_MANAGER_COMMAND(node, "CLUSTER MEET %s %d", first_ip, first->port);
+        } else {
+            reply = CLUSTER_MANAGER_COMMAND(node, "CLUSTER MEET %s %d %d", first_ip, first->port, first->bus_port);
+        }
+        clusterManagerCheckValkeyReply(node, reply, NULL);
+        if (reply != NULL) freeReplyObject(reply);
+    }
+}
+
+/* Wait until the cluster configuration is consistent. The nodes were told to
+ * meet 'first', whose resolved IP address is 'first_ip'. */
+static void clusterManagerWaitForClusterJoin(clusterManagerNode *first, char *first_ip) {
     printf("Waiting for the cluster to join\n");
     int counter = 0, check_after = CLUSTER_JOIN_CHECK_AFTER + (int)(listLength(cluster_manager.nodes) * 0.15f);
     while (!clusterManagerIsConfigConsistent()) {
         printf(".");
         fflush(stdout);
         sleep(1);
+        clusterManagerResendClusterMeet(first, first_ip);
         if (++counter > check_after) {
             dict *status = clusterManagerGetLinkStatus();
             dictIterator *iter = NULL;
@@ -7420,7 +7453,7 @@ assign_replicas:
          * waiting for cluster join will find all the nodes agree about
          * the config as they are still empty with unassigned slots. */
         sleep(1);
-        clusterManagerWaitForClusterJoin();
+        clusterManagerWaitForClusterJoin(first, first_ip);
         /* Useful for the replicas */
         listRewind(cluster_manager.nodes, &li);
         while ((ln = listNext(&li)) != NULL) {
@@ -7604,7 +7637,7 @@ static int clusterManagerCommandAddNode(int argc, char **argv) {
     /* Additional configuration is needed if the node is added as a replica. */
     if (primary_node) {
         sleep(1);
-        clusterManagerWaitForClusterJoin();
+        clusterManagerWaitForClusterJoin(first, first_ip);
         clusterManagerLogInfo(">>> Configure node as replica of %s:%d.\n", primary_node->ip, primary_node->port);
         freeReplyObject(reply);
         reply = CLUSTER_MANAGER_COMMAND(new_node, "CLUSTER REPLICATE %s", primary_node->name);
