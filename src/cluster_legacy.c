@@ -4927,6 +4927,14 @@ int clusterProcessPacket(clusterLink *link) {
                     }
                 }
             }
+        } else if (sender && sender_claims_to_be_primary) {
+            /* The sender claims exactly the slots we have bound to it, so the scan
+             * above is skipped. Clear the marks here: a slot the sender stopped
+             * claiming and claims again would otherwise stay marked, and we would
+             * accept any other claim for it. */
+            for (unsigned int i = 0; i < sizeof(msg->myslots); i++) {
+                server.cluster->owner_not_claiming_slot[i] &= ~msg->myslots[i];
+            }
         }
 
         /* If our config epoch collides with the sender's try to fix

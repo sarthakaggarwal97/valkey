@@ -153,3 +153,50 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "Slot that its owner claims again is not given to a node with a lower epoch" {
+        set node0_id [R 0 cluster myid]
+        set node1_id [R 1 cluster myid]
+        set node2_id [R 2 cluster myid]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and notes that node 0 does not claim it, which no command shows.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 cluster delslots 0] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again and then takes the greatest epoch, so
+        # node 2 has seen the claim once it knows that epoch.
+        assert_equal [R 0 cluster addslots 0] "OK"
+        assert_match "BUMPED*" [R 0 cluster bumpepoch]
+        set node0_epoch [CI 0 cluster_my_epoch]
+        assert_morethan $node0_epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 did not learn epoch $node0_epoch of node 0"
+        }
+
+        # Node 1 claims the slot with its lower epoch. It drops the packets it
+        # receives so that it keeps the claim, and it pings node 2 on every new
+        # link. Node 0 is paused so that only node 1's claim can change what
+        # node 2 has for the slot.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 debug close-cluster-link-on-packet-drop 1] "OK"
+        assert_equal [R 1 debug drop-cluster-packet-filter -2] "OK"
+        assert_equal [R 1 cluster setslot 0 node $node1_id] "OK"
+        assert_equal [R 1 debug clusterlink kill to $node2_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+
+        # Node 1 gives up on the slot once it hears the other nodes again.
+        assert_equal [R 1 debug drop-cluster-packet-filter -1] "OK"
+        assert_equal [R 1 debug close-cluster-link-on-packet-drop 0] "OK"
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+        assert_equal [dict get [cluster_get_node_by_id 1 $node0_id] slots] $node0_slots
+    }
+}

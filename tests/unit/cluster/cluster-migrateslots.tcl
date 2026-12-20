@@ -1684,8 +1684,25 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             test_config_set {R 0} cluster-manual-failover-timeout 10000
             assert_match "OK" [R 0 SET $0_slot_tag:key value]
 
-            # Make sure node 1 has a lower epoch than node 0
-            R 0 CLUSTER BUMPEPOCH
+            # Make sure node 1 has a lower epoch than node 0 and that every
+            # node has seen node 0 claim slot 0 with it, or a node could still
+            # treat the slot as unclaimed and accept node 1's claim below.
+            # Node 0 only bumps past a greater epoch, so node 1 bumps first.
+            R 1 CLUSTER BUMPEPOCH
+            wait_for_condition 100 100 {
+                [dict get [cluster_get_node_by_id 0 $node1_id] config_epoch] == [CI 1 cluster_my_epoch]
+            } else {
+                fail "Node 0 did not learn epoch [CI 1 cluster_my_epoch] of node 1"
+            }
+            assert_match "*BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+            set node0_epoch [CI 0 cluster_my_epoch]
+            for {set i 1} {$i < [llength $::servers]} {incr i} {
+                wait_for_condition 100 100 {
+                    [dict get [cluster_get_node_by_id $i $node0_id] config_epoch] == $node0_epoch
+                } else {
+                    fail "Node $i did not learn epoch $node0_epoch of node 0"
+                }
+            }
             wait_for_cluster_propagation
             assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
 
@@ -1708,12 +1725,14 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             # Node 0 rejects the claim and node 1 gives up on the slot.
             # Node 1 drops the packets it receives until node 0 has seen the
             # claim: a PONG from node 0 would make it give up on the slot
-            # before it announced the claim. Closing the link on each drop
-            # makes node 1 reconnect, and it pings on every new link.
+            # before it announced the claim. Node 1 pings on every new link:
+            # killing its link to node 0 announces the claim right away, and
+            # closing the link on each drop repeats it.
             set loglines [count_log_lines 0]
             assert_match "OK" [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
             assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -2]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+            assert_match "OK" [R 1 DEBUG CLUSTERLINK KILL TO $node0_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
             assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1]
             assert_match "OK" [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 0]
