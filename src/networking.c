@@ -7242,6 +7242,12 @@ void processEventsWhileBlocked(void) {
      * specifically on a busy script during async_loading rdb, and scripts
      * that came from AOF. */
     ProcessingEventsWhileBlocked++;
+
+    /* The blocked command may be running from a batch of commands read by the
+     * I/O threads. Serve the rest of that batch like the commands read below,
+     * instead of holding them until the blocked command ends. */
+    processClientsCommandsBatch();
+
     while (iterations--) {
         long long startval = server.events_processed_while_blocked;
         long long ae_events =
