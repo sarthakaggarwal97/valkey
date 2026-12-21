@@ -36,6 +36,10 @@ string that is used by the client to identify itself inside the group.
 The consumer is auto created inside the consumer group the first time it
 is saw. Different clients should select a different consumer name.
 
+The `GROUP` option must be the first argument of the command, before
+`COUNT`, `BLOCK`, `NOACK` and `STREAMS`, and can be given only once.
+Otherwise the command is rejected with an error.
+
 When you read with `XREADGROUP`, the server will *remember* that a given
 message was delivered to you: the message will be stored inside the
 consumer group in what is called a Pending Entries List (PEL), that is

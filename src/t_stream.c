@@ -2434,6 +2434,13 @@ void xreadCommand(client *c) {
                                  "XREADGROUP. You called XREAD instead.");
                 return;
             }
+            /* The key-spec searches for STREAMS after a leading GROUP and its
+             * two names. Anywhere else, a group or a consumer named STREAMS
+             * would be taken for that keyword. */
+            if (i != 1) {
+                addReplyError(c, "The GROUP option must be the first argument of XREADGROUP");
+                return;
+            }
             groupname = c->argv[i + 1];
             consumername = c->argv[i + 2];
             i += 2;
