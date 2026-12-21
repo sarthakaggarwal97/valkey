@@ -15,6 +15,9 @@
 #include "server.h"
 #include <sys/resource.h>
 
+/* Set while processEventsWhileBlocked() runs the event loop (networking.c). */
+extern int ProcessingEventsWhileBlocked;
+
 #define IO_MPSC_QUEUE_SIZE 16384
 #define IO_SPMC_QUEUE_SIZE 4096
 #define IO_SPSC_QUEUE_SIZE 4096
@@ -1340,8 +1343,10 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Handle the writes first. A read runs commands, and one that yields (a busy script) returns
+     * only when it ends: until a write is handled, its client can't be read or written. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
@@ -1350,6 +1355,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    /* A command that yields calls this function again from processEventsWhileBlocked(), while the
+     * commands that were read together with it are still in its batch. Process them now, like the
+     * commands that arrive during the yield, instead of when it returns. */
+    if (ProcessingEventsWhileBlocked) processClientsCommandsBatch();
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;

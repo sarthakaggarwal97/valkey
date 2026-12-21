@@ -276,3 +276,51 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+start_server {config "minimal.conf" tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {enable-debug-command {yes} io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    # The main thread runs the commands that the IO thread has read in batches.
+    # A command behind a script in its batch must get -BUSY while the script is
+    # busy, and not wait for it to end: it may be the SCRIPT KILL that ends it.
+    test {A command read in the same batch as a busy script gets a BUSY reply} {
+        set server_pid [s process_id]
+        set ev [valkey_deferring_client]
+        test_defer [list $ev close]
+        set rd [valkey_deferring_client]
+        test_defer [list $rd close]
+        set sleeper [valkey_deferring_client]
+        test_defer [list $sleeper close]
+        test_defer_fail {catch {r script kill}}
+
+        # The main thread itself reads a client that is in script debugging
+        # mode, so it runs the DEBUG SLEEP of this client as soon as it sees it.
+        $sleeper script debug sync
+        assert_equal {OK} [$sleeper read]
+
+        # Suspend the server so that the main thread sees the three commands in
+        # this order: it hands the script and the PING to the IO thread, sleeps
+        # while the IO thread reads them, and then takes them in one batch.
+        pause_process $server_pid
+        $ev eval {while true do end} 0
+        $rd ping
+        $sleeper debug sleep 0.5
+        resume_process $server_pid
+
+        # Read without blocking, so the test fails instead of hanging if the
+        # PING is not replied to before the script ends.
+        set ch [$rd channel]
+        fconfigure $ch -blocking 0
+        set reply ""
+        wait_for_condition 50 100 {
+            [string match "*\r\n" [append reply [read $ch]]]
+        } else {
+            fail "No reply to a command read in the same batch as a busy script"
+        }
+        fconfigure $ch -blocking 1
+        assert_match {-BUSY*} $reply
+
+        assert_equal {OK} [r script kill]
+        assert_error {ERR Script killed by user with SCRIPT KILL*} {$ev read}
+        assert_equal {OK} [$sleeper read]
+        assert_equal {PONG} [r ping]
+    }
+}
