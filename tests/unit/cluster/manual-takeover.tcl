@@ -22,6 +22,18 @@ set paused_pid [srv 0 pid]
 set paused_pid1 [srv -1 pid]
 set paused_pid2 [srv -2 pid]
 test "Killing majority of master nodes" {
+    # A takeover keeps the replica's config epoch if it is the greatest it knows, and
+    # cluster creation can leave a paused primary with the same one, which then wins
+    # the collision when resumed. Give a primary that stays up the greatest one.
+    set epoch [lindex [R 3 cluster bumpepoch] 1]
+    foreach id $replica_ids {
+        wait_for_condition 1000 50 {
+            [CI $id cluster_current_epoch] >= $epoch
+        } else {
+            fail "Replica $id current epoch [CI $id cluster_current_epoch] did not reach $epoch"
+        }
+    }
+
     pause_process $paused_pid
     pause_process $paused_pid1
     pause_process $paused_pid2
