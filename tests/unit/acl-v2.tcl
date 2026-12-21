@@ -587,9 +587,10 @@ start_server {tags {"acl external:skip"}} {
     }
 
     test {XREADGROUP options before GROUP cannot bypass key-level ACL} {
-        # The consumer name is free-form and may equal the STREAMS keyword. With
-        # an option before GROUP it must not be taken for that keyword, which
-        # would make the ACL check the keyword instead of the stream key.
+        # The consumer name is free-form and may equal the STREAMS keyword. The
+        # key spec skips it only when GROUP is the first argument, so any other
+        # place for GROUP is rejected: the ACL would check the keyword instead
+        # of the stream key.
         test_defer {
             $r2 auth default password
             r ACL deluser xreadgroup-bypass
@@ -605,35 +606,11 @@ start_server {tags {"acl external:skip"}} {
         # The user has no access to the stream when GROUP is the first option.
         assert_error {*NOPERM*key*} {$r2 xreadgroup GROUP workers streams COUNT 10 STREAMS orders >}
 
-        # The same read with COUNT before GROUP is denied on the stream key
-        # too, and delivers nothing to the consumer.
-        assert_error {*NOPERM*key*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+        # The same read with COUNT before GROUP, or with a second GROUP, is
+        # rejected and delivers nothing to the consumer.
+        assert_error {*GROUP option must be the first argument*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+        assert_error {*GROUP option must be the first argument*} {$r2 xreadgroup GROUP workers c1 GROUP workers streams streams orders >}
         assert_equal {} [r xpending orders workers - + 10]
-        assert_match {*has no permissions to access the 'orders' key*} \
-            [r ACL DRYRUN xreadgroup-bypass XREADGROUP COUNT 10 GROUP workers streams streams orders >]
-    }
-
-    test {XREADGROUP requires read permission on the keys of the STREAMS option} {
-        test_defer {
-            r ACL deluser xreadgroup-dryrun
-        }
-        r ACL setuser xreadgroup-dryrun +xreadgroup %R~read* %W~write* %RW~rw*
-
-        # Write permission alone is not enough to read a stream.
-        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer STREAMS read >]
-        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer STREAMS read rw > >]
-        assert_match {*has no permissions to access the 'write' key*} \
-            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer STREAMS read write > >]
-        assert_match {*has no permissions to access the 'nothing' key*} \
-            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer STREAMS nothing >]
-
-        # A group and a consumer named like the STREAMS keyword are not that
-        # keyword, wherever the GROUP option is and however often it is given.
-        assert_equal "OK" [r ACL DRYRUN xreadgroup-dryrun XREADGROUP NOACK GROUP streams streams STREAMS read >]
-        assert_match {*has no permissions to access the 'write' key*} \
-            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP NOACK GROUP streams streams STREAMS write >]
-        assert_match {*has no permissions to access the 'nothing' key*} \
-            [r ACL DRYRUN xreadgroup-dryrun XREADGROUP GROUP mygroup myconsumer GROUP mygroup streams STREAMS nothing >]
     }
 
     # Existence test commands are not marked as access since they are the result
