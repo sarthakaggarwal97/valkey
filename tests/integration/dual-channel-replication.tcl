@@ -1886,17 +1886,24 @@ foreach compression {no lz4} {
                 $replica replicaof $primary_host $primary_port
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
-                # Buffer slow commands on the replica while it is still loading.
-                # Streaming them takes ~3 s natively (~5 s under valgrind), long
-                # enough for the kill below to land mid-stream. The long name of
-                # a missing key adds easily compressed bytes to each. With lz4 a
+                # Buffer slow commands on the replica while it is still loading,
+                # for the kill below to land while it streams them. The long name
+                # of a missing key adds easily compressed bytes to each. With lz4 a
                 # link check runs once per 1 MB decoded, so under valgrind, where
                 # each union is slow, a longer name keeps that to ~16 commands.
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                # The replica notices the dead link at its second keepalive after
+                # the kill, at most one per second. Sleeps in the stream, >1 MB
+                # apart for a link check between them, keep it streaming till then.
+                set gap [expr {1200000 / [string length $pad]}]
+                set sleeps 3
+                for {set i 0} {$i < $n} {incr i} {
+                    $rd sunionstore dst bigset $pad
+                    if {$i % $gap == $gap - 1 && $i < $sleeps * $gap} {$rd debug replicate debug sleep 1}
+                }
+                for {set i 0} {$i < $n + $sleeps} {incr i} {$rd read}
                 $rd close
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
