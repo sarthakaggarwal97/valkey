@@ -498,3 +498,10 @@ proc wait_for_slot_state {srv_idx pattern} {
         fail "incorrect slot state on R $srv_idx: expected $pattern; got [get_open_slots $srv_idx]"
     }
 }
+
+# Run CLUSTER SETSLOT on a node. A primary waits for its replicas to acknowledge
+# SETSLOT and replies NOREPLICAS after 2 seconds by default, so give replicas
+# on a slow machine as long as the wait helpers do.
+proc cluster_setslot {srv_idx args} {
+    R $srv_idx CLUSTER SETSLOT {*}$args TIMEOUT 10000
+}
