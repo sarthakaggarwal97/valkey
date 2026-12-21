@@ -1907,7 +1907,25 @@ foreach compression {no lz4} {
                 $replica config set key-load-delay 0
                 wait_for_log_messages 0 {"*Done loading RDB*"} $loglines 1000 10
                 assert_equal 0 [s 0 loading]
+                # The replica notices the broken link when a keepalive write fails,
+                # and writes one per clock second, right before it serves clients.
+                # Stop it between seconds, so its buffer doesn't run out first.
+                set replica_pid [srv 0 pid]
+                pause_process $replica_pid
                 assert_morethan [$primary client kill type replica] 0
+                for {set i 0} {$i < 10} {incr i} {
+                    set second [clock seconds]
+                    wait_for_condition 200 10 {
+                        [clock seconds] != $second
+                    } else {
+                        fail "The clock didn't reach the next second"
+                    }
+                    resume_process $replica_pid
+                    $replica info server
+                    pause_process $replica_pid
+                    if {[count_log_message 0 "Primary connection lost while streaming"] > 0} break
+                }
+                resume_process $replica_pid
 
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
