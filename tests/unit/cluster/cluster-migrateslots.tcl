@@ -1714,6 +1714,7 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             assert_match "OK" [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
             assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -2]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+            assert_match "OK" [R 1 DEBUG CLUSTERLINK KILL TO $node0_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
             assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1]
             assert_match "OK" [R 1 DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 0]
