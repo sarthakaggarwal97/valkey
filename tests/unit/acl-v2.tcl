@@ -586,6 +586,46 @@ start_server {tags {"acl external:skip"}} {
         r del geo:src scratch:ok protected:dst
     }
 
+    test {XREADGROUP options before GROUP cannot bypass key-level ACL} {
+        # COUNT, BLOCK and NOACK are accepted before GROUP, which puts the
+        # consumer name where the STREAMS keyword is searched for. The ACL has
+        # to check the stream that is read, also for a consumer named "streams".
+        r del stream:own orders
+        r xadd stream:own 1-0 item own
+        r xadd orders 1-0 item protected
+        r xgroup create stream:own workers 0
+        r xgroup create orders workers 0
+
+        r ACL SETUSER xreadgroup-bypass on nopass +xreadgroup ~stream*
+        test_defer {
+            $r2 auth default password
+            r ACL deluser xreadgroup-bypass
+            r del stream:own orders
+        }
+        $r2 auth xreadgroup-bypass password
+
+        # A stream the user may access is read with the options before GROUP.
+        assert_equal {{stream:own {{1-0 {item own}}}}} \
+            [$r2 xreadgroup COUNT 10 GROUP workers streams streams stream:own >]
+
+        # A stream outside the user's key patterns is refused in the documented
+        # argument order, and equally with the options before GROUP.
+        assert_error {*NOPERM*key*} {$r2 xreadgroup GROUP workers streams COUNT 10 STREAMS orders >}
+        assert_error {*NOPERM*key*} {$r2 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+
+        # Nothing was delivered from the stream the user may not access.
+        assert_equal {0 {} {} {}} [r xpending orders workers]
+    }
+
+    test {XREADGROUP requires read permission on the stream key} {
+        r ACL SETUSER xreadgroup-read +xreadgroup %R~read* %W~write* %RW~rw*
+        test_defer {r ACL deluser xreadgroup-read}
+
+        assert_equal "OK" [r ACL DRYRUN xreadgroup-read XREADGROUP GROUP workers consumer STREAMS rw >]
+        assert_match {*has no permissions to access the 'write' key*} \
+            [r ACL DRYRUN xreadgroup-read XREADGROUP GROUP workers consumer STREAMS write >]
+    }
+
     # Existence test commands are not marked as access since they are the result
     # of a lot of write commands. We therefore make the claim they can be executed
     # when either READ or WRITE flags are provided.
