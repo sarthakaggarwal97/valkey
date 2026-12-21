@@ -877,6 +877,14 @@ void trackingBroadcastInvalidationMessages(void) {
             while (raxNext(&ri2)) {
                 client *c;
                 memcpy(&c, ri2.key, sizeof(c));
+                /* The client's user, or the ACL rules of that user, may have
+                 * changed since BCAST mode was turned on. A client that is no
+                 * longer allowed to use the mode is disconnected, so that it
+                 * is not left caching keys it is no longer told about. */
+                if (!ACLUserCanUseBcastTracking(c->user)) {
+                    freeClientAsync(c);
+                    continue;
+                }
                 if (c->flag.tracking_noloop) {
                     /* This client may have certain keys excluded. */
                     sds adhoc = trackingBuildBroadcastReply(c, bs->keys);

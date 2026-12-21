@@ -598,6 +598,11 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
+* [`CLIENT TRACKING`](../commands/client-tracking.md) - when turning tracking
+  on with the `BCAST` option, since the keys modified in any database are
+  reported. A connection that is already in this mode when its user loses
+  the permission to turn it on is closed instead of being sent the next
+  invalidation message.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in

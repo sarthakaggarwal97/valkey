@@ -2243,6 +2243,24 @@ static inline int shouldRestrictCmd(struct serverCommand *cmd, int argc) {
            doesCommandHaveKeys(cmd);
 }
 
+/* Inline func to check if command works with all the databases, so that it
+ * needs access to each of them. */
+static inline int doesCommandAccessAllDbs(struct serverCommand *cmd, robj **argv, int argc) {
+    if (cmd->flags & CMD_ALL_DBS) return 1;
+
+    /* The tracking tables have no notion of database: a client in BCAST mode
+     * is sent the name of every modified key that matches its prefixes,
+     * whatever the database of the key. An argument that only looks like the
+     * option, being the value of REDIRECT or PREFIX, makes the command fail
+     * unless the option is given too, so any match is enough. */
+    if (cmd->proc == clientTrackingCommand && argc > 3 && !strcasecmp(objectGetVal(argv[2]), "on")) {
+        for (int j = 3; j < argc; j++) {
+            if (!strcasecmp(objectGetVal(argv[j]), "bcast")) return 1;
+        }
+    }
+    return 0;
+}
+
 /* Check if the command is ready to be executed according to the
  * ACLs associated with the specified selector.
  *
@@ -2290,7 +2308,7 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
             if (keyidxptr) *keyidxptr = 0;
             return ACL_DENIED_DB;
         }
-    } else if ((cmd->flags & CMD_ALL_DBS) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
+    } else if (!(selector->flags & SELECTOR_FLAG_ALLDBS) && doesCommandAccessAllDbs(cmd, argv, argc)) {
         for (int i = 0; i < server.dbnum; i++) {
             if (!ACLSelectorCanAccessDb(selector, i)) {
                 if (keyidxptr) *keyidxptr = 0;
@@ -2497,6 +2515,35 @@ int ACLUserCheckChannelPerm(user *u, sds channel, int is_pattern) {
         }
     }
     return ACL_DENIED_CHANNEL;
+}
+
+/* Check if the user is allowed to track keys in BCAST mode, which is what
+ * ACLSelectorCheckCmd() requires to turn the mode on: one of the user's own
+ * or its roles' selectors has to grant both CLIENT TRACKING and every
+ * database, since the keys of all the databases are broadcast. */
+bool ACLUserCanUseBcastTracking(user *u) {
+    static struct serverCommand *cmd = NULL;
+
+    /* If there is no associated user, the connection can run anything. */
+    if (u == NULL) return true;
+
+    if (cmd == NULL) {
+        cmd = ACLLookupCommand("client|tracking");
+        serverAssert(cmd != NULL);
+    }
+
+    aclSelectorIterator it;
+    aclSelector *s;
+    ACLSelectorIteratorInit(&it, u);
+    while ((s = ACLSelectorIteratorNext(&it))) {
+        if (!(s->flags & SELECTOR_FLAG_ALLCOMMANDS) && !ACLGetSelectorCommandBit(s, cmd->id)) continue;
+        if (s->flags & SELECTOR_FLAG_ALLDBS) return true;
+
+        int dbid = 0;
+        while (dbid < server.dbnum && ACLSelectorCanAccessDb(s, dbid)) dbid++;
+        if (dbid == server.dbnum) return true;
+    }
+    return false;
 }
 
 /* Lower level API that checks if a specified user is able to execute a given command.

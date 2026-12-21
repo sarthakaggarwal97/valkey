@@ -1761,5 +1761,184 @@ start_server {tags {"acl external:skip"}} {
         r ACL DELUSER leak-copy
     }
 
+    test {CLIENT TRACKING BCAST cannot leak key names out of an unauthorized DB} {
+        r select 0
+        r ACL SETUSER leak-bcast on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER leak-bcast}
+        test_defer {r del secret-bcast}
+
+        # RESP3 client, so that invalidations are pushed on its own connection.
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth leak-bcast password
+        $rc hello 3
+        assert_error "*NOPERM*database*" {$rc select 0}
+
+        # Refusing BCAST to this user is one way to keep DB 0 private, so the
+        # reply is not checked: only what gets pushed to the client is.
+        catch {$rc client tracking on bcast}
+
+        # Another user writes a key in DB 0.
+        r set secret-bcast 1
+
+        # Once a later command is answered, the broadcast of the write has been
+        # queued for its trackers, so a push naming the key would precede PONG.
+        assert_equal 1 [r exists secret-bcast]
+        assert_equal PONG [$rc ping]
+    }
+
+    test {CLIENT TRACKING BCAST requires access to all databases} {
+        r ACL SETUSER bcast-dbs on nopass +@all ~* db=0,1
+        test_defer {r ACL DELUSER bcast-dbs}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth bcast-dbs password
+
+        # Turning BCAST on is denied like any other access to a database.
+        r ACL LOG RESET
+        assert_error "*NOPERM*database*" {$rc client tracking on bcast}
+        set entry [lindex [r ACL LOG] 0]
+        assert_equal "database" [dict get $entry reason]
+        assert_equal "client|tracking" [dict get $entry object]
+        assert_error "*NOPERM*database*" {$rc client tracking ON prefix foo BCAST noloop}
+        assert_error "*NOPERM*database*" {$rc client tracking on redirect [r client id] bcast}
+        assert_match "*has no permissions to access database*" [r ACL DRYRUN bcast-dbs CLIENT TRACKING on BCAST]
+
+        # Tracking the keys the client reads, and turning tracking off, are not.
+        assert_equal "OK" [r ACL DRYRUN bcast-dbs CLIENT TRACKING on]
+        assert_equal "OK" [$rc client tracking on]
+        assert_equal "OK" [$rc client tracking off bcast]
+
+        # A user that is given every database can turn BCAST on.
+        set dbnum [lindex [r config get databases] 1]
+        set db_list 0
+        for {set i 1} {$i < $dbnum} {incr i} {
+            append db_list "," $i
+        }
+        r ACL SETUSER bcast-dbs db=$db_list
+        assert_equal "OK" [$rc client tracking on bcast]
+    }
+
+    test {CLIENT TRACKING BCAST cannot leak key names after the user loses access to a DB} {
+        r select 0
+        r ACL SETUSER revoke-bcast on nopass +@all ~*
+        test_defer {r ACL DELUSER revoke-bcast}
+        test_defer {r del secret-revoked}
+
+        # RESP3 client, so that invalidations are pushed on its own connection.
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth revoke-bcast password
+        $rc hello 3
+
+        # With access to every database, the user is sent the key written in
+        # DB 0. The prefix keeps any other key out of the broadcast.
+        assert_equal "OK" [$rc client tracking on bcast prefix secret-revoked]
+        r set secret-revoked 1
+        assert_equal 1 [r exists secret-revoked]
+        assert_equal {invalidate secret-revoked} [$rc ping]
+        assert_equal PONG [$rc read]
+
+        # The user is confined to DB 1 while its client is in BCAST mode.
+        r ACL SETUSER revoke-bcast db=1
+        assert_match "*has no permissions to access database 0*" [r ACL DRYRUN revoke-bcast SELECT 0]
+
+        # Another user writes the key in DB 0 again.
+        r set secret-revoked 2
+        assert_equal 1 [r exists secret-revoked]
+
+        # Closing the client and ending its tracking are both ways to keep DB 0
+        # private, so only what gets pushed to the client is checked: a push
+        # naming the key would precede the reply to PING.
+        catch {$rc ping} reply
+        assert_no_match "*secret-revoked*" $reply
+    }
+
+    test {CLIENT TRACKING BCAST client is disconnected once its user cannot turn BCAST on} {
+        r select 0
+        # The second selector has every database, but not the command.
+        r ACL SETUSER close-bcast on nopass +@all ~* (+ping)
+        test_defer {r ACL DELUSER close-bcast}
+        test_defer {r del secret-close}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth close-bcast password
+        $rc hello 3
+        set id [$rc client id]
+        assert_equal "OK" [$rc client tracking on bcast prefix secret-close]
+
+        # A rule that leaves a selector with both the command and every
+        # database does not end the broadcast.
+        r ACL SETUSER close-bcast -flushall
+        r set secret-close 1
+        assert_equal 1 [r exists secret-close]
+        assert_equal {invalidate secret-close} [$rc ping]
+        assert_equal PONG [$rc read]
+
+        # Once no selector has both, the client is closed and not just left
+        # out, so that it does not keep a cache that is no longer invalidated.
+        r ACL SETUSER close-bcast db=1
+        assert_match "*has no permissions*" [r ACL DRYRUN close-bcast CLIENT TRACKING on BCAST]
+        r set secret-close 2
+        wait_for_condition 50 100 {
+            [r client list id $id] eq {}
+        } else {
+            fail "BCAST client is still connected: [r client list id $id]"
+        }
+    }
+
+    test {CLIENT TRACKING BCAST client is disconnected once its role loses access to a DB} {
+        r select 0
+        # Only the role gives the command and every database to the user.
+        r ACL SETROLE bcast-role +@all ~*
+        test_defer {r ACL DELROLE bcast-role}
+        r ACL SETUSER role-bcast on nopass db=1 role=bcast-role
+        test_defer {r ACL DELUSER role-bcast}
+        test_defer {r del secret-role}
+
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc auth role-bcast password
+        $rc hello 3
+        set id [$rc client id]
+        assert_equal "OK" [$rc client tracking on bcast prefix secret-role]
+        r set secret-role 1
+        assert_equal 1 [r exists secret-role]
+        assert_equal {invalidate secret-role} [$rc ping]
+        assert_equal PONG [$rc read]
+
+        r ACL SETROLE bcast-role db=1
+        r set secret-role 2
+        wait_for_condition 50 100 {
+            [r client list id $id] eq {}
+        } else {
+            fail "BCAST client is still connected: [r client list id $id]"
+        }
+    }
+
+    test {CLIENT TRACKING BCAST client is disconnected once it authenticates as a user confined to a DB} {
+        r select 0
+        r ACL SETUSER auth-bcast on nopass +@all ~* db=1
+        test_defer {r ACL DELUSER auth-bcast}
+        test_defer {r del secret-auth}
+
+        # The client turns BCAST on as the default user, which has every database.
+        set rc [valkey [srv 0 host] [srv 0 port] 0 $::tls]
+        test_defer [list $rc close]
+        $rc hello 3
+        set id [$rc client id]
+        assert_equal "OK" [$rc client tracking on bcast prefix secret-auth]
+        assert_equal "OK" [$rc auth auth-bcast password]
+
+        r set secret-auth 1
+        wait_for_condition 50 100 {
+            [r client list id $id] eq {}
+        } else {
+            fail "BCAST client is still connected: [r client list id $id]"
+        }
+    }
+
     $r2 close
 }
