@@ -1130,6 +1130,76 @@ start_server {tags {"tracking network logreqres:skip"}} {
         assert_equal {PONG} [$rd read]
     }
 
+    test {Tracking REDIRECT does not send invalidations to a client of another user} {
+        r ACL SETUSER sub-user on nopass resetchannels &sub:chan -@all +subscribe
+        r ACL SETUSER track-user on nopass ~tracked:* resetchannels -@all +client|tracking +get +set
+        test_defer {r DEL tracked:key}
+        test_defer {r ACL DELUSER sub-user track-user}
+
+        # A subscriber of one user, allowed on its own channel only.
+        set rd_sub [valkey_deferring_client]
+        test_defer [list $rd_sub close]
+        $rd_sub CLIENT ID
+        set sub_id [$rd_sub read]
+        $rd_sub AUTH sub-user pass
+        assert_equal OK [$rd_sub read]
+        $rd_sub SUBSCRIBE sub:chan
+        assert_equal {subscribe sub:chan 1} [$rd_sub read]
+
+        # A client of another user redirects its tracking to the subscriber,
+        # then modifies a key it has read. The redirection may be refused when
+        # it is asked for or when a message is due, so its reply is not checked.
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        assert_equal OK [$tracker AUTH track-user pass]
+        catch {$tracker CLIENT TRACKING on REDIRECT $sub_id}
+        $tracker GET tracked:key
+        assert_equal OK [$tracker SET tracked:key 1]
+
+        # The message of its own channel is the first thing the subscriber
+        # gets: no invalidation message was put in its output ahead of it.
+        assert_equal 1 [r PUBLISH sub:chan hello]
+        assert_equal {message sub:chan hello} [$rd_sub read]
+    }
+
+    test {Tracking REDIRECT is broken when the target authenticates as another user} {
+        r ACL SETUSER other-user on nopass +ping
+        test_defer {r DEL tracked:key}
+        test_defer {r ACL DELUSER other-user}
+
+        # A RESP3 target gets invalidations as push messages, without
+        # subscribing to a channel.
+        set rd_target [valkey_deferring_client]
+        test_defer [list $rd_target close]
+        $rd_target HELLO 3
+        $rd_target read
+        $rd_target CLIENT ID
+        set target_id [$rd_target read]
+
+        # The redirection is accepted while both clients are of the same user.
+        set tracker [valkey_client]
+        test_defer [list $tracker close]
+        $tracker HELLO 3
+        assert_equal OK [$tracker CLIENT TRACKING on REDIRECT $target_id]
+        $rd_target AUTH other-user pass
+        assert_equal OK [$rd_target read]
+
+        # Another client modifies a key the tracking client has read: the
+        # tracking client is told that its redirection is broken.
+        $tracker GET tracked:key
+        $rd_sg SET tracked:key 1
+        assert_equal "tracking-redir-broken $target_id" [$tracker read]
+        assert_equal {on broken_redirect} [dict get [$tracker CLIENT TRACKINGINFO] flags]
+
+        # The reply to its own command is the first thing the target gets: no
+        # invalidation message was put in its output ahead of it.
+        $rd_target PING
+        assert_equal PONG [$rd_target read]
+
+        # The same redirection is refused when it is asked for.
+        assert_error {ERR *belongs to a different user} {$tracker CLIENT TRACKING on REDIRECT $target_id}
+    }
+
     $rd_redirection close
     $rd_sg close
     $rd close
