@@ -3514,6 +3514,23 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
+# Crashes the server with nothing written on the way out, like kill -9, and
+# waits for it to exit. SIGKILL leaves no valgrind leak summary, which the test
+# suite reports as an error, so under valgrind the server panics and exits.
+proc rb_crash_server {} {
+    set pid [srv 0 pid]
+    if {$::valgrind} {
+        # The crash log signals every thread for its stack trace, which ends
+        # DEBUG aof-flush-sleep early and lets the offloaded write through.
+        r config set crash-log-enabled no
+        r config set use-exit-on-panic yes
+        catch {r debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid [expr {$::valgrind ? 600 : 100}]
+}
+
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
     foreach cmd {bgrewriteaof {config set appendonly no}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
@@ -3559,12 +3576,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             }
             $w close
             # Crash, then start again from the files on disk.
-            catch {exec kill -9 [srv 0 pid]}
-            wait_for_condition 100 50 {
-                ![process_is_alive [srv 0 pid]]
-            } else {
-                fail "the server did not die"
-            }
+            rb_crash_server
             restart_server 0 true false
             foreach key $acked {
                 assert_equal v [r get $key]
@@ -3603,12 +3615,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
+        rb_crash_server
         restart_server 0 true false
         assert_equal 1 [r exists sst:dst]
     }
