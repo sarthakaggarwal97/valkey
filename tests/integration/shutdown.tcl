@@ -25,6 +25,10 @@ test "Shutdown cleans up IO threads with pipelined commands" {
         assert_equal 3 [count_log_message 0 "IO thread.*terminated"]
         assert_equal 0 [count_log_message 0 "BUG REPORT START"]
         $rd close
+
+        # Wait for the server to exit, so that kill_server does not signal it
+        # again while it runs its exit-time leak check.
+        wait_for_process_exit $server_pid
     }
 } {} {external:skip}
 
@@ -310,6 +314,10 @@ test "Shutting down primary wait for replica after previous block" {
 
             # Check for crash.
             assert_equal [count_log_message -1 "*BUG REPORT START*"] 0
+
+            # Wait for the primary to exit, so that kill_server does not signal
+            # it again while it runs its exit-time leak check.
+            wait_for_process_exit $primary_pid
         }
     }
 } {} {repl external:skip}
