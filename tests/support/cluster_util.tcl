@@ -481,6 +481,13 @@ proc get_slot_field {slot_output shard_id node_id attrib_id} {
     return [lindex [lindex [lindex $slot_output $shard_id] $node_id] $attrib_id]
 }
 
+# CLUSTER SETSLOT on a primary waits for its replicas to ack it, by default for
+# 2 seconds, and replies NOREPLICAS when they don't. Run it with a deadline a
+# slow machine can meet. 'client' is a command prefix such as {R 0} or a handle.
+proc cluster_setslot {client args} {
+    {*}$client cluster setslot {*}$args timeout 30000
+}
+
 proc get_open_slots {srv_idx} {
     set slots [dict get [cluster_get_myself $srv_idx] slots]
     if {[regexp {\[.*} $slots slots]} {
