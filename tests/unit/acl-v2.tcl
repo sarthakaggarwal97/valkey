@@ -731,6 +731,44 @@ start_server {tags {"acl external:skip"}} {
         r del allowed:src
     }
 
+    test {Test XREADGROUP consumer that is named like the STREAMS option} {
+        # The only key the user may access spells the STREAMS option, so the
+        # only reason to reject a command is the stream the server reads from.
+        r ACL setuser test-xreadgroup on nopass ~streams +xreadgroup
+        test_defer {r ACL deluser test-xreadgroup}
+        r xadd forbidden:orders 1-0 f v
+        test_defer {r del forbidden:orders}
+        r xgroup create forbidden:orders grp 0
+
+        set r3 [valkey_client]
+        test_defer {$r3 close}
+        $r3 auth test-xreadgroup nopass
+
+        # An option before GROUP moves the consumer name into the arguments
+        # searched for the STREAMS option, ahead of the one XREADGROUP uses.
+        foreach option {{COUNT 10} {BLOCK 10} NOACK} {
+            assert_equal "User test-xreadgroup has no permissions to access the 'forbidden:orders' key" \
+                [r ACL DRYRUN test-xreadgroup XREADGROUP {*}$option GROUP grp streams streams forbidden:orders >]
+            assert_error "*NOPERM*key*" {$r3 xreadgroup {*}$option GROUP grp streams streams forbidden:orders >}
+        }
+
+        # Nothing was delivered, so the entry is still new to the group.
+        assert_equal {{forbidden:orders {{1-0 {f v}}}}} [r XREADGROUP GROUP grp Alice STREAMS forbidden:orders >]
+    }
+
+    test {Test XREADGROUP key permissions} {
+        r ACL setuser test-xreadgroup-keys +xreadgroup %W~write* %RW~rw*
+        test_defer {r ACL deluser test-xreadgroup-keys}
+
+        # Every stream is a key that needs read access. The group, the consumer
+        # and the IDs are not keys.
+        assert_equal "OK" [r ACL DRYRUN test-xreadgroup-keys XREADGROUP GROUP grp consumer STREAMS rw1 rw2 > >]
+        assert_equal "User test-xreadgroup-keys has no permissions to access the 'other' key" \
+            [r ACL DRYRUN test-xreadgroup-keys XREADGROUP GROUP grp consumer STREAMS rw1 other > >]
+        assert_equal "User test-xreadgroup-keys has no permissions to access the 'write' key" \
+            [r ACL DRYRUN test-xreadgroup-keys XREADGROUP GROUP grp consumer STREAMS write >]
+    }
+
     test {Test DRYRUN with wrong number of arguments} {
         r ACL setuser test-dry-run +@all ~v*
         

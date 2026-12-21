@@ -3069,7 +3069,10 @@ int georadiusGetKeys(struct serverCommand *cmd, robj **argv, int argc, getKeysRe
 /* XREAD [BLOCK <milliseconds>] [COUNT <count>] [GROUP <groupname> <ttl>]
  *       STREAMS key_1 key_2 ... key_N ID_1 ID_2 ... ID_N
  *
- * This command has a fully defined keyspec, so returning flags isn't needed. */
+ * A group or consumer name of XREADGROUP can spell STREAMS, which the keyword
+ * search of a key-spec cannot tell from the option. Its key-spec is therefore
+ * marked VARIABLE_FLAGS so this helper is used by both cluster routing and ACL
+ * key extraction. As a result it must report the flags of the key-specs. */
 int xreadGetKeys(struct serverCommand *cmd, robj **argv, int argc, getKeysResult *result) {
     int i, num = 0;
     keyReference *keys;
@@ -3110,7 +3113,7 @@ int xreadGetKeys(struct serverCommand *cmd, robj **argv, int argc, getKeysResult
     keys = getKeysPrepareResult(result, num);
     for (i = streams_pos + 1; i < argc - num; i++) {
         keys[i - streams_pos - 1].pos = i;
-        keys[i - streams_pos - 1].flags = 0;
+        keys[i - streams_pos - 1].flags = CMD_KEY_RO | CMD_KEY_ACCESS;
     }
     result->numkeys = num;
     return num;

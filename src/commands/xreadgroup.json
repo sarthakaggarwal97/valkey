@@ -21,7 +21,8 @@
             {
                 "flags": [
                     "RO",
-                    "ACCESS"
+                    "ACCESS",
+                    "VARIABLE_FLAGS"
                 ],
                 "begin_search": {
                     "keyword": {
