@@ -731,6 +731,45 @@ start_server {tags {"acl external:skip"}} {
         r del allowed:src
     }
 
+    test {Test XREADGROUP consumer that is named like the STREAMS keyword} {
+        # The word "streams" is permitted as a key, so the only reason to
+        # reject a command is the stream the server reads from.
+        r ACL setuser test-xreadgroup on nopass ~stream* +xreadgroup
+        test_defer {r ACL deluser test-xreadgroup}
+        r xadd orders 1-0 item widget
+        test_defer {r del orders}
+        r xgroup create orders workers 0
+
+        # A dedicated client, because deleting the user kills it.
+        set r3 [valkey_client]
+        test_defer [list $r3 close]
+        $r3 auth test-xreadgroup nopass
+
+        # With GROUP first, the consumer name comes before the arguments that
+        # are searched for the keyword.
+        assert_error "*NOPERM*key*" {$r3 xreadgroup GROUP workers streams COUNT 10 streams orders >}
+
+        # An option before GROUP moves the consumer name into those arguments.
+        assert_equal "User test-xreadgroup has no permissions to access the 'orders' key" \
+            [r ACL DRYRUN test-xreadgroup XREADGROUP COUNT 10 GROUP workers streams streams orders >]
+        assert_error "*NOPERM*key*" {$r3 xreadgroup COUNT 10 GROUP workers streams streams orders >}
+        assert_equal {0 {} {} {}} [r xpending orders workers]
+    }
+
+    test {Test XREADGROUP requires read permission for its keys} {
+        r ACL setuser test-xreadgroup-flags +xreadgroup %W~write* %RW~rw*
+        test_defer {r ACL deluser test-xreadgroup-flags}
+
+        # Every stream key needs read permission, wherever GROUP is.
+        foreach options {{GROUP workers consumer COUNT 10} {COUNT 10 GROUP workers consumer}} {
+            assert_equal "OK" [r ACL DRYRUN test-xreadgroup-flags XREADGROUP {*}$options STREAMS rw >]
+            assert_equal "User test-xreadgroup-flags has no permissions to access the 'write' key" \
+                [r ACL DRYRUN test-xreadgroup-flags XREADGROUP {*}$options STREAMS write >]
+            assert_equal "User test-xreadgroup-flags has no permissions to access the 'write' key" \
+                [r ACL DRYRUN test-xreadgroup-flags XREADGROUP {*}$options STREAMS rw write > >]
+        }
+    }
+
     test {Test DRYRUN with wrong number of arguments} {
         r ACL setuser test-dry-run +@all ~v*
         
