@@ -607,8 +607,14 @@ start_server {
         $rd2 xreadgroup GROUP mygroup myuser BLOCK 1000 STREAMS mystream >
         wait_for_blocked_clients_count 2
 
-        # After a while call xadd and let rd2 re-process the command.
-        after 500
+        # Call xadd once rd2 has been blocked for 500ms, and let rd2 re-process the
+        # command. XREADGROUP sets the consumer's seen-time when it blocks, so the
+        # consumer's idle time is how long rd2 has been blocked.
+        wait_for_condition 100 10 {
+            [dict get [lindex [r xinfo consumers mystream mygroup] 0] idle] >= 500
+        } else {
+            fail "rd2 was not blocked for 500ms: [r xinfo consumers mystream mygroup]"
+        }
         set xadd_time [clock milliseconds]
         r xadd mystream * field value
         assert_equal {} [$rd2 read]
