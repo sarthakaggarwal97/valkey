@@ -608,7 +608,12 @@ start_server {
         wait_for_blocked_clients_count 2
 
         # After a while call xadd and let rd2 re-process the command.
-        after 500
+        # myuser was last seen by rd2's command, so its idle is how long rd2 has waited.
+        wait_for_condition 100 10 {
+            [set idle [dict get [lindex [r xinfo consumers mystream mygroup] 0] idle]] >= 500
+        } else {
+            fail "myuser's idle is $idle, it did not reach 500"
+        }
         set xadd_time [clock milliseconds]
         r xadd mystream * field value
         assert_equal {} [$rd2 read]
