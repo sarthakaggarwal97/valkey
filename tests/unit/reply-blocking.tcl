@@ -3514,6 +3514,33 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
+# Crashes the server and restarts it from the AOF it had on disk. kill -9 also
+# kills valgrind before it writes its leak report, so under valgrind the AOF is
+# copied while the server is paused and put back after a normal shutdown.
+proc rb_crash_and_restart {} {
+    set pid [srv 0 pid]
+    if {!$::valgrind} {
+        catch {exec kill -9 $pid}
+        wait_for_condition 100 50 {
+            ![process_is_alive $pid]
+        } else {
+            fail "the server did not die"
+        }
+        restart_server 0 true false
+        return
+    }
+    set aof [file join [lindex [r config get dir] 1] [lindex [r config get appenddirname] 1]]
+    set crashed $aof.crashed
+    pause_process $pid
+    file copy $aof $crashed
+    resume_process $pid
+    exec kill $pid
+    wait_for_process_exit $pid 1200 100
+    file delete -force $aof
+    file rename $crashed $aof
+    restart_server 0 true false
+}
+
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
     foreach cmd {bgrewriteaof {config set appendonly no}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
@@ -3559,13 +3586,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             }
             $w close
             # Crash, then start again from the files on disk.
-            catch {exec kill -9 [srv 0 pid]}
-            wait_for_condition 100 50 {
-                ![process_is_alive [srv 0 pid]]
-            } else {
-                fail "the server did not die"
-            }
-            restart_server 0 true false
+            rb_crash_and_restart
             foreach key $acked {
                 assert_equal v [r get $key]
             }
@@ -3603,13 +3624,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
-        restart_server 0 true false
+        rb_crash_and_restart
         assert_equal 1 [r exists sst:dst]
     }
 }
