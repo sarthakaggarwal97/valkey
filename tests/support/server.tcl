@@ -863,6 +863,21 @@ proc start_multiple_servers {num options code} {
     uplevel 1 $code
 }
 
+# Crash the server at the given level, with no shutdown. Under valgrind it exits
+# from a panic, since SIGKILL leaves no leak summary for kill_server to check;
+# the crash log is off as its stack trace would interrupt a DEBUG aof-flush-sleep.
+proc crash_server {level} {
+    set pid [srv $level pid]
+    if {$::valgrind} {
+        r $level config set crash-log-enabled no
+        r $level config set use-exit-on-panic yes
+        catch {r $level debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid [expr {$::valgrind ? 500 : 100}]
+}
+
 proc restart_server {level wait_ready rotate_logs {reconnect 1} {shutdown sigterm}} {
     set srv [lindex $::servers end+$level]
     if {$shutdown ne {sigterm}} {
