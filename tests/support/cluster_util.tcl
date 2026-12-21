@@ -208,6 +208,29 @@ proc cluster_allocate_replicas {masters replicas} {
     }
 }
 
+# Returns how many nodes node 0 does not know. A handshake that outlasts the
+# node timeout is dropped for good, so node 0 is told to meet those nodes
+# again once it has no handshake in progress.
+proc cluster_meet_unknown_nodes {node_count port_field} {
+    set known_ids {}
+    set handshaking 0
+    foreach node [get_cluster_nodes 0] {
+        lappend known_ids [dict get $node id]
+        if {[cluster_has_flag $node handshake]} {
+            set handshaking 1
+        }
+    }
+    set unknown 0
+    for {set i 1} {$i < $node_count} {incr i} {
+        if {[lsearch -exact $known_ids [R $i CLUSTER MYID]] != -1} continue
+        incr unknown
+        if {!$handshaking} {
+            R 0 CLUSTER MEET [srv -$i host] [srv -$i $port_field]
+        }
+    }
+    return $unknown
+}
+
 # Replica allocator that does not attach any replica to a primary. Pass it as
 # the replica_allocator argument of start_cluster when a test needs the extra
 # nodes to stay unassigned at setup time, e.g. to add them later as replicas
@@ -240,16 +263,22 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
         set tls_cluster [lindex [R 0 CONFIG GET tls-cluster] 1]
     }
     if {$::tls && !$tls_cluster} {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i pport]
-        }
+        set meet_port pport
     } else {
-        for {set i 1} {$i < $node_count} {incr i} {
-            R 0 CLUSTER MEET [srv -$i host] [srv -$i port]
-        }
+        set meet_port port
+    }
+    for {set i 1} {$i < $node_count} {incr i} {
+        R 0 CLUSTER MEET [srv -$i host] [srv -$i $meet_port]
     }
 
     $slot_allocator $masters $replicas
+
+    wait_for_condition 1000 50 {
+        [cluster_meet_unknown_nodes $node_count $meet_port] == 0
+    } else {
+        puts "R 0 cluster nodes output: [R 0 cluster nodes]"
+        fail "node 0 did not complete the handshake with all nodes"
+    }
 
     wait_for_cluster_propagation
 
