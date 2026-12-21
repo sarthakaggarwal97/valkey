@@ -153,3 +153,54 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+# The test below pauses primary 0 while another primary claims its slot. Use a
+# longer timeout so the other nodes do not start failing it in the meantime.
+start_cluster 3 0 {tags {external:skip cluster} overrides {cluster-node-timeout 15000}} {
+    test "A slot claimed again by its owner is not lost to a claim with a lower epoch" {
+        set node0_id [R 0 cluster myid]
+        set node1_id [R 1 cluster myid]
+
+        # Node 2 must know that node 0 has a higher config epoch than node 1.
+        assert_match "BUMPED *" [R 0 cluster bumpepoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == [CI 0 cluster_my_epoch]
+        } else {
+            fail "Node 2 did not learn config epoch [CI 0 cluster_my_epoch] of node 0"
+        }
+        assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and flags it as not claimed by its owner. No command shows the flag,
+        # only the mismatch node 2 logs when it sets it.
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 0 cluster delslots 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims slot 0 again. Node 2 drops its links with node 0, and
+        # with them every packet node 0 sent before that. All of its links are
+        # back once it has processed a packet in which node 0 claims the slot.
+        assert_equal OK [R 0 cluster addslots 0]
+        assert_equal OK [R 2 debug clusterlink kill all $node0_id]
+        set num_links [expr {2 * ([llength $::servers] - 1)}]
+        wait_for_condition 100 100 {
+            [llength [R 2 cluster links]] == $num_links
+        } else {
+            fail "Node 2 has [llength [R 2 cluster links]] cluster links, expected $num_links"
+        }
+
+        # Node 1 claims slot 0 with its lower epoch. Node 0 is paused, so what
+        # node 2 makes of the claim stays in place: it must not accept it.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 1 cluster setslot 0 node $node1_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal $node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 1 gives the slot back to node 0.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+        wait_for_cluster_state ok
+    }
+}
