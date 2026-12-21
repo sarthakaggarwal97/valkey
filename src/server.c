@@ -79,6 +79,7 @@
 #include <sys/un.h>
 #include <limits.h>
 #include <float.h>
+#include <ctype.h>
 #include <sys/utsname.h>
 #include <locale.h>
 #include <sys/socket.h>
@@ -540,6 +541,19 @@ const void *hashtableSubcommandGetKey(const void *element) {
     return command->declared_name;
 }
 
+/* Case-insensitive compare of two command names, both sds strings. It covers
+ * the whole length of the names, as dictSdsCaseHash() does, where strcasecmp()
+ * stops at the first NUL byte. Returns 1 when keys match. */
+static int hashtableCommandKeyCaseCompare(const void *key1, const void *key2) {
+    const unsigned char *name1 = key1, *name2 = key2;
+    size_t len = sdslen(key1);
+    if (len != sdslen(key2)) return 0;
+    for (size_t j = 0; j < len; j++) {
+        if (tolower(name1[j]) != tolower(name2[j])) return 0;
+    }
+    return 1;
+}
+
 /* Entry destructor that frees object key and the dictEntry itself */
 void dictEntryDestructorObjectKey(void *entry) {
     dictEntry *de = entry;
@@ -731,13 +745,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandKeyCaseCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandKeyCaseCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
