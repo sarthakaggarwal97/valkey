@@ -1,5 +1,30 @@
 # Manual takeover test
 
+# Return the config epoch and the current epoch of every node.
+proc takeover_cluster_epochs {} {
+    set epochs {}
+    for {set j 0} {$j < [llength $::servers]} {incr j} {
+        set info [R $j cluster info]
+        lappend epochs [list [getInfoProperty $info cluster_my_epoch] \
+                             [getInfoProperty $info cluster_current_epoch]]
+    }
+    return $epochs
+}
+
+# A takeover keeps the config epoch of a replica that already has the greatest
+# one it knows, and collisions are resolved between primaries only. So wait for
+# the nodes to settle on distinct config epochs before any becomes a replica.
+proc takeover_replica_allocation {masters replicas} {
+    wait_for_condition 1000 50 {
+        [set epochs [takeover_cluster_epochs]] ne {} &&
+        [llength [lsort -unique -index 0 $epochs]] == [llength $epochs] &&
+        [llength [lsort -unique -index 1 $epochs]] == 1
+    } else {
+        fail "Config epochs did not settle, config epoch and current epoch of each node: $epochs"
+    }
+    default_replica_allocation $masters $replicas
+}
+
 start_cluster 5 5 {tags {external:skip cluster}} {
 
 test "Cluster is up" {
@@ -79,4 +104,4 @@ test "Instance #0, #1, #2 gets converted into a slaves" {
     }
 }
 
-} ;# start_cluster
+} continuous_slot_allocation takeover_replica_allocation ;# start_cluster
