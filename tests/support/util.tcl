@@ -803,14 +803,18 @@ proc process_is_alive pid {
 }
 
 # Wait for a process to exit, and fail if it is still alive after
-# maxtries * delay milliseconds.
+# maxtries * delay milliseconds. By default that is as long as kill_server
+# waits before it forces a process: 10 seconds, or 120 under valgrind.
 #
 # Call it for a server that exits on its own, or that the test has signalled,
 # before kill_server runs (also at the end of a start_server block).
 # kill_server signals a process that is still alive, and a signal that lands
 # while the server runs its exit-time leak check (sanitizer builds) makes that
 # check fail. The process is polled with is_alive, the check kill_server makes.
-proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
+proc wait_for_process_exit {pid {maxtries auto} {delay 100}} {
+    if {$maxtries eq "auto"} {
+        set maxtries [expr {$::valgrind ? 1200 : 100}]
+    }
     wait_for_condition $maxtries $delay {
         ![is_alive $pid]
     } else {
