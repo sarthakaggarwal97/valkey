@@ -320,6 +320,36 @@ start_server {tags {"acl external:skip"}} {
         assert_equal {2} [$r2 bitfield readwrite_str get u4 0]
     }
 
+    test {Test XREADGROUP with separate read and write permissions} {
+        test_defer {
+            $r2 auth default password
+            r ACL DELUSER xreadgroup-key-permission
+            r del readstream
+        }
+        r del readstream
+        r XADD readstream 1-1 field value
+        r XGROUP CREATE readstream mygroup 0
+        r ACL SETUSER xreadgroup-key-permission on nopass %R~read* %W~write* +@all
+        $r2 auth xreadgroup-key-permission password
+        assert_equal {{readstream {{1-1 {field value}}}}} [$r2 XREAD STREAMS readstream 0]
+
+        # XREADGROUP changes the consumer group and returns entries, so we
+        # need the permission to WRITE key and to READ key.
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP mygroup consumer STREAMS readstream >}
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP mygroup consumer NOACK STREAMS readstream >}
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP mygroup consumer STREAMS readstream 0}
+        assert_error {*NOPERM*key*} {$r2 XREADGROUP GROUP mygroup consumer STREAMS writestream >}
+
+        set group [lindex [r XINFO GROUPS readstream] 0]
+        assert_equal 0 [dict get $group consumers]
+        assert_equal 0 [dict get $group pending]
+        assert_equal 0-0 [dict get $group last-delivered-id]
+
+        # With both permissions the entry is still there to be delivered.
+        r ACL SETUSER xreadgroup-key-permission %W~read*
+        assert_equal {{readstream {{1-1 {field value}}}}} [$r2 XREADGROUP GROUP mygroup consumer STREAMS readstream >]
+    }
+
     test {Test ACL log correctly identifies the relevant item when selectors are used} {
         r ACL SETUSER acl-log-test-selector on nopass
         r ACL SETUSER acl-log-test-selector +mget ~key (+mget ~key ~otherkey)
