@@ -153,3 +153,57 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+# Returns 1 if node $idx has a cluster link from node $id. CLUSTER LINKS lists
+# an inbound link once the first packet over it is handled.
+proc has_link_from {idx id} {
+    foreach link [R $idx CLUSTER LINKS] {
+        if {[dict get $link direction] eq "from" && [dict get $link node] eq $id} {
+            return 1
+        }
+    }
+    return 0
+}
+
+# Make node $idx drop its cluster links with node $id and wait until it has
+# handled a packet from that node over a new link. Nothing the node sent
+# before this call can arrive after that.
+proc wait_for_packet_on_new_link {idx id} {
+    assert_equal OK [R $idx DEBUG CLUSTERLINK KILL ALL $id]
+    wait_for_condition 100 100 {
+        [has_link_from $idx $id]
+    } else {
+        fail "Node $idx has no new link from node $id"
+    }
+}
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot is not left unclaimed after its owner claims it again" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+
+        # Node 1 has to claim the slot with a lower epoch than its owner.
+        R 0 CLUSTER BUMPEPOCH
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and marks it as no longer claimed by its owner.
+        assert_equal OK [R 0 CLUSTER DELSLOTS 0]
+        wait_for_packet_on_new_link 2 $node0_id
+
+        # Node 0 claims slot 0 again, which is the set of slots node 2 has for it.
+        assert_equal OK [R 0 CLUSTER ADDSLOTS 0]
+        wait_for_packet_on_new_link 2 $node0_id
+        assert_morethan [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] \
+            [dict get [cluster_get_node_by_id 2 $node1_id] config_epoch]
+
+        # Node 0 is paused so that it cannot take the slot back on node 2.
+        pause_process [srv 0 pid]
+        set node1_slots [dict get [cluster_get_node_by_id 2 $node1_id] slots]
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+
+        # Node 2 turns the claim of node 1 down.
+        assert_equal $node1_slots [dict get [cluster_get_node_by_id 2 $node1_id] slots]
+    }
+}
