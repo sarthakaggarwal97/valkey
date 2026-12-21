@@ -768,4 +768,33 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
+set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+start_multiple_servers 3 [list overrides $base_conf] {
+    test {valkey-cli --cluster create joins nodes whose handshake timed out} {
+        set CLUSTER_PACKET_TYPE_MEET 2
+        set CLUSTER_PACKET_TYPE_NONE -1
+
+        # Node 0 is the node that the other two are told to meet. A node sends
+        # MEET once per handshake, so after node 0 has dropped both of them the
+        # handshakes time out and no node knows another.
+        R 0 DEBUG DROP-CLUSTER-PACKET-FILTER $CLUSTER_PACKET_TYPE_MEET
+
+        set cli_pid [exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
+                        127.0.0.1:[srv 0 port] \
+                        127.0.0.1:[srv -1 port] \
+                        127.0.0.1:[srv -2 port] > /dev/null &]
+        test_defer [list catch [list exec kill -9 $cli_pid]]
+
+        wait_for_condition 1000 50 {
+            [CI 0 cluster_stats_messages_meet_received] >= 2
+        } else {
+            fail "Node 0 received '[CI 0 cluster_stats_messages_meet_received]' MEET packets, expected 2"
+        }
+        R 0 DEBUG DROP-CLUSTER-PACKET-FILTER $CLUSTER_PACKET_TYPE_NONE
+
+        wait_for_process_exit $cli_pid 500 100
+        wait_for_cluster_state ok
+    }
+} ;# stop servers
+
 }
