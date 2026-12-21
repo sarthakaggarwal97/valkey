@@ -3603,7 +3603,18 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
+        if {$::valgrind} {
+            # Valgrind writes no leak summary for a server killed by SIGKILL,
+            # and the harness looks for one when a server stops, so exit from a
+            # panic instead: _exit() flushes nothing either. The crash log is
+            # off because collecting the stack traces signals the bio worker,
+            # which ends its sleep and lets it write the DEL before the exit.
+            r config set crash-log-enabled no
+            r config set use-exit-on-panic yes
+            catch {r debug panic}
+        } else {
+            catch {exec kill -9 [srv 0 pid]}
+        }
         wait_for_condition 100 50 {
             ![process_is_alive [srv 0 pid]]
         } else {
