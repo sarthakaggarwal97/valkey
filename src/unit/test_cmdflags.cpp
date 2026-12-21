@@ -23,6 +23,22 @@ class CmdFlagsTest : public ::testing::Test {
 };
 
 
+TEST_F(CmdFlagsTest, EmbeddedNulNameDoesNotAliasCommand) {
+    /* The command tables are hashed over the full sds length but compared by
+     * name. A name that shares a prefix with a real command, then carries an
+     * embedded NUL byte and extra bytes, must not be treated as that command.
+     * The comparator must take the full length into account rather than stop
+     * at the first NUL, otherwise "xread\0..." aliases XREAD. */
+    sds name = sdsnew("xread");
+    sds aliased = sdsnewlen("xread\0grp", 9);
+
+    EXPECT_EQ(commandSetType.keyCompare(name, aliased), 0);
+    EXPECT_EQ(originalCommandSetType.keyCompare(name, aliased), 0);
+
+    sdsfree(name);
+    sdsfree(aliased);
+}
+
 TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
     /* Each command with this flag is explicitly listed here to ensure:
      *   - new commands are not mistakenly detected as write firstkey only
