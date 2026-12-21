@@ -145,6 +145,26 @@ proc wait_for_cluster_size {cluster_size} {
     }
 }
 
+# Returns the config epoch that every node reports for itself.
+proc cluster_config_epochs {} {
+    set epochs {}
+    for {set j 0} {$j < [llength $::servers]} {incr j} {
+        lappend epochs [CI $j cluster_my_epoch]
+    }
+    return $epochs
+}
+
+# Wait for the nodes to resolve their config epoch collisions, so that each
+# one has a config epoch of its own. This is for a cluster with no replicas
+# yet: a replica reports the config epoch of its primary.
+proc wait_for_unique_config_epochs {} {
+    wait_for_condition 1000 50 {
+        [llength [lsort -unique [cluster_config_epochs]]] == [llength $::servers]
+    } else {
+        fail "config epoch collisions were not resolved: [cluster_config_epochs]"
+    }
+}
+
 # Check that cluster nodes agree about "state", or raise an error.
 proc wait_for_cluster_state {state} {
     for {set j 0} {$j < [llength $::servers]} {incr j} {
@@ -228,6 +248,11 @@ proc cluster_setup {masters replicas node_count slot_allocator replica_allocator
     $slot_allocator $masters $replicas
 
     wait_for_cluster_propagation
+
+    # A replica keeps the config epoch it had as a primary, and collisions
+    # are resolved between primaries only, so a node must not become a
+    # replica while it shares its config epoch with another node.
+    wait_for_unique_config_epochs
 
     # Setup master/replica relationships
     $replica_allocator $masters $replicas
