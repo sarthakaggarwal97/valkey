@@ -82,6 +82,7 @@
 #include <sys/utsname.h>
 #include <locale.h>
 #include <sys/socket.h>
+#include <ctype.h>
 
 #ifdef __linux__
 #include <sys/mman.h>
@@ -535,6 +536,19 @@ const void *hashtableCommandGetOriginalName(const void *element) {
     return command->fullname;
 }
 
+/* Case-insensitive compare of two command names, both sds strings. The whole
+ * length is compared, as dictSdsCaseHash() hashes it, so that a name with an
+ * embedded NUL byte doesn't match the command name it has as a prefix. */
+static int hashtableCommandKeyCompare(const void *key1, const void *key2) {
+    size_t len = sdslen(key1);
+    if (len != sdslen(key2)) return 0;
+    const unsigned char *s1 = key1, *s2 = key2;
+    for (size_t i = 0; i < len; i++) {
+        if (tolower(s1[i]) != tolower(s2[i])) return 0;
+    }
+    return 1;
+}
+
 const void *hashtableSubcommandGetKey(const void *element) {
     struct serverCommand *command = (struct serverCommand *)element;
     return command->declared_name;
@@ -731,13 +745,13 @@ hashtableType kvstoreExpiresHashtableType = {
 /* Command set, hashed by current command name, stores serverCommand structs. */
 hashtableType commandSetType = {.entryGetKey = hashtableCommandGetCurrentName,
                                 .hashFunction = dictSdsCaseHash,
-                                .keyCompare = dictCStrKeyCaseCompare,
+                                .keyCompare = hashtableCommandKeyCompare,
                                 .instant_rehashing = 1};
 
 /* Command set, hashed by original command name, stores serverCommand structs. */
 hashtableType originalCommandSetType = {.entryGetKey = hashtableCommandGetOriginalName,
                                         .hashFunction = dictSdsCaseHash,
-                                        .keyCompare = dictCStrKeyCaseCompare,
+                                        .keyCompare = hashtableCommandKeyCompare,
                                         .instant_rehashing = 1};
 
 /* Sub-command set, hashed by char* string, stores serverCommand structs. */
