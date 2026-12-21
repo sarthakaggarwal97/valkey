@@ -2593,25 +2593,23 @@ start_server {tags {"zset"}} {
             r debug set-active-expire 0
             set rd [valkey_deferring_client]
 
-            set start [clock milliseconds]
             $rd bzpopmin zset{t} 1
             wait_for_blocked_clients_count 1
 
             # The exec will try to awake the blocked client, but the key is expired,
             # so the client will be blocked again during the command reprocessing.
+            # The sleep makes that happen after the client's timeout has passed.
             r multi
             r zadd zset{t} 1 one
             r pexpire zset{t} 100
-            r debug sleep 0.2
+            r debug sleep 1.1
             r exec
 
+            # The client blocks again with its original timeout, so it times out right
+            # away. With a new timeout it would stay blocked for another 1000ms, far
+            # longer than this wait.
+            wait_for_blocked_clients_count 0 10 10
             assert_equal {} [$rd read]
-            set end [clock milliseconds]
-
-            # Before the fix in #13004, this time would have been 1200+ (i.e. more than 1200ms),
-            # now it should be 1000, but in order to avoid timing issues, we increase the range a bit.
-            assert_range [expr $end-$start] 1000 1150
-            puts "Time: [expr $end-$start]"
 
             r debug set-active-expire 1
             $rd close
