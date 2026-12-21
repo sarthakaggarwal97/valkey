@@ -276,3 +276,78 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+# Returns the raw reply a deferring client has received. Not a blocking read: a
+# reply that the server holds until a busy script ends has to fail the test,
+# not hang it.
+proc read_raw_reply_during_busy_script {rd what} {
+    set fd [$rd channel]
+    fconfigure $fd -blocking 0
+    set reply ""
+    wait_for_condition 500 10 {
+        [string match "*\r\n" [append reply [read $fd]]]
+    } else {
+        fail "No reply to $what while the script is busy"
+    }
+    fconfigure $fd -blocking 1
+    return $reply
+}
+
+start_server {tags {"scripting" "external:skip" "valgrind:skip" "network"} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 1}} {
+    test {A busy script does not stall clients whose IO completed together with its read} {
+        set server_pid [s process_id]
+        set rd_before [valkey_deferring_client]
+        set sleeper [valkey_deferring_client]
+        set ev [valkey_deferring_client]
+        set rd_after [valkey_deferring_client]
+        # A server left in the script does not exit on SIGTERM.
+        test_defer_fail {catch {r script kill}}
+
+        # Which completed reads and writes the main thread takes from the IO
+        # thread at once depends on timing, so repeat.
+        for {set round 0} {$round < 20} {incr round} {
+            # DEBUG SLEEP holds the main thread while the IO thread reads EVAL
+            # and the PING after it and writes the reply to the PING before
+            # it, so the main thread takes all three completions at once.
+            pause_process $server_pid
+            $rd_before ping
+            $sleeper debug sleep 0.05
+            $ev eval {while true do end} 0
+            $rd_after ping
+            resume_process $server_pid
+
+            # The server does not order the commands of different connections:
+            # each one ran before the script, or was refused while it runs.
+            set what "the PING sent after EVAL in round $round"
+            set reply [read_raw_reply_during_busy_script $rd_after $what]
+            assert {[regexp {^(\+PONG|-BUSY )} $reply]}
+
+            wait_for_condition 50 100 {
+                [catch {r ping} e] == 1 && [string match {BUSY*} $e]
+            } else {
+                fail "Script did not become busy in round $round: $e"
+            }
+
+            set what "the PING sent before EVAL in round $round"
+            set reply [read_raw_reply_during_busy_script $rd_before $what]
+            assert {[regexp {^(\+PONG|-BUSY )} $reply]}
+            set what "DEBUG SLEEP in round $round"
+            set reply [read_raw_reply_during_busy_script $sleeper $what]
+            assert {[regexp {^(\+OK|-BUSY )} $reply]}
+
+            # The script is busy by now, so a new command is refused.
+            $rd_before ping
+            set what "a PING sent while the script is busy in round $round"
+            set reply [read_raw_reply_during_busy_script $rd_before $what]
+            assert_match {-BUSY *} $reply
+
+            assert_equal {OK} [r script kill]
+            assert_error {*killed by user*} {$ev read}
+        }
+
+        foreach rd [list $rd_before $sleeper $ev $rd_after] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}
