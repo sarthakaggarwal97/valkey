@@ -153,3 +153,44 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "Slot claimed again by its owner is not taken over with a lower config epoch" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and notes that its owner no longer claims it. No command shows that
+        # note, the log line tells that node 2 has processed such a packet.
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again. Node 2 drops its links with node 0, so
+        # every packet it gets from node 0 from here on carries the claim, and
+        # the new config epoch of node 0 shows that it got one.
+        assert_equal OK [R 0 CLUSTER ADDSLOTS 0]
+        assert_equal OK [R 2 DEBUG CLUSTERLINK KILL ALL $node0_id]
+        assert_match "*BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set node0_epoch [CI 0 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 has config epoch [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] for node 0, expected $node0_epoch"
+        }
+
+        # Node 1 claims the slot with a lower config epoch and node 2 has to
+        # reject the claim. Node 0 is paused, or its next packet would take the
+        # slot back on a node 2 that accepted the claim.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+
+        # Node 1 gives the slot back to node 0.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+    }
+}
