@@ -276,3 +276,88 @@ start_server {config "minimal.conf" tags {"scripting" "external:skip" "valgrind:
         assert_equal {PONG} [r ping]
     }
 }
+
+# Returns a client that the main thread reads itself, as it does for a client
+# in script debugging mode. Its DEBUG SLEEP holds the main thread while the IO
+# thread completes the jobs of the commands sent before it.
+proc main_thread_client {} {
+    set rd [valkey_deferring_client]
+    $rd script debug yes
+    assert_equal {OK} [$rd read]
+    return $rd
+}
+
+start_server {config "minimal.conf" tags {"scripting" "network" "external:skip" "valgrind:skip"} overrides {enable-debug-command {yes} io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    # Gives up after 5 seconds, so that a test whose SCRIPT KILL is not served
+    # fails instead of hanging.
+    set busy_script {
+        local t = redis.call('TIME')
+        local deadline = t[1] * 1000000 + t[2] + 5000000
+        repeat
+            -- Pure Lua work, so the hook that yields to the event loop fires often.
+            for _ = 1, 1000 do end
+            t = redis.call('TIME')
+        until t[1] * 1000000 + t[2] > deadline
+        return 0
+    }
+
+    test {A busy script can be killed by a command read in the same batch} {
+        set server_pid [s process_id]
+        set stall [main_thread_client]
+        set killer [valkey_deferring_client]
+        set busy [valkey_deferring_client]
+
+        # Both reads complete during the sleep, so the main thread takes them
+        # as one batch, with the script first.
+        pause_process $server_pid
+        $busy eval $busy_script 0
+        $killer script kill
+        $stall debug sleep 0.5
+        resume_process $server_pid
+
+        assert_error {ERR Script killed by user with SCRIPT KILL*} {$busy read}
+        assert_equal {OK} [$killer read]
+        assert_equal {OK} [$stall read]
+
+        foreach rd [list $busy $killer $stall] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+
+    test {A busy script can be killed by a client whose write completed in the same batch} {
+        set server_pid [s process_id]
+        set stall [main_thread_client]
+        set busy [valkey_deferring_client]
+        set fillers {}
+        for {set i 0} {$i < 14} {incr i} {
+            lappend fillers [valkey_deferring_client]
+        }
+        set sleeper [valkey_deferring_client]
+        set killer [valkey_deferring_client]
+
+        # The main thread takes 16 completed jobs at a time. The first 16 are
+        # the reads before the script. The PONG is written during the second
+        # sleep, so that write is taken together with the read of the script.
+        pause_process $server_pid
+        $killer ping
+        $sleeper debug sleep 0.5
+        foreach rd $fillers {
+            $rd ping
+        }
+        $busy eval $busy_script 0
+        $stall debug sleep 0.5
+        resume_process $server_pid
+
+        assert_equal {PONG} [$killer read]
+        $killer script kill
+        assert_error {ERR Script killed by user with SCRIPT KILL*} {$busy read}
+        assert_equal {OK} [$killer read]
+        assert_equal {OK} [$stall read]
+
+        foreach rd [list $busy $killer $sleeper $stall {*}$fillers] {
+            $rd close
+        }
+        assert_equal {PONG} [r ping]
+    }
+}

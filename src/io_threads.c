@@ -88,6 +88,8 @@ static inline void untagJob(void *tagged_ptr, void **ptr, int *type) {
     *ptr = (void *)((uintptr_t)tagged_ptr & JOB_PTR_MASK);
 }
 
+extern int ProcessingEventsWhileBlocked;
+
 /* Handler prototypes */
 void ioThreadReadQueryFromClient(client *c);
 void ioThreadWriteToClient(client *c);
@@ -1340,8 +1342,10 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
+    /* Handle the writes first: a command of a read job may yield to the event loop (e.g. a busy
+     * script), which neither reads from nor writes to a client whose write is not handled yet. */
     if (write_count) handleWriteJobs(write_jobs, write_count);
+    if (read_count) handleReadJobs(read_jobs, read_count);
     return received_responses;
 }
 
@@ -1350,6 +1354,13 @@ static int processOutboxBatch(mpscQueue *outbox) {
  * and performs periodic preemptive polling of QoS events while consuming normal jobs. */
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
+
+    if (ProcessingEventsWhileBlocked) {
+        /* When ProcessingEventsWhileBlocked we may call processIOThreadsResponses recursively.
+         * In this case, there may be some clients left in the batch waiting to be processed,
+         * and no further response may arrive to process them. */
+        processClientsCommandsBatch();
+    }
 
     /* Quick check if any pending operations exist across any priority level */
     if (getPendingIOResponsesCount() == 0) return 0;
