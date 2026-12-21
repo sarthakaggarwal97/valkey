@@ -354,6 +354,28 @@ void processClientsCommandsBatch(void) {
     }
 }
 
+/* Processes the commands still waiting in a batch whose current command has yielded to the
+ * event loop, see processEventsWhileBlocked(). Like the commands read while the server is
+ * blocked, they get their reply right away (e.g. -BUSY or -LOADING) instead of waiting for
+ * the blocking command to end. */
+void processClientsCommandsBatchWhileBlocked(void) {
+    /* Commands are only left behind in a batch that is in the middle of being processed. */
+    if (!batch || batch->executed_commands == 0) return;
+
+    for (size_t i = 0; i < batch->client_count; i++) {
+        client *c = batch->clients[i];
+        if (c == NULL) continue;
+
+        /* The commands of replicated clients are held back while a long command yields, see
+         * canParseCommand(). Leave them in the batch, which processes them once it ends. */
+        if (isInsideYieldingLongCommand() && (isReplicatedClient(c) || c->slot_migration_job)) continue;
+
+        batch->clients[i] = NULL;
+        batch->executed_commands++;
+        if (processPendingCommandAndInputBuffer(c) != C_ERR) beforeNextClient(c);
+    }
+}
+
 /* Get a command's keys and add them to the current prefetching batch. */
 static void addCommandToBatch(struct serverCommand *cmd, robj **argv, int argc, serverDb *db, int slot) {
     getKeysResult result;
