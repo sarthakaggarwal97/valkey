@@ -30,6 +30,9 @@ however `XREADGROUP` *requires* a special and mandatory option:
 
     GROUP <group-name> <consumer-name>
 
+The `GROUP` option must be the first argument of the command, and it can be
+given only once.
+
 The group name is just the name of a consumer group associated to the stream.
 The group is created using the `XGROUP` command. The consumer name is the
 string that is used by the client to identify itself inside the group.
