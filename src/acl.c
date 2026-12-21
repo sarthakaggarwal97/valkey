@@ -2243,19 +2243,55 @@ static inline int shouldRestrictCmd(struct serverCommand *cmd, int argc) {
            doesCommandHaveKeys(cmd);
 }
 
-/* Inline func to check if command should require access to all databases */
-static inline int shouldRequireAllDbs(struct serverCommand *cmd, robj **argv, int argc) {
-    if (cmd->flags & CMD_ALL_DBS) return 1;
-
-    /* The tracking tables are not specific for each DB: a client tracking in
-     * BCAST mode is sent the names of the keys modified in any of them. Every
-     * argument is matched, since the command fails when "bcast" is only the
-     * value of another option. */
+/* CLIENT TRACKING declares no keys, but with ON and the BCAST option it
+ * registers the client for the names of the keys that start with its prefixes,
+ * so that form is checked as a command that reads them. Every argument is
+ * matched, since the command fails when "bcast" is only the value of another
+ * option. */
+static inline int isBcastTrackingCmd(struct serverCommand *cmd, robj **argv, int argc) {
     if (cmd->proc != clientTrackingCommand || argc < 4 || strcasecmp(objectGetVal(argv[2]), "on")) return 0;
     for (int j = 3; j < argc; j++) {
         if (!strcasecmp(objectGetVal(argv[j]), "bcast")) return 1;
     }
     return 0;
+}
+
+/* Check if the selector can read every key that starts with the prefix. The
+ * empty prefix is every key. */
+static int ACLSelectorCheckKeyPrefix(aclSelector *selector, const char *prefix, int plen) {
+    if (plen == 0) {
+        return ACLSelectorHasUnrestrictedKeyAccess(selector, CMD_KEY_ACCESS) ? ACL_OK : ACL_DENIED_KEY;
+    }
+    return ACLSelectorCheckKey(selector, prefix, plen, CMD_KEY_ACCESS, true);
+}
+
+/* Check if the selector can read the keys of every PREFIX option of CLIENT
+ * TRACKING ON BCAST, or every key when the command has no such option. The
+ * options are walked the way clientTrackingCommand() parses them. */
+static int ACLSelectorCheckBcastTrackingPrefixes(aclSelector *selector, robj **argv, int argc, int *keyidxptr) {
+    int bcastidx = 0, numprefix = 0;
+
+    for (int j = 3; j < argc; j++) {
+        int moreargs = (argc - 1) - j;
+        if (!strcasecmp(objectGetVal(argv[j]), "bcast")) {
+            bcastidx = j;
+        } else if (!strcasecmp(objectGetVal(argv[j]), "redirect") && moreargs) {
+            j++;
+        } else if (!strcasecmp(objectGetVal(argv[j]), "prefix") && moreargs) {
+            j++;
+            numprefix++;
+            sds prefix = objectGetVal(argv[j]);
+            if (ACLSelectorCheckKeyPrefix(selector, prefix, sdslen(prefix)) != ACL_OK) {
+                if (keyidxptr) *keyidxptr = j;
+                return ACL_DENIED_KEY;
+            }
+        }
+    }
+    if (numprefix == 0 && ACLSelectorCheckKeyPrefix(selector, "", 0) != ACL_OK) {
+        if (keyidxptr) *keyidxptr = bcastidx;
+        return ACL_DENIED_KEY;
+    }
+    return ACL_OK;
 }
 
 /* Check if the command is ready to be executed according to the
@@ -2275,6 +2311,7 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
                                int dbid) {
     uint64_t id = cmd->id;
     int ret;
+    int bcast_tracking = isBcastTrackingCmd(cmd, argv, argc);
 
     /* Check database level permissions based on cmd->get_dbid_args implementation. */
     if (cmd->get_dbid_args) {
@@ -2305,14 +2342,14 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
             if (keyidxptr) *keyidxptr = 0;
             return ACL_DENIED_DB;
         }
-    } else if (shouldRequireAllDbs(cmd, argv, argc) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
+    } else if ((cmd->flags & CMD_ALL_DBS) && !(selector->flags & SELECTOR_FLAG_ALLDBS)) {
         for (int i = 0; i < server.dbnum; i++) {
             if (!ACLSelectorCanAccessDb(selector, i)) {
                 if (keyidxptr) *keyidxptr = 0;
                 return ACL_DENIED_DB;
             }
         }
-    } else if (shouldRestrictCmd(cmd, argc) && !ACLSelectorCanAccessDb(selector, dbid)) {
+    } else if ((shouldRestrictCmd(cmd, argc) || bcast_tracking) && !ACLSelectorCanAccessDb(selector, dbid)) {
         if (keyidxptr) *keyidxptr = 0;
         return ACL_DENIED_DB;
     }
@@ -2355,6 +2392,13 @@ static int ACLSelectorCheckCmd(aclSelector *selector,
                 return ret;
             }
         }
+    }
+
+    /* Check if the user can read the keys whose names a client tracking in
+     * BCAST mode is sent. */
+    if (bcast_tracking && !(selector->flags & SELECTOR_FLAG_ALLKEYS)) {
+        ret = ACLSelectorCheckBcastTrackingPrefixes(selector, argv, argc, keyidxptr);
+        if (ret != ACL_OK) return ret;
     }
 
     /* Check if the user can execute commands explicitly touching the channels
@@ -2561,17 +2605,19 @@ int ACLCheckAllPerm(client *c, int *idxptr) {
     return ACLCheckAllUserCommandPerm(c->user, c->cmd, c->argv, c->argc, dbid, idxptr);
 }
 
-/* Check if the user of the client can run CLIENT TRACKING ON BCAST, the command
- * that registers a client for the names of the keys modified in any database.
- * The client stays registered after the command returns, while the rules of its
- * user can change and the client can authenticate as another user, so the check
- * the command passed is repeated before the key names are sent.
+/* Check if the user of the client can run CLIENT TRACKING ON BCAST PREFIX
+ * <prefix> in the database 'dbid', the command that registers a client for the
+ * names of the keys that start with the prefix. The client stays registered
+ * after the command returns, while the rules of its user can change and the
+ * client can authenticate as another user, and the tracking tables are not
+ * specific for each DB. So the check the command passed is repeated, for the
+ * database a key was modified in, before the name of the key is sent.
  *
  * Returns ACL_OK, or the reason the command is denied for, as
  * ACLCheckAllUserCommandPerm() does. */
-int ACLCheckBcastTrackingPerm(client *c) {
+int ACLCheckBcastTrackingPerm(client *c, robj *prefix, int dbid) {
     static struct serverCommand *cmd = NULL;
-    static robj *argv[4];
+    static robj *argv[6];
 
     if (cmd == NULL) {
         cmd = ACLLookupCommand("client|tracking");
@@ -2580,10 +2626,12 @@ int ACLCheckBcastTrackingPerm(client *c) {
         argv[1] = createStringObject("tracking", 8);
         argv[2] = createStringObject("on", 2);
         argv[3] = createStringObject("bcast", 5);
+        argv[4] = createStringObject("prefix", 6);
     }
+    argv[5] = prefix;
 
     int idx;
-    return ACLCheckAllUserCommandPerm(c->user, cmd, argv, 4, c->db->id, &idx);
+    return ACLCheckAllUserCommandPerm(c->user, cmd, argv, 6, dbid, &idx);
 }
 
 /* Check if user has allchannels permission from own or role selectors. */

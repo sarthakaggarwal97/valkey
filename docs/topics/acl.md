@@ -513,6 +513,11 @@ For example, consider the following two commands:
 
 If an application needs to make sure no data is accessed from a key, including side channels, it's recommended to not provide any access to the key.
 
+[`CLIENT TRACKING`](../commands/client-tracking.md) has no key arguments, but when tracking is enabled with the `BCAST` option the connection is sent the names of the keys that start with its prefixes.
+That form of the command is checked as one that reads those keys: it requires read permission on every key that starts with each `PREFIX` given, or on every key when none is given, and access to the selected [database](#database-permissions).
+For example, the pattern `%R~app:*` allows `PREFIX app:` and `PREFIX app:users:`, but not `PREFIX ap`.
+An invalidation message then names only the keys modified in a database where the user has that permission when the message is sent.
+
 ## Database permissions
 
 In addition to commands, keys, and Pub/Sub channels, ACL rules can restrict
@@ -598,11 +603,6 @@ keyspace require the user to have `alldbs`:
 * [`FLUSHALL`](../commands/flushall.md)
 * [`CLUSTER CANCELSLOTMIGRATIONS`](../commands/cluster-cancelslotmigrations.md)
 * [`CLUSTER MIGRATESLOTS`](../commands/cluster-migrateslots.md)
-* [`CLIENT TRACKING`](../commands/client-tracking.md) - when tracking is
-  enabled with the `BCAST` option, since invalidation messages then name the
-  keys modified in any database. A connection already tracking in this mode
-  is disconnected, before it is sent another invalidation message, once its
-  user is no longer allowed to enable it.
 
 When access is denied because of database permissions, the server replies with
 a `NOPERM` error mentioning the database, and the event is recorded in
