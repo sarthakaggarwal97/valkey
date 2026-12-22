@@ -1244,59 +1244,94 @@ int trySendAcceptToIOThreads(connection *conn) {
 
 #define JOB_BATCH_SIZE (16)
 
-/* Function to handle read jobs */
-static void handleReadJobs(client **read_jobs, int read_count) {
-    server.stat_io_reads_pending -= read_count;
-    serverAssert(server.stat_io_reads_pending >= 0);
+/* At file scope for the processIOThreadsResponses() call nested in a command that yields to the
+ * event loop (a busy script): it handles what the call up the stack has not, which would
+ * otherwise wait for that command to return. */
+static client *unhandled_read_jobs[JOB_BATCH_SIZE];
+static client *unhandled_write_jobs[JOB_BATCH_SIZE];
+static int unhandled_read_count = 0;
+static int unhandled_read_next = 0;
+static int unhandled_write_count = 0;
+static int unhandled_write_next = 0;
+/* IDs of the clients whose transport the innermost handleReadJobs() call has yet to resume,
+ * in that call's own array: a nested call lists the clients it reads in another. */
+static uint64_t *unresumed_read_ids = NULL;
+static int unresumed_read_count = 0;
+
+/* Resumes the transport of the clients in unresumed_read_ids after draining their pending
+ * input and command queue. An ID is cleared when taken, as a nested call goes over the same
+ * array. */
+static void resumeReadClients(void) {
+    uint64_t *ids = unresumed_read_ids;
+    int count = unresumed_read_count;
+    for (int i = 0; i < count; i++) {
+        uint64_t id = ids[i];
+        client *c = lookupClientByID(id);
+        if (!c || !c->conn) continue;
+        /* Not due while its read is still being handled, when its transport needs no resume,
+         * or while its command is up the stack: the call that listed it deals with it. */
+        if (c->io_read_state != CLIENT_IDLE || !connUpdateStateMayInvokeHandlers(c->conn)) continue;
+        if (c->flag.processing_command) continue;
+        ids[i] = 0;
+
+        if (processPendingCommandAndInputBuffer(c) == C_ERR) continue;
+        beforeNextClient(c);
+
+        c = lookupClientByID(id);
+        if (!c || !c->conn) continue;
+        connSetPostponeUpdateState(c->conn, clientConnPostponeMask(c));
+        connUpdateState(c->conn);
+    }
+}
+
+/* Function to handle read jobs. Returns the number of jobs handled. */
+static int handleReadJobs(void) {
     uint64_t read_client_ids[JOB_BATCH_SIZE];
-    int id_count = 0;
+    uint64_t *outer_ids = unresumed_read_ids;
+    int outer_count = unresumed_read_count;
+    int read_count = 0;
+    unresumed_read_ids = read_client_ids;
+    unresumed_read_count = 0;
     /* process each client */
-    for (int i = 0; i < read_count; i++) {
-        client *c = read_jobs[i];
-        uint64_t id = c->id;
-        if (processClientIOReadsDone(c)) read_client_ids[id_count++] = id;
+    while (unhandled_read_next < unhandled_read_count) {
+        client *c = unhandled_read_jobs[unhandled_read_next++];
+        read_count++;
+        /* Listed before the read is handled, as that can execute a command that yields. */
+        read_client_ids[unresumed_read_count++] = c->id;
+        if (!processClientIOReadsDone(c)) unresumed_read_count--;
     }
 
     /* Process commands in batch if we processed any reads */
     if (read_count) {
         server.stat_io_reads_processed += read_count;
         processClientsCommandsBatch();
-
-        /* Resume transport after draining pending input and command queue. */
-        for (int i = 0; i < id_count; i++) {
-            client *c = lookupClientByID(read_client_ids[i]);
-            if (!c || !c->conn) continue;
-
-            if (processPendingCommandAndInputBuffer(c) == C_ERR) continue;
-            beforeNextClient(c);
-
-            c = lookupClientByID(read_client_ids[i]);
-            if (!c || !c->conn) continue;
-            connSetPostponeUpdateState(c->conn, clientConnPostponeMask(c));
-            connUpdateState(c->conn);
-        }
+        resumeReadClients();
     }
+    unresumed_read_ids = outer_ids;
+    unresumed_read_count = outer_count;
+    return read_count;
 }
 
-/* Function to handle write jobs */
-static void handleWriteJobs(client **write_jobs, int write_count) {
-    server.stat_io_writes_pending -= write_count;
-    serverAssert(server.stat_io_writes_pending >= 0);
-
-    for (int i = 0; i < write_count; i++) {
-        client *c = write_jobs[i];
+/* Function to handle write jobs. Returns the number of jobs handled. */
+static int handleWriteJobs(void) {
+    int write_count = 0;
+    while (unhandled_write_next < unhandled_write_count) {
+        client *c = unhandled_write_jobs[unhandled_write_next++];
         server.stat_io_writes_processed++;
+        write_count++;
         processClientIOWriteDone(c);
     }
+    return write_count;
 }
 
 static int processOutboxBatch(mpscQueue *outbox) {
     void *jobs[JOB_BATCH_SIZE];
-    client *read_jobs[JOB_BATCH_SIZE];
-    client *write_jobs[JOB_BATCH_SIZE];
     int received_responses = 0;
-    int read_count = 0;
-    int write_count = 0;
+
+    /* The previous batch is handled by now, also when this call is nested in the one that
+     * took it off the outbox: see processIOThreadsResponses(). */
+    unhandled_read_count = unhandled_read_next = 0;
+    unhandled_write_count = unhandled_write_next = 0;
 
     /* Try to dequeue JOB_BATCH_SIZE */
     while (received_responses < JOB_BATCH_SIZE) {
@@ -1314,11 +1349,11 @@ static int processOutboxBatch(mpscQueue *outbox) {
             if (job_type == JOB_RES_READ_CLIENT) {
                 client *c = (client *)data;
                 serverAssert(c->io_read_state == CLIENT_COMPLETED_IO);
-                read_jobs[read_count++] = c;
+                unhandled_read_jobs[unhandled_read_count++] = c;
             } else if (job_type == JOB_RES_WRITE_CLIENT) {
                 client *c = (client *)data;
                 serverAssert(c->io_write_state == CLIENT_COMPLETED_IO);
-                write_jobs[write_count++] = c;
+                unhandled_write_jobs[unhandled_write_count++] = c;
             } else if (job_type == JOB_RES_CLUSTER_READ) {
                 serverAssert(cluster_io_pending_responses > 0);
                 cluster_io_pending_responses--;
@@ -1340,9 +1375,27 @@ static int processOutboxBatch(mpscQueue *outbox) {
         }
     }
 
-    if (read_count) handleReadJobs(read_jobs, read_count);
-    if (write_count) handleWriteJobs(write_jobs, write_count);
+    server.stat_io_reads_pending -= unhandled_read_count;
+    serverAssert(server.stat_io_reads_pending >= 0);
+    server.stat_io_writes_pending -= unhandled_write_count;
+    serverAssert(server.stat_io_writes_pending >= 0);
+
+    handleReadJobs();
+    handleWriteJobs();
     return received_responses;
+}
+
+extern int ProcessingEventsWhileBlocked;
+
+/* Handles what a processIOThreadsResponses() call further up the stack has left: the commands
+ * in the prefetch batch after the one that yielded, the clients it has yet to resume and the
+ * responses it took off the outbox. Returns the number of responses handled. */
+static int handleInterruptedResponses(void) {
+    processClientsCommandsBatch();
+    resumeReadClients();
+    int handled = handleReadJobs();
+    handled += handleWriteJobs();
+    return handled;
 }
 
 /* Process completed IO jobs from worker threads back onto the main thread.
@@ -1351,10 +1404,15 @@ static int processOutboxBatch(mpscQueue *outbox) {
 int processIOThreadsResponses(void) {
     /* We don't check for threads number since some threads may return jobs then deactivate/shut-down */
 
-    /* Quick check if any pending operations exist across any priority level */
-    if (getPendingIOResponsesCount() == 0) return 0;
-
     int total_processed = 0;
+    /* A command that yields to the event loop gets here while the call that executed it is
+     * still up the stack. Serve the clients that call has not got to, or they would be on
+     * hold, without even a -BUSY reply, until the command returns. */
+    if (ProcessingEventsWhileBlocked) total_processed += handleInterruptedResponses();
+
+    /* Quick check if any pending operations exist across any priority level */
+    if (getPendingIOResponsesCount() == 0) return total_processed;
+
     /* Loop until we consume all pending jobs */
     while (1) {
         /* 1. Strict Priority: First, drain high-priority events (cluster bus, replication, and slot migration jobs) */

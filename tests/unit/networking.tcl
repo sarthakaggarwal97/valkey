@@ -335,6 +335,53 @@ start_server {config "minimal.conf" tags {"external:skip"} overrides {enable-deb
     }
 }
 
+start_server {tags {"network external:skip needs:debug"} overrides {io-threads 2 io-threads-always-active yes}} {
+    test {Command read in the same IO threads batch as a busy script gets a BUSY reply} {
+        test_config_set r busy-reply-threshold 100
+        set server_pid [s process_id]
+
+        set rd_sleep [valkey_deferring_client]
+        set fillers {}
+        for {set i 0} {$i < 10} {incr i} {
+            lappend fillers [valkey_deferring_client]
+        }
+        set rd_script [valkey_deferring_client]
+        set rd_ping [valkey_deferring_client]
+
+        # Queue the commands on a stopped server so that the IO thread reads them in one go.
+        # The sleep holds the main thread until the script and the PING after it are both
+        # read, and the clients in between keep the script out of the sleep's own batch.
+        pause_process $server_pid
+        $rd_sleep debug sleep 0.5
+        foreach rd $fillers {
+            $rd ping
+        }
+        $rd_script eval {while true do end} 0
+        $rd_ping ping
+        resume_process $server_pid
+
+        assert_equal OK [$rd_sleep read]
+        foreach rd $fillers {
+            assert_equal PONG [$rd read]
+            $rd close
+        }
+        wait_for_condition 50 100 {
+            [catch {r ping} e] == 1 && [string match {BUSY*} $e]
+        } else {
+            fail "Script did not become busy"
+        }
+
+        # The PING is answered while the script runs: once it is killed the reply is PONG.
+        assert_equal OK [r script kill]
+        assert_error {*killed by user*} {$rd_script read}
+        assert_error {BUSY*} {$rd_ping read}
+
+        $rd_sleep close
+        $rd_script close
+        $rd_ping close
+    }
+}
+
 start_server {tags {logreqres:skip}} {
     test {MGET with 343+ empty RAW strings does not overflow the iov prefix buffer} {
         # writevToClient sizes its per-call prefix array as iovmax/3+1,
