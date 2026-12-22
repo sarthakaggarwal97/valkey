@@ -100,6 +100,7 @@ start_server_and_kill_it [list \
             }
             fail "Server did not reject short slot-import job_name RDB.\nSTDOUT:\n$stdout\nSTDERR:\n$stderr"
         }
+        wait_for_process_exit [dict get $srv pid]
 
         # Must not become ready for clients.
         assert_equal 0 [count_message_lines [dict get $srv stdout] "Ready to accept"]

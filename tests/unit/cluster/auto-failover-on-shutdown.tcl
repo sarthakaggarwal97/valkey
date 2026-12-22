@@ -2,7 +2,11 @@ proc shutdown_how {srv_id how} {
     if {$how == "shutdown"} {
         catch {R $srv_id shutdown nosave failover}
     } elseif {$how == "sigterm"} {
-        exec kill -SIGTERM [s -$srv_id process_id]
+        set pid [s -$srv_id process_id]
+        exec kill -SIGTERM $pid
+        # The primary can wait for its replicas for shutdown-timeout, which is
+        # up to 10 seconds in these tests, before it exits.
+        wait_for_process_exit $pid 300 100
     }
 }
 
