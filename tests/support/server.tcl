@@ -15,7 +15,10 @@ proc start_server_error {executable config_file error} {
 }
 
 proc check_valgrind_errors srv {
-    set res [find_valgrind_errors [dict get $srv stderr] true]
+    # Valgrind writes its leak summary when the process exits, which a process
+    # killed with SIGKILL never does: its stderr can only be searched for errors.
+    set on_termination [expr {![dict exists $srv "sigkilled"]}]
+    set res [find_valgrind_errors [dict get $srv stderr] $on_termination]
     if {$res != ""} {
         send_data_packet $::test_server_fd err "Valgrind error: $res\n"
         if {$::dump_logs} {
@@ -863,15 +866,23 @@ proc start_multiple_servers {num options code} {
     uplevel 1 $code
 }
 
+# 'shutdown' is how the running server is stopped: sigterm, sigkill (a crash:
+# the server writes nothing on its way out), or an argument for SHUTDOWN.
 proc restart_server {level wait_ready rotate_logs {reconnect 1} {shutdown sigterm}} {
     set srv [lindex $::servers end+$level]
-    if {$shutdown ne {sigterm}} {
+    if {$shutdown eq {sigkill}} {
+        set pid [dict get $srv "pid"]
+        catch {exec kill -9 $pid}
+        wait_for_process_exit $pid
+        dict set srv "sigkilled" 1
+    } elseif {$shutdown ne {sigterm}} {
         catch {[dict get $srv "client"] shutdown $shutdown}
     }
     # Kill server doesn't mind if the server is already dead
     kill_server $srv
     # Remove the default client from the server
     dict unset srv "client"
+    dict unset srv "sigkilled"
 
     set pid [dict get $srv "pid"]
     set stdout [dict get $srv "stdout"]
