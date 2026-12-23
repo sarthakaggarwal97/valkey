@@ -1315,6 +1315,14 @@ start_server {tags {"repl external:skip"} overrides {save ""}} {
                         assert {$digest ne 0000000000000000000000000000000000000000}
                         assert {$digest eq $digest0}
                     }
+
+                    # A killed replica can still be exiting at this point.
+                    if {$all_drop == "all" || $all_drop == "fast"} {
+                        wait_for_process_exit [srv 0 pid]
+                    }
+                    if {$all_drop == "all" || $all_drop == "slow"} {
+                        wait_for_process_exit [srv -1 pid]
+                    }
                 }
             }
         }
@@ -1379,6 +1387,9 @@ start_server {tags {"repl external:skip"} overrides {save "" rdbcompression lz4 
                 set digest0 [$survivor debug digest]
                 assert {$digest ne 0000000000000000000000000000000000000000}
                 assert {$digest eq $digest0}
+
+                # The killed replica can still be exiting at this point.
+                wait_for_process_exit [srv 0 pid]
             }
         }
     }

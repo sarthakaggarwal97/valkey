@@ -22,6 +22,7 @@ test "Shutdown cleans up IO threads with pipelined commands" {
         resume_process $server_pid
 
         wait_for_log_messages 0 {"*ready to exit, bye bye*"} 0 1000 20
+        wait_for_process_exit $server_pid
         assert_equal 3 [count_log_message 0 "IO thread.*terminated"]
         assert_equal 0 [count_log_message 0 "BUG REPORT START"]
         $rd close
@@ -105,6 +106,7 @@ foreach how {sigterm shutdown} {
 
                 # Check shutdown log messages on master
                 wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 500
+                wait_for_process_exit $master_pid
                 assert_equal 0 [count_log_message -1 "*Lagging replica*"]
                 verify_log_message -1 "*1 of 1 replicas are in sync*" 0
             }
@@ -151,6 +153,7 @@ test {Shutting down master waits for replica timeout} {
 
             # Let master finish shutting down and check log.
             wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 100
+            wait_for_process_exit $master_pid
             verify_log_message -1 "*Lagging replica*" 0
             verify_log_message -1 "*0 of 1 replicas are in sync*" 0
 
@@ -307,6 +310,10 @@ test "Shutting down primary wait for replica after previous block" {
             # Wake up replica, causing primary to continue shutting down.
             resume_process $replica_pid
             $primary_deferring close
+
+            # The primary exits when the replica has caught up, or when
+            # shutdown-timeout (10 seconds) expires.
+            wait_for_process_exit $primary_pid 200 100
 
             # Check for crash.
             assert_equal [count_log_message -1 "*BUG REPORT START*"] 0
