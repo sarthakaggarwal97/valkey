@@ -1859,14 +1859,6 @@ foreach compression {no lz4} {
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
         $primary debug populate 20000 key 10
-        # Each SUNIONSTORE of this set takes a while to apply, so streaming the
-        # buffered ones takes long enough to break the link in the middle of it.
-        # SUNIONSTORE is idempotent, so the result doesn't depend on where the
-        # resync resumes. Valgrind runs each union ~100x slower, so a smaller
-        # set keeps both the flood and the gaps between link checks short.
-        set bigset_members [expr {$::valgrind ? 1000 : 10000}]
-        for {set i 0} {$i < $bigset_members} {incr i} {lappend members m$i}
-        $primary sadd bigset {*}$members
 
         start_server {} {
             set replica [srv 0 client]
@@ -1886,18 +1878,21 @@ foreach compression {no lz4} {
                 $replica replicaof $primary_host $primary_port
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
-                # Buffer slow commands on the replica while it is still loading.
-                # Streaming them takes ~3 s natively (~5 s under valgrind), long
-                # enough for the kill below to land mid-stream. The long name of
-                # a missing key adds easily compressed bytes to each. With lz4 a
-                # link check runs once per 1 MB decoded, so under valgrind, where
-                # each union is slow, a longer name keeps that to ~16 commands.
-                set rd [valkey_deferring_client -1]
-                set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
-                set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
-                $rd close
+                # The replica sees the dead link when a keepalive write fails: one is
+                # sent per second at most, and the first after the kill succeeds. Each
+                # sleep holds the stream a second; each random spacer lets one be sent.
+                set spacer_len 65536
+                for {set i 0} {$i < 4} {incr i} {
+                    $primary debug replicate debug sleep 1
+                    $primary set spacer [randstring $spacer_len $spacer_len binary]
+                }
+                # INFO counts whole buffer blocks, and the last spacer is larger than
+                # one, so this much means the replica has buffered every sleep.
+                wait_for_condition 200 100 {
+                    [s 0 replicas_repl_buffer_size] >= 4 * $spacer_len
+                } else {
+                    fail "Replica buffered [s 0 replicas_repl_buffer_size] bytes, not all four sleeps"
+                }
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
 
