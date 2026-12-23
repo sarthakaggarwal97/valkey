@@ -153,3 +153,42 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "Owner claiming a slot again closes it to claims with a lower epoch" {
+        set slot 0
+        set node0_id [R 0 cluster myid]
+        set node1_id [R 1 cluster myid]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming the slot. Node 2 keeps the slot bound to node 0
+        # and from then on accepts a claim for it with any epoch.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 cluster delslots $slot] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again and takes the highest epoch. Node 2 drops
+        # its links with node 0 in between, so that every packet it gets from
+        # node 0 afterwards, the one with the new epoch included, claims the slot.
+        assert_equal [R 0 cluster addslots $slot] "OK"
+        assert_equal [R 2 debug clusterlink kill all $node0_id] "OK"
+        assert_match "BUMPED*" [R 0 cluster bumpepoch]
+        set epoch [CI 0 cluster_my_epoch]
+        assert_morethan $epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $epoch
+        } else {
+            fail "Node 2 did not learn the new epoch of node 0"
+        }
+
+        # Node 1 claims the slot with its lower epoch. Node 0 is paused so that
+        # it cannot take the slot back on node 2.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 cluster setslot $slot node $node1_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+
+        resume_process [srv 0 pid]
+    }
+}
