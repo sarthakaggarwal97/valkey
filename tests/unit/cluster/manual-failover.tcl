@@ -424,10 +424,10 @@ start_cluster 3 1 {tags {external:skip cluster}} {
 
         # We also take this opportunity to verify slot migration.
         # Move slot 0 from R0 to R1. Move slot 5462 from R1 to R0.
-        R 0 cluster setslot 0 migrating $R1_nodeid
+        R 0 cluster setslot 0 migrating $R1_nodeid timeout 0
         R 1 cluster setslot 0 importing $R0_nodeid
         R 1 cluster setslot 5462 migrating $R0_nodeid
-        R 0 cluster setslot 5462 importing $R1_nodeid
+        R 0 cluster setslot 5462 importing $R1_nodeid timeout 0
         assert_equal [get_open_slots 0] "\[0->-$R1_nodeid\] \[5462-<-$R1_nodeid\]"
         assert_equal [get_open_slots 1] "\[0-<-$R0_nodeid\] \[5462->-$R0_nodeid\]"
         wait_for_slot_state 3 "\[0->-$R1_nodeid\] \[5462-<-$R1_nodeid\]"
