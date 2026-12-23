@@ -6,8 +6,8 @@ start_cluster 2 2 {tags {external:skip cluster}} {
         R 0 set FOO BAR PX 10
         set src_id [R 0 CLUSTER MYID]
         set trg_id [R 1 CLUSTER MYID]
-        R 0 CLUSTER SETSLOT $key_slot MIGRATING $trg_id
-        R 1 CLUSTER SETSLOT $key_slot IMPORTING $src_id
+        R 0 CLUSTER SETSLOT $key_slot MIGRATING $trg_id TIMEOUT 0
+        R 1 CLUSTER SETSLOT $key_slot IMPORTING $src_id TIMEOUT 0
         after 11
         assert_error {ASK*} {R 0 GET FOO}
         R 0 ping

@@ -44,8 +44,8 @@ test "slot migration is valid from primary to another primary" {
     array set nodefrom [$cluster masternode_for_slot $slot]
     array set nodeto [$cluster masternode_notfor_slot $slot]
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id)]
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id) timeout 0]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id) timeout 0]
 }
 
 test "slot migration is invalid from primary to replica" {

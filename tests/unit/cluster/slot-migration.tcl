@@ -91,11 +91,13 @@ proc fail_server {server_id peer} {
     wait_for_role $server_id slave
 }
 
-proc migrate_slot {from to slot} {
+# Extra arguments are appended to both SETSLOT commands, e.g. TIMEOUT 0 to wait
+# for the replicas to ack without the default 2 second deadline.
+proc migrate_slot {from to slot args} {
     set from_id [R $from CLUSTER MYID]
     set to_id [R $to CLUSTER MYID]
-    assert_equal {OK} [R $from CLUSTER SETSLOT $slot MIGRATING $to_id]
-    assert_equal {OK} [R $to CLUSTER SETSLOT $slot IMPORTING $from_id]
+    assert_equal {OK} [R $from CLUSTER SETSLOT $slot MIGRATING $to_id {*}$args]
+    assert_equal {OK} [R $to CLUSTER SETSLOT $slot IMPORTING $from_id {*}$args]
 }
 
 # Returns 1 when no node in the cluster flags $node_id as pfail or fail.
@@ -158,8 +160,8 @@ start_cluster 3 3 {tags {external:skip cluster} overrides {cluster-allow-replica
         assert_not_equal [get_open_slots 3] "\[609->-$R1_id\]"
         assert_not_equal [get_open_slots 4] "\[609-<-$R0_id\]"
         # Kick off the migration of slot 609 from R0 to R1
-        assert_equal {OK} [R 0 CLUSTER SETSLOT 609 MIGRATING $R1_id]
-        assert_equal {OK} [R 1 CLUSTER SETSLOT 609 IMPORTING $R0_id]
+        assert_equal {OK} [R 0 CLUSTER SETSLOT 609 MIGRATING $R1_id TIMEOUT 0]
+        assert_equal {OK} [R 1 CLUSTER SETSLOT 609 IMPORTING $R0_id TIMEOUT 0]
         # Validate that R0 is migrating slot 609 to R1
         assert_equal [get_open_slots 0] "\[609->-$R1_id\]"
         # Validate that R1 is importing slot 609 from R0 
@@ -340,8 +342,8 @@ start_cluster 3 5 {tags {external:skip cluster} overrides {cluster-allow-replica
         assert_not_equal [get_open_slots 3] "\[609->-$R6_id\]"
         assert_not_equal [get_open_slots 7] "\[609-<-$R0_id\]"
         # Kick off the migration of slot 609 from R0 to R6
-        assert_equal {OK} [R 0 CLUSTER SETSLOT 609 MIGRATING $R6_id]
-        assert_equal {OK} [R 6 CLUSTER SETSLOT 609 IMPORTING $R0_id]
+        assert_equal {OK} [R 0 CLUSTER SETSLOT 609 MIGRATING $R6_id TIMEOUT 0]
+        assert_equal {OK} [R 6 CLUSTER SETSLOT 609 IMPORTING $R0_id TIMEOUT 0]
         # Validate that R0 is migrating slot 609 to R6
         assert_equal [get_open_slots 0] "\[609->-$R6_id\]"
         # Validate that R6 is importing slot 609 from R0 
@@ -401,9 +403,9 @@ start_cluster 3 3 {tags {external:skip cluster} overrides {cluster-allow-replica
     set R5_id [R 5 CLUSTER MYID]
 
     test "Multiple slot migration states are replicated" {
-        migrate_slot 0 1 13
-        migrate_slot 0 1 7
-        migrate_slot 0 1 17
+        migrate_slot 0 1 13 TIMEOUT 0
+        migrate_slot 0 1 7 TIMEOUT 0
+        migrate_slot 0 1 17 TIMEOUT 0
         # Validate final states
         wait_for_slot_state 0 "\[7->-$R1_id\] \[13->-$R1_id\] \[17->-$R1_id\]"
         wait_for_slot_state 1 "\[7-<-$R0_id\] \[13-<-$R0_id\] \[17-<-$R0_id\]"
@@ -424,13 +426,13 @@ start_cluster 3 3 {tags {external:skip cluster} overrides {cluster-allow-replica
     }
 
     test "Slot finalization succeeds on both primary and replicas" {
-        assert_equal {OK} [R 1 CLUSTER SETSLOT 7 NODE $R1_id]
+        assert_equal {OK} [R 1 CLUSTER SETSLOT 7 NODE $R1_id TIMEOUT 0]
         wait_for_slot_state 1 "\[13-<-$R0_id\] \[17-<-$R0_id\]"
         wait_for_slot_state 4 "\[13-<-$R0_id\] \[17-<-$R0_id\]"
-        assert_equal {OK} [R 1 CLUSTER SETSLOT 13 NODE $R1_id]
+        assert_equal {OK} [R 1 CLUSTER SETSLOT 13 NODE $R1_id TIMEOUT 0]
         wait_for_slot_state 1 "\[17-<-$R0_id\]"
         wait_for_slot_state 4 "\[17-<-$R0_id\]"
-        assert_equal {OK} [R 1 CLUSTER SETSLOT 17 NODE $R1_id]
+        assert_equal {OK} [R 1 CLUSTER SETSLOT 17 NODE $R1_id TIMEOUT 0]
         wait_for_slot_state 1 ""
         wait_for_slot_state 4 ""
     }
@@ -444,12 +446,12 @@ start_cluster 3 3 {tags {external:skip cluster} overrides {cluster-allow-replica
     set R1_id [R 1 CLUSTER MYID]
 
     test "Slot is auto-claimed by target after source relinquishes ownership" {
-        migrate_slot 0 1 609
+        migrate_slot 0 1 609 TIMEOUT 0
         #Validate that R1 doesn't own slot 609
         catch {[R 1 get aga]} e
         assert_equal {MOVED} [lindex [split $e] 0]
         #Finalize the slot on the source first
-        assert_equal {OK} [R 0 CLUSTER SETSLOT 609 NODE $R1_id]
+        assert_equal {OK} [R 0 CLUSTER SETSLOT 609 NODE $R1_id TIMEOUT 0]
         after $node_timeout
         #R1 should claim slot 609 since it is still importing slot 609
         #from R0 but R0 no longer owns this slot
@@ -487,7 +489,7 @@ start_cluster 3 3 {tags {external:skip cluster} overrides {cluster-allow-replica
         R 0 CLUSTER SETSLOT 609 MIGRATING $R1_id
         assert_equal {OK} [R 0 EXEC]
         wait_for_slot_state 3 "\[609->-$R1_id\]"
-        R 0 CLUSTER SETSLOT 609 STABLE
+        R 0 CLUSTER SETSLOT 609 STABLE TIMEOUT 0
     }
 }
 
@@ -556,7 +558,9 @@ start_cluster 3 6 {tags {external:skip cluster} overrides {cluster-node-timeout 
             fail "The replica in primary 1 is still connecting"
         }
 
-        # Check slot migration is ok when the replicas are down.
+        # Check slot migration is ok when the replicas are down. The default
+        # timeout stays here: it is what fails the test, with NOREPLICAS, if
+        # SETSLOT waits for a replica that is down.
         migrate_slot 0 1 0
         migrate_slot 0 2 1
         assert_equal {OK} [R 0 CLUSTER SETSLOT 0 NODE [R 1 CLUSTER MYID]]
@@ -588,8 +592,8 @@ start_cluster 3 3 {tags {external:skip cluster} } {
         
         R $primary_id_src select 0
         
-        R $primary_id_target cluster setslot $slot0 importing $primary_id_src_nodeid
-        R $primary_id_src cluster setslot $slot0 migrating $primary_id_target_nodeid
+        R $primary_id_target cluster setslot $slot0 importing $primary_id_src_nodeid timeout 0
+        R $primary_id_src cluster setslot $slot0 migrating $primary_id_target_nodeid timeout 0
 
         # Ensure correct database is selected before running MULTI/EXEC during migration
         R $primary_id_src select 0
@@ -677,8 +681,8 @@ start_cluster 3 3 {tags {external:skip cluster} } {
     
         set slot [R $primary_id_src cluster keyslot "{3560}key1"]
 
-        R $primary_id_target cluster setslot $slot importing $primary_id_src_nodeid
-        R $primary_id_src cluster setslot $slot migrating $primary_id_target_nodeid
+        R $primary_id_target cluster setslot $slot importing $primary_id_src_nodeid timeout 0
+        R $primary_id_src cluster setslot $slot migrating $primary_id_target_nodeid timeout 0
 
         
         set result [catch {assert_error [R $primary_id_src MOVE "{3560}key1" 2]} err]
@@ -705,8 +709,8 @@ start_cluster 3 3 {tags {external:skip cluster} } {
 
         set slot [R $primary_id_src cluster keyslot "{3560}key1"]
 
-        R $primary_id_target cluster setslot $slot importing $primary_id_src_nodeid
-        R $primary_id_src cluster setslot $slot migrating $primary_id_target_nodeid
+        R $primary_id_target cluster setslot $slot importing $primary_id_src_nodeid timeout 0
+        R $primary_id_src cluster setslot $slot migrating $primary_id_target_nodeid timeout 0
 
         # Cross slot should still fail
         set result [catch {assert_error [R $primary_id_src COPY "{3560}key1" "{3561}key1"]} err]
