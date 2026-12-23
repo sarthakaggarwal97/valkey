@@ -1858,7 +1858,13 @@ foreach compression {no lz4} {
         $primary config set repl-diskless-sync-delay 0
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
-        $primary debug populate 20000 key 10
+        # While loading, the replica runs the event loop at most four times per
+        # 1 KB of RDB, and over TLS each run reads a single record of the main
+        # channel. With lz4 each command buffered below can be a record of its
+        # own, so the RDB has to be large enough for the replica to read them
+        # all before the load ends. Under valgrind there are far fewer of
+        # them, and a large RDB loads slowly.
+        $primary debug populate [expr {$::valgrind ? 20000 : 200000}] key 10
         # Each SUNIONSTORE of this set takes a while to apply, so streaming the
         # buffered ones takes long enough to break the link in the middle of it.
         # SUNIONSTORE is idempotent, so the result doesn't depend on where the
@@ -1878,7 +1884,7 @@ foreach compression {no lz4} {
             $replica config set loading-process-events-interval-bytes 1024
             # Hold the RDB load until the test releases it. Events are served
             # every 1 KB of RDB, so the replica keeps reading the main channel.
-            # Hold it long enough (~200s) for slow builds to buffer the commands.
+            # Hold it long enough (200s or more) for slow builds to buffer the commands.
             $replica config set key-load-delay 10000
 
             test "Replica aborts streaming when the primary link breaks mid-stream (repl-compression $compression)" {
