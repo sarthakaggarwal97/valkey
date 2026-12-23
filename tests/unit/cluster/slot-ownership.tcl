@@ -153,3 +153,48 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "Slot claimed again by its owner is not taken with a lower epoch" {
+        set CLUSTER_PACKET_TYPE_PONG 1
+        set owner_id [R 0 CLUSTER MYID]
+        set claimant_id [R 1 CLUSTER MYID]
+
+        # Node 2 only processes the PINGs of the owner. They all travel on one
+        # link, so node 2 sees the claims of the owner in the order it made them.
+        test_defer_fail { R 2 DEBUG DROP-CLUSTER-PACKET-FILTER -1 }
+        R 2 DEBUG DROP-CLUSTER-PACKET-FILTER $CLUSTER_PACKET_TYPE_PONG
+
+        # The owner stops claiming slot 0. Node 2 keeps the slot bound to it and
+        # marks it as not claimed by its owner, a state that no command shows.
+        set loglines [count_log_lines -2]
+        assert_equal {OK} [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $owner_id*"] $loglines 100 100
+
+        # The owner claims the slot again, with a higher epoch than node 1. Node 2
+        # has processed the new claim once it knows the new epoch.
+        assert_equal {OK} [R 0 CLUSTER ADDSLOTS 0]
+        assert_match "BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set owner_epoch [CI 0 cluster_my_epoch]
+        assert_morethan $owner_epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $owner_id] config_epoch] == $owner_epoch
+        } else {
+            fail "Node 2 did not learn the new epoch of the owner"
+        }
+
+        # Node 1 claims the slot with its lower epoch. The owner is paused, so
+        # that what node 2 makes of the claim is not corrected before the check.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal {OK} [R 1 CLUSTER SETSLOT 0 NODE $claimant_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $claimant_id*"] $loglines 100 100
+        assert_equal $owner_id [lindex [R 2 CLUSTER SLOTS] 0 2 2]
+
+        # Node 1 gives up on the slot once the owner is back.
+        resume_process [srv 0 pid]
+        R 2 DEBUG DROP-CLUSTER-PACKET-FILTER -1
+        wait_for_cluster_propagation
+        assert_equal $owner_id [lindex [R 1 CLUSTER SLOTS] 0 2 2]
+    }
+}

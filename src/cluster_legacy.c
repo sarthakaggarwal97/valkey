@@ -4927,6 +4927,13 @@ int clusterProcessPacket(clusterLink *link) {
                     }
                 }
             }
+        } else if (sender && sender_claims_to_be_primary) {
+            /* The sender claims every slot we have bound to it, including any it
+             * stopped claiming for a while. Such a slot must not stay marked as
+             * unclaimed, or a node with a lower config epoch could take it. */
+            for (unsigned int i = 0; i < sizeof(sender->slots); i++) {
+                server.cluster->owner_not_claiming_slot[i] &= ~sender->slots[i];
+            }
         }
 
         /* If our config epoch collides with the sender's try to fix
