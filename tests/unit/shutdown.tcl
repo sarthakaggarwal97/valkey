@@ -75,6 +75,10 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The temp file is removed before the exit, so wait for the exit too:
+        # kill_server must not signal the server during its exit-time leak check.
+        wait_for_process_exit $pid
     }
 }
 
