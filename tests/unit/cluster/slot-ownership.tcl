@@ -40,7 +40,7 @@ start_cluster 2 2 {tags {external:skip cluster}} {
 
         R 1 cluster bumpepoch
         # Move $key_slot to node 1
-        assert_equal [R 1 cluster setslot $key_slot node $nodeid] "OK"
+        assert_equal [cluster_setslot {R 1} $key_slot node $nodeid] "OK"
 
         wait_for_cluster_propagation
 

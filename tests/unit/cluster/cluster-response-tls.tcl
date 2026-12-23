@@ -69,8 +69,8 @@ proc cluster_response_tls {tls_cluster} {
         set slot 10
         array set nodefrom [$cluster masternode_for_slot $slot]
         array set nodeto [$cluster masternode_notfor_slot $slot]
-        $nodeto(link) cluster setslot $slot importing $nodefrom(id)
-        $nodefrom(link) cluster setslot $slot migrating $nodeto(id)
+        cluster_setslot $nodeto(link) $slot importing $nodefrom(id)
+        cluster_setslot $nodefrom(link) $slot migrating $nodeto(id)
 
         # Get a key from that slot
         set key [$nodefrom(link) cluster GETKEYSINSLOT $slot "1"]

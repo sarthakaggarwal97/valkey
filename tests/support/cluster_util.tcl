@@ -481,6 +481,13 @@ proc get_slot_field {slot_output shard_id node_id attrib_id} {
     return [lindex [lindex [lindex $slot_output $shard_id] $node_id] $attrib_id]
 }
 
+# Run CLUSTER SETSLOT through 'client', a command prefix such as {R 0} or a
+# client handle. A primary waits for its replicas to acknowledge the command
+# and replies NOREPLICAS after 2 seconds by default: allow a slow replica more.
+proc cluster_setslot {client args} {
+    {*}$client CLUSTER SETSLOT {*}$args TIMEOUT 60000
+}
+
 proc get_open_slots {srv_idx} {
     set slots [dict get [cluster_get_myself $srv_idx] slots]
     if {[regexp {\[.*} $slots slots]} {
