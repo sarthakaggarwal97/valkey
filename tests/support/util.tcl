@@ -818,6 +818,22 @@ proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
     }
 }
 
+# End the server at once, as kill -9 does. Valgrind writes no leak summary for
+# a process that gets SIGKILL, so under it the server panics and _exit()s. The
+# crash log is off: its stack traces signal bio threads out of aof-flush-sleep.
+proc crash_server {level} {
+    set pid [srv $level pid]
+    if {$::valgrind} {
+        set client [srv $level client]
+        $client config set crash-log-enabled no
+        $client config set use-exit-on-panic yes
+        catch {$client debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid
+}
+
 # Return true if the specified process is paused by pause_process.
 proc process_is_paused pid {
     return [string match {*T*} [lindex [exec ps j $pid] 16]]
