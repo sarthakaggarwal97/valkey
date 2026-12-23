@@ -818,6 +818,23 @@ proc wait_for_process_exit {pid {maxtries 100} {delay 100}} {
     }
 }
 
+# Kill the server at the given level like a crash, so that it writes nothing at
+# exit. SIGKILL leaves no valgrind leak summary for kill_server to check, so
+# under valgrind a second SIGINT, sent with the cron paused, exits instead.
+proc crash_server {{level 0}} {
+    set pid [srv $level pid]
+    if {!$::valgrind} {
+        catch {exec kill -9 $pid}
+        return
+    }
+    r $level debug pause-cron 1
+    set loglines [count_log_lines $level]
+    exec kill -SIGINT $pid
+    # Only the log shows that the first SIGINT was handled.
+    wait_for_log_messages $level {"*Received SIGINT scheduling shutdown*"} $loglines 100 50
+    exec kill -SIGINT $pid
+}
+
 # Return true if the specified process is paused by pause_process.
 proc process_is_paused pid {
     return [string match {*T*} [lindex [exec ps j $pid] 16]]
