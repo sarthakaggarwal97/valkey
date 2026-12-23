@@ -1689,6 +1689,14 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             wait_for_cluster_propagation
             assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
 
+            # The target drops cluster packets from the time the export is in
+            # failover-granted, so it has to know the epoch of node 0 by now.
+            wait_for_condition 100 100 {
+                [CI 2 cluster_current_epoch] >= [CI 0 cluster_current_epoch]
+            } else {
+                fail "Node 2 is at epoch [CI 2 cluster_current_epoch], node 0 is at epoch [CI 0 cluster_current_epoch]"
+            }
+
             # Use debug command to prevent failover
             test_defer_fail { set_debug_prevent_failover 0 }
             test_defer_fail {
@@ -1704,30 +1712,42 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             set jobname [get_job_name 0 0]
             wait_for_migration_field 0 $jobname state failover-granted
 
+            # Only node 0 processes cluster packets while node 1 claims the
+            # slot. Node 1 would give the slot back on a PONG that answers a
+            # PING it sent before the claim, and node 0 would never see the
+            # claim. Another node treats the slot as unclaimed if a ping node 0
+            # built before it owned the slot arrived after the ping that
+            # claims it, and would accept the claim of node 1 whatever its
+            # epoch: on the target that fails the import.
+            for {set i 1} {$i < [llength $::servers]} {incr i} {
+                assert_match "OK" [R $i DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
+                assert_match "OK" [R $i DEBUG DROP-CLUSTER-PACKET-FILTER -2]
+            }
+
             # Node 1 is not the target and claims the slot with a lower epoch.
-            # Node 0 rejects the claim and node 1 gives up on the slot.
+            # Node 0 rejects the claim, and node 1 gives up on the slot once it
+            # processes the packets of node 0 again.
             set loglines [count_log_lines 0]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1]
             wait_for_condition 100 100 {
                 ![is_slot_migrated 1 0]
             } else {
                 fail "Node 1 still claims slot 0"
             }
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -2]
             assert_equal 1 [is_slot_migrated 0 0]
             assert_match "1" [R 0 CLUSTER COUNTKEYSINSLOT 0]
             assert_match "failover-granted" [dict get [get_migration_by_name 0 $jobname] state]
 
             # Give the source a higher epoch that only the source knows about.
             # The target will bump its epoch once when it takes over the slot.
-            # The other nodes must not learn the source's new epoch while they
-            # still see it as the owner of the slot, or they would answer the
-            # target's claim with an UPDATE that hands the slot back.
+            # The other nodes keep dropping cluster packets: they must not
+            # learn the source's new epoch while they still see it as the
+            # owner of the slot, or they would answer the target's claim with
+            # an UPDATE that hands the slot back.
             wait_for_migration_field 2 $jobname state failover-granted
-            for {set i 1} {$i < [llength $::servers]} {incr i} {
-                assert_match "OK" [R $i DEBUG CLOSE-CLUSTER-LINK-ON-PACKET-DROP 1]
-                assert_match "OK" [R $i DEBUG DROP-CLUSTER-PACKET-FILTER -2]
-            }
             set target_epoch [CI 2 cluster_current_epoch]
             R 1 CLUSTER BUMPEPOCH
             wait_for_condition 100 100 {
