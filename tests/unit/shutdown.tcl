@@ -75,6 +75,7 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+        wait_for_process_exit $pid
     }
 }
 

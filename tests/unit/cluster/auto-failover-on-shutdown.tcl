@@ -61,6 +61,7 @@ proc test_auto_failover {how shutdown_timeout} {
         verify_log_message -6 "*Forced failover primary request accepted*" 0
 
         resume_process $replica1_pid
+        wait_for_process_exit [srv 0 pid]
     }
 
     test "Unable to find a replica to perform an auto failover - $how" {
@@ -78,6 +79,7 @@ proc test_auto_failover {how shutdown_timeout} {
         wait_for_log_messages -6 {"*Unable to find a replica to perform the auto failover on shutdown*"} 0 1000 10
 
         resume_process $replica1_pid
+        wait_for_process_exit [srv -6 pid]
     }
 }
 
@@ -157,6 +159,7 @@ proc test_shutdown_respects_nofailover {how {all_nofailover 0}} {
         }
         assert_equal "slave" [s -6 role]
         assert_equal 0 [count_log_message -6 "*Forced failover primary request accepted*"]
+        wait_for_process_exit [srv 0 pid]
     }
 }
 

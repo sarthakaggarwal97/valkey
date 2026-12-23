@@ -1315,6 +1315,15 @@ start_server {tags {"repl external:skip"} overrides {save ""}} {
                         assert {$digest ne 0000000000000000000000000000000000000000}
                         assert {$digest eq $digest0}
                     }
+
+                    # The signalled replicas have to be gone before their blocks
+                    # end, so that kill_server does not signal them again.
+                    if {$all_drop == "all" || $all_drop == "fast"} {
+                        wait_for_process_exit [srv 0 pid]
+                    }
+                    if {$all_drop == "all" || $all_drop == "slow"} {
+                        wait_for_process_exit [srv -1 pid]
+                    }
                 }
             }
         }
@@ -1379,6 +1388,10 @@ start_server {tags {"repl external:skip"} overrides {save "" rdbcompression lz4 
                 set digest0 [$survivor debug digest]
                 assert {$digest ne 0000000000000000000000000000000000000000}
                 assert {$digest eq $digest0}
+
+                # The signalled replica has to be gone before its block ends,
+                # so that kill_server does not signal it again.
+                wait_for_process_exit [srv 0 pid]
             }
         }
     }
