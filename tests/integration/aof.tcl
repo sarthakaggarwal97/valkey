@@ -106,6 +106,9 @@ tags {"aof external:skip logreqres:skip"} {
     start_server_aof_ex [list dir $server_path aof-load-truncated yes] [list wait_ready false] {
         test "Bad format: Server should have logged an error" {
             wait_for_log_messages 0 {"*Bad file format reading the append only file*"} 0 10 1000
+            # The server exits after logging the error. Wait for that, so that
+            # kill_server does not signal it while it runs its exit-time leak check.
+            wait_for_process_exit [srv pid]
         }
     }
 
@@ -119,6 +122,7 @@ tags {"aof external:skip logreqres:skip"} {
     start_server_aof_ex [list dir $server_path aof-load-truncated no] [list wait_ready false] {
         test "Unfinished MULTI: Server should have logged an error" {
             wait_for_log_messages 0 {"*Unexpected end of file reading the append only file*"} 0 10 1000
+            wait_for_process_exit [srv pid]
         }
     }
 
@@ -131,6 +135,7 @@ tags {"aof external:skip logreqres:skip"} {
     start_server_aof_ex [list dir $server_path aof-load-truncated no] [list wait_ready false] {
         test "Short read: Server should have logged an error" {
             wait_for_log_messages 0 {"*Unexpected end of file reading the append only file*"} 0 10 1000
+            wait_for_process_exit [srv pid]
         }
     }
 
@@ -182,6 +187,7 @@ tags {"aof external:skip logreqres:skip"} {
     start_server_aof_ex [list dir $server_path aof-load-truncated no] [list wait_ready false] {
         test "Torn annotation: Server should have logged an error" {
             wait_for_log_messages 0 {"*Unexpected end of file reading the append only file*"} 0 10 1000
+            wait_for_process_exit [srv pid]
         }
     }
 
@@ -384,6 +390,7 @@ tags {"aof external:skip logreqres:skip"} {
     start_server_aof_ex [list dir $server_path aof-load-truncated yes] [list wait_ready false] {
         test "Unknown command: Server should have logged an error" {
             wait_for_log_messages 0 {"*unknown command 'bla'*"} 0 10 1000
+            wait_for_process_exit [srv pid]
         }
     }
 
