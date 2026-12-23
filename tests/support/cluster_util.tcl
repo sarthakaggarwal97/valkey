@@ -481,6 +481,18 @@ proc get_slot_field {slot_output shard_id node_id attrib_id} {
     return [lindex [lindex [lindex $slot_output $shard_id] $node_id] $attrib_id]
 }
 
+# Returns the id of the node that the instance 'srv_idx' has 'slot' bound to,
+# or an empty string if the slot is unassigned there.
+proc cluster_slot_owner {srv_idx slot} {
+    foreach range [R $srv_idx cluster slots] {
+        lassign $range start end primary
+        if {$slot >= $start && $slot <= $end} {
+            return [lindex $primary 2]
+        }
+    }
+    return ""
+}
+
 proc get_open_slots {srv_idx} {
     set slots [dict get [cluster_get_myself $srv_idx] slots]
     if {[regexp {\[.*} $slots slots]} {

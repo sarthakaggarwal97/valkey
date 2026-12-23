@@ -153,3 +153,50 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot claimed again by its owner is not given to a node with a lower epoch" {
+        set owner_id [R 0 CLUSTER MYID]
+        set other_id [R 1 CLUSTER MYID]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and flags it as no longer claimed. No command shows that flag, so
+        # wait for node 2 to log that the claims of node 0 changed.
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $owner_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again. Node 2 drops its links to node 0, so
+        # that a packet from before the claim cannot arrive late on one of
+        # them, and then learns the new epoch from a packet with the claim.
+        assert_equal OK [R 0 CLUSTER ADDSLOTS 0]
+        assert_equal OK [R 2 DEBUG CLUSTERLINK KILL ALL $owner_id]
+        assert_match "BUMPED *" [R 0 CLUSTER BUMPEPOCH]
+        set owner_epoch [CI 0 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $owner_id] config_epoch] == $owner_epoch
+        } else {
+            fail "Node 2 did not learn epoch $owner_epoch of node 0"
+        }
+        assert_morethan $owner_epoch [CI 1 cluster_my_epoch]
+
+        # Node 1 claims the slot with its lower epoch while node 0 is paused
+        # and cannot repeat its own claim. Node 2 must keep the slot bound to
+        # node 0 and answer node 1 with an UPDATE.
+        pause_process [srv 0 pid]
+        set updates_sent [CI 2 cluster_stats_messages_update_sent]
+        assert_equal OK [R 1 CLUSTER SETSLOT 0 NODE $other_id]
+        wait_for_condition 100 100 {
+            [cluster_slot_owner 2 0] ne $owner_id ||
+            [CI 2 cluster_stats_messages_update_sent] ne $updates_sent
+        } else {
+            fail "Node 2 did not process the claim of node 1 for slot 0"
+        }
+        assert_equal [cluster_slot_owner 2 0] $owner_id
+
+        # Node 1 gives the slot back once it hears from node 0 again.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+        wait_for_cluster_state ok
+    }
+}
