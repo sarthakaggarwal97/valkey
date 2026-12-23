@@ -1847,6 +1847,19 @@ start_server {tags {"dual-channel-replication external:skip"}} {
     }
 }
 
+# Whether the replica has buffered all the primary replicated after 'offset',
+# its offset when the dual channel sync started. With repl-compression the
+# buffer holds the compressed bytes the primary reports as sent.
+proc replica_buffered_repl_stream {primary replica offset} {
+    set info [$primary info replication]
+    set bytes [expr {[getInfoProperty $info master_repl_offset] - $offset}]
+    if {[regexp {repl_compressed_bytes=(\d+),repl_uncompressed_bytes=(\d+)} $info -> compressed uncompressed]} {
+        if {$uncompressed < $bytes} {return 0}
+        set bytes $compressed
+    }
+    return [expr {[status $replica replicas_repl_buffer_size] >= $bytes}]
+}
+
 foreach compression {no lz4} {
     start_server {tags {"dual-channel-replication external:skip"}} {
         set primary [srv 0 client]
@@ -1858,7 +1871,10 @@ foreach compression {no lz4} {
         $primary config set repl-diskless-sync-delay 0
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
-        $primary debug populate 20000 key 10
+        # Each key takes 1 KB of the RDB, so a replica that loads it serves
+        # events, and reads the main channel, once per key.
+        $primary config set rdbcompression no
+        $primary debug populate 20000 key 1000
         # Each SUNIONSTORE of this set takes a while to apply, so streaming the
         # buffered ones takes long enough to break the link in the middle of it.
         # SUNIONSTORE is idempotent, so the result doesn't depend on where the
@@ -1883,6 +1899,7 @@ foreach compression {no lz4} {
 
             test "Replica aborts streaming when the primary link breaks mid-stream (repl-compression $compression)" {
                 set loglines [count_log_lines 0]
+                set repl_offset [s -1 master_repl_offset]
                 $replica replicaof $primary_host $primary_port
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
@@ -1896,8 +1913,20 @@ foreach compression {no lz4} {
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
                 for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                # The replica counts a buffer block of ~20 KB when it allocates
+                # it. A last write that takes more than a block on the link,
+                # also when compressed, makes the wait below cover every union.
+                $rd set tail [randstring 40000 40000 alpha]
+                for {set i 0} {$i <= $n} {incr i} {$rd read}
                 $rd close
+                # The replies only show that the primary executed the commands.
+                wait_for_condition 1000 50 {
+                    [replica_buffered_repl_stream $primary $replica $repl_offset]
+                } else {
+                    set primary_info [$primary info replication]
+                    set stream [expr {[getInfoProperty $primary_info master_repl_offset] - $repl_offset}]
+                    fail "Replica buffered [s 0 replicas_repl_buffer_size] bytes of a stream of $stream: [regexp -all -inline {slave\d+:[^\r]*} $primary_info]"
+                }
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
 
