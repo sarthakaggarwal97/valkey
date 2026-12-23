@@ -4288,6 +4288,19 @@ static inline int clusterExtractSlotFromWord(uint64_t *slot_word, size_t slot_wo
     return slot;
 }
 
+/* Returns true if 'slots' claims a slot flagged in owner_not_claiming_slot.
+ * Such a claim must reach clusterUpdateSlotsConfigWith() to clear the flag,
+ * or the slot stays unclaimed and any node can take it whatever its epoch. */
+static bool clusterClaimsOwnerNotClaimingSlot(const unsigned char *slots) {
+    for (size_t w = 0; w < CLUSTER_SLOT_WORDS; w++) {
+        uint64_t claimed, not_claimed;
+        memcpy(&claimed, slots + SLOT_WORD_OFFSET(w), sizeof(claimed));
+        memcpy(&not_claimed, server.cluster->owner_not_claiming_slot + SLOT_WORD_OFFSET(w), sizeof(not_claimed));
+        if (claimed & not_claimed) return true;
+    }
+    return false;
+}
+
 /* Returns 1 if `target` is on the replicaof chain starting at `node`. Making
  * `target` the replica of `node` would then close a cycle in our view. The
  * walk is bounded by the node count because the chain may already contain a
@@ -4865,11 +4878,13 @@ int clusterProcessPacket(clusterLink *link) {
 
         /* Many checks are only needed if the set of served slots this
          * instance claims is different compared to the set of slots we have
-         * for it or if there was a failover in the sender's shard. Check
+         * for it, if there was a failover in the sender's shard, or if it
+         * claims a slot we marked as not claimed by its owner. Check
          * this ASAP to avoid other computational expensive checks later.*/
 
         if (sender && sender_claims_to_be_primary &&
-            (sender_last_reported_as_replica || memcmp(sender->slots, msg->myslots, sizeof(msg->myslots)))) {
+            (sender_last_reported_as_replica || memcmp(sender->slots, msg->myslots, sizeof(msg->myslots)) ||
+             clusterClaimsOwnerNotClaimingSlot(msg->myslots))) {
             /* Make sure CLUSTER_NODE_PRIMARY has already been set by now on sender */
             serverAssert(nodeIsPrimary(sender));
 

@@ -1751,7 +1751,16 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
             wait_for_migration 2 0
             assert_match "1" [R 2 CLUSTER COUNTKEYSINSLOT 0]
 
-            # Cleanup for the next test
+            # Cleanup for the next test. Node 2 took node 1's epoch, so one of
+            # them moves to a new one. Node 0 must know node 2's last epoch to
+            # claim the slot with a higher one, or an UPDATE can take it back.
+            wait_for_condition 100 100 {
+                [CI 2 cluster_my_epoch] != [CI 1 cluster_my_epoch] &&
+                [CI 2 cluster_my_epoch] != [CI 0 cluster_my_epoch] &&
+                [dict get [cluster_get_node_by_id 0 $node2_id] config_epoch] == [CI 2 cluster_my_epoch]
+            } else {
+                fail "Epochs did not settle: node 0 has [CI 0 cluster_my_epoch], node 1 has [CI 1 cluster_my_epoch], node 2 has [CI 2 cluster_my_epoch] and node 0 sees [dict get [cluster_get_node_by_id 0 $node2_id] config_epoch] for node 2"
+            }
             assert_match "OK" [R 2 FLUSHDB SYNC]
             assert_match "OK" [R 2 CLUSTER MIGRATESLOTS SLOTSRANGE 0 0 NODE $node0_id]
             wait_for_migration 0 0
