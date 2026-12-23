@@ -1886,17 +1886,23 @@ foreach compression {no lz4} {
                 $replica replicaof $primary_host $primary_port
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
-                # Buffer slow commands on the replica while it is still loading.
-                # Streaming them takes ~3 s natively (~5 s under valgrind), long
-                # enough for the kill below to land mid-stream. The long name of
-                # a missing key adds easily compressed bytes to each. With lz4 a
+                # Buffer slow commands on the replica while it is still loading,
+                # so that the kill below lands mid-stream. The long name of a
+                # missing key adds easily compressed bytes to each. With lz4 a
                 # link check runs once per 1 MB decoded, so under valgrind, where
                 # each union is slow, a longer name keeps that to ~16 commands.
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                # The replica notices the kill on its second keepalive write after
+                # it, one per second. Sleeps over 1 MB apart, so each in its own
+                # link check, keep it streaming that long however fast it is.
+                set sleep_at [list [expr {$n / 6}] [expr {$n / 3}] [expr {$n / 2}]]
+                for {set i 0} {$i < $n} {incr i} {
+                    if {$i in $sleep_at} {$rd debug replicate debug sleep 1}
+                    $rd sunionstore dst bigset $pad
+                }
+                for {set i 0} {$i < $n + [llength $sleep_at]} {incr i} {$rd read}
                 $rd close
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
