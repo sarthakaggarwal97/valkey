@@ -9,6 +9,10 @@ proc start_server_and_kill_it {overrides code} {
     set ::slot_import_short_name_asan 0
     set srv [start_server [list overrides $overrides keep_persistence true]]
     uplevel 1 $code
+    # kill_server must not signal a server that is already exiting. One that is
+    # still alive is left to kill_server: a failure outside a test would abort
+    # the run.
+    catch {wait_for_process_exit [dict get $srv pid]}
     # Server may already be dead after a failed RDB load; skip leak checks.
     dict set srv skipleaks 1
     # Pre-fix ASan OOB is already reported by the test assertion; clear stderr

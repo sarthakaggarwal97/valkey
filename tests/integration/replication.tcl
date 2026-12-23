@@ -1170,12 +1170,15 @@ start_server {tags {"repl external:skip"} overrides {save ""}} {
                     }
 
                     # disconnect replicas depending on the current test
+                    set killed_pids {}
                     if {$all_drop == "all" || $all_drop == "fast"} {
                         exec kill [srv 0 pid]
+                        lappend killed_pids [srv 0 pid]
                         set replicas_alive [lreplace $replicas_alive 1 1]
                     }
                     if {$all_drop == "all" || $all_drop == "slow"} {
                         exec kill [srv -1 pid]
+                        lappend killed_pids [srv -1 pid]
                         set replicas_alive [lreplace $replicas_alive 0 0]
                     }
                     if {$all_drop == "timeout"} {
@@ -1315,6 +1318,13 @@ start_server {tags {"repl external:skip"} overrides {save ""}} {
                         assert {$digest ne 0000000000000000000000000000000000000000}
                         assert {$digest eq $digest0}
                     }
+
+                    # Wait for the killed replicas to exit, so that kill_server
+                    # does not signal them again while they run their exit-time
+                    # leak check.
+                    foreach killed_pid $killed_pids {
+                        wait_for_process_exit $killed_pid
+                    }
                 }
             }
         }
@@ -1379,6 +1389,10 @@ start_server {tags {"repl external:skip"} overrides {save "" rdbcompression lz4 
                 set digest0 [$survivor debug digest]
                 assert {$digest ne 0000000000000000000000000000000000000000}
                 assert {$digest eq $digest0}
+
+                # Wait for the killed replica to exit, so that kill_server does
+                # not signal it again while it runs its exit-time leak check.
+                wait_for_process_exit [srv 0 pid]
             }
         }
     }

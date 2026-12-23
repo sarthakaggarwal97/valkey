@@ -95,6 +95,10 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {shutdown-timeout 100 
         resume_process [srv -3 pid]
         wait_for_log_messages 0 {"*Valkey is now ready to exit, bye bye*"} 0 1000 10
 
+        # Wait for the primary to exit, so that kill_server does not signal it
+        # again while it runs its exit-time leak check.
+        wait_for_process_exit [srv 0 pid]
+
         # Make sure that the replica will become the new primary and does not own the key.
         # With cluster-node-timeout 10000 a failed election is retried only after 40 s,
         # so leave room for one retry.
