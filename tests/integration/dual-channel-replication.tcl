@@ -1858,6 +1858,9 @@ foreach compression {no lz4} {
         $primary config set repl-diskless-sync-delay 0
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
+        # Keep the whole stream in the backlog, so the replica can resync partially
+        # wherever it aborts. A full sync would log a successful stream of its own.
+        $primary config set repl-backlog-size 20mb
         $primary debug populate 20000 key 10
         # Each SUNIONSTORE of this set takes a while to apply, so streaming the
         # buffered ones takes long enough to break the link in the middle of it.
@@ -1909,6 +1912,23 @@ foreach compression {no lz4} {
                 assert_equal 0 [s 0 loading]
                 assert_morethan [$primary client kill type replica] 0
 
+                # The replica writes a keepalive once per clock second, and only
+                # the second one to a closed link fails. Hold it until the next
+                # second before each link check, so each one follows a new keepalive.
+                set replica_pid [srv 0 pid]
+                for {set i 0} {$i < 5 && [count_log_message 0 "Primary connection lost while streaming"] == 0} {incr i} {
+                    pause_process $replica_pid
+                    set sec [clock seconds]
+                    wait_for_condition 200 10 {
+                        [clock seconds] > $sec
+                    } else {
+                        fail "The clock didn't move past second $sec"
+                    }
+                    resume_process $replica_pid
+                    # While streaming, it replies after a keepalive write, right
+                    # before a link check.
+                    assert_equal slave [s 0 role]
+                }
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
 
