@@ -157,6 +157,10 @@ proc test_shutdown_respects_nofailover {how {all_nofailover 0}} {
         }
         assert_equal "slave" [s -6 role]
         assert_equal 0 [count_log_message -6 "*Forced failover primary request accepted*"]
+
+        # The primary is the first node kill_server reaches. Wait for it to
+        # exit, so that it is not signalled during its exit-time leak check.
+        wait_for_process_exit [srv 0 pid]
     }
 }
 
