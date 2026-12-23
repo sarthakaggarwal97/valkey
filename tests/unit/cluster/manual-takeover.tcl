@@ -1,5 +1,42 @@
 # Manual takeover test
 
+# Return 1 if all the nodes agree on the config epoch of every node and no two
+# nodes have the same one.
+proc cluster_config_epochs_unique {} {
+    for {set j 0} {$j < [llength $::servers]} {incr j} {
+        set epochs {}
+        foreach n [get_cluster_nodes $j] {
+            lappend epochs [list [dict get $n id] [dict get $n config_epoch]]
+        }
+        set epochs [lsort $epochs]
+        if {$j == 0} {
+            set base $epochs
+        } elseif {$epochs ne $base} {
+            return 0
+        }
+    }
+    set unique {}
+    foreach e $base {
+        lappend unique [lindex $e 1]
+    }
+    return [expr {[llength [lsort -unique $unique]] == [llength $unique]}]
+}
+
+# A takeover keeps the config epoch of the replica if it is already the greatest
+# one it knows, and config epoch collisions are only resolved between primaries:
+# let every node get its own config epoch before some of them become replicas.
+proc takeover_replica_allocation {masters replicas} {
+    wait_for_condition 1000 50 {
+        [cluster_config_epochs_unique]
+    } else {
+        for {set j 0} {$j < [llength $::servers]} {incr j} {
+            puts "R $j cluster nodes output: [R $j cluster nodes]"
+        }
+        fail "Config epoch collisions between the nodes were not resolved"
+    }
+    default_replica_allocation $masters $replicas
+}
+
 start_cluster 5 5 {tags {external:skip cluster}} {
 
 test "Cluster is up" {
@@ -79,4 +116,4 @@ test "Instance #0, #1, #2 gets converted into a slaves" {
     }
 }
 
-} ;# start_cluster
+} continuous_slot_allocation takeover_replica_allocation ;# start_cluster
