@@ -75,6 +75,9 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The second SIGINT makes the server exit right after it deletes the file.
+        wait_for_process_exit $pid
     }
 }
 
