@@ -498,3 +498,10 @@ proc wait_for_slot_state {srv_idx pattern} {
         fail "incorrect slot state on R $srv_idx: expected $pattern; got [get_open_slots $srv_idx]"
     }
 }
+
+# CLUSTER SETSLOT for a test that needs the change applied. By default a primary
+# replies NOREPLICAS when its replicas take over 2 seconds to acknowledge, which
+# a replica that saves nodes.conf to a slow disk can.
+proc cluster_setslot {client args} {
+    $client cluster setslot {*}$args timeout 30000
+}
