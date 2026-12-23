@@ -544,18 +544,23 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
         assert_match "OK" [R 2 CLUSTER CANCELSLOTMIGRATIONS]
         wait_for_migration_field 0 $jobname state failed
 
+        # CLUSTER SETSLOT replies once the replica has acknowledged it, which the
+        # replica does after saving its nodes.conf. Allow that the 10 seconds the
+        # other waits here have, not the default 2 seconds.
+        set ack_timeout 10000
+
         # Shouldn't be able to use CLUSTER MIGRATESLOTS when SETSLOT was used on source
-        assert_match "OK" [R 2 CLUSTER SETSLOT 0 IMPORTING $node0_id]
+        assert_match "OK" [R 2 CLUSTER SETSLOT 0 IMPORTING $node0_id TIMEOUT $ack_timeout]
         assert_error "*Slots are being manually imported*" {R 2 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383 NODE $node0_id}
-        assert_match "OK" [R 2 CLUSTER SETSLOT 0 STABLE]
+        assert_match "OK" [R 2 CLUSTER SETSLOT 0 STABLE TIMEOUT $ack_timeout]
 
         # Same for the target
-        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 IMPORTING $node2_id]
+        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 IMPORTING $node2_id TIMEOUT $ack_timeout]
         assert_match "OK" [R 2 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383 NODE $node0_id]
         set jobname [get_job_name 2 16383]
         wait_for_migration_field 2 $jobname state failed
         assert_match {*Slots are being manually imported*} [dict get [get_migration_by_name 2 $jobname] message]
-        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 STABLE]
+        assert_match "OK" [R 0 CLUSTER SETSLOT 16383 STABLE TIMEOUT $ack_timeout]
 
         # Cleanup
         set_debug_prevent_pause 0
