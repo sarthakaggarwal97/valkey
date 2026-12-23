@@ -1895,8 +1895,15 @@ foreach compression {no lz4} {
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                # The replica sees the kill when its second keepalive after it
+                # fails, and sends one a second. Three sleeps, each in its own link
+                # check (1 MB), let the kill land and then two keepalives follow.
+                set chunk [expr {(1 << 20) / [string length $pad] + 1}]
+                for {set i 0} {$i < $n} {incr i} {
+                    if {$i % $chunk == 0 && $i < 3 * $chunk} {$rd debug replicate debug sleep 1}
+                    $rd sunionstore dst bigset $pad
+                }
+                for {set i 0} {$i < $n + 3} {incr i} {$rd read}
                 $rd close
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
