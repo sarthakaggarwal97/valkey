@@ -153,3 +153,45 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "Slot claimed again by its owner is not taken by a node with a lower config epoch" {
+        set node0_id [R 0 cluster myid]
+        set node1_id [R 1 cluster myid]
+        set slot 0
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming the slot. Node 2 keeps the slot bound to node 0
+        # and marks it as not claimed by its owner. No command shows the mark,
+        # so wait for node 2 to log the packet that sets it.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 cluster delslots $slot] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again. Node 2 drops its links with node 0, so
+        # every packet it reads from node 0 after that carries the claim, and
+        # the new config epoch of node 0 shows that it has read one.
+        assert_equal [R 0 cluster addslots $slot] "OK"
+        assert_equal [R 2 debug clusterlink kill all $node0_id] "OK"
+        assert_match "*BUMPED*" [R 0 cluster bumpepoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] eq [CI 0 cluster_my_epoch]
+        } else {
+            fail "Node 2 has config epoch [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] for node 0, node 0 has [CI 0 cluster_my_epoch]"
+        }
+        assert_morethan [CI 0 cluster_my_epoch] [CI 1 cluster_my_epoch]
+
+        # Node 1 claims the slot with its lower config epoch. Node 0 is paused,
+        # so it cannot take the slot back on node 2. Node 2 changes nothing a
+        # command shows when it rejects the claim, so wait for it to log it.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 cluster setslot $slot node $node1_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal $node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 1 gives up the slot once node 0 claims it again.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+    }
+}
