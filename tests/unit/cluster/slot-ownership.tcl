@@ -153,3 +153,45 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A lower epoch cannot take a slot after its owner stopped and resumed claiming it" {
+        set node0_id [R 0 cluster myid]
+        set node1_id [R 1 cluster myid]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and marks it as no longer claimed by its owner.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 cluster delslots 0] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again and bumps its epoch. Once node 2 knows
+        # the new epoch, it has processed a packet in which node 0 claims the
+        # slot.
+        assert_equal [R 0 cluster addslots 0] "OK"
+        set res [R 0 cluster bumpepoch]
+        assert_match {BUMPED *} $res
+        set node0_epoch [lindex $res 1]
+        assert_morethan $node0_epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 did not learn config epoch $node0_epoch of node 0"
+        }
+
+        # Node 1 claims the slot with a lower epoch. Node 0 is paused, so that
+        # it cannot take the slot back and node 2 alone decides on the claim.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 cluster setslot 0 node $node1_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+
+        # Node 2 knows that node 0 owns the slot with a higher epoch, so the
+        # slot stays with node 0.
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+    }
+}
