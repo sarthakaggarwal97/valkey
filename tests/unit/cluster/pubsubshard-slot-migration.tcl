@@ -34,21 +34,21 @@ test "Migrate a slot, verify client receives sunsubscribe on primary serving the
     $subscribeclient ssubscribe $channelname
     $subscribeclient read
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot migrating $nodeto(id)]
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot importing $nodefrom(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot migrating $nodeto(id) timeout $::setslot_timeout]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot importing $nodefrom(id) timeout $::setslot_timeout]
 
     # Verify subscribe is still valid, able to receive messages.
     $nodefrom(link) spublish $channelname hello
     assert_equal {smessage mychannel hello} [$subscribeclient read]
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id) timeout $::setslot_timeout]
    
     set msg [$subscribeclient read]
     assert {"sunsubscribe" eq [lindex $msg 0]}
     assert {$channelname eq [lindex $msg 1]}
     assert {"0" eq [lindex $msg 2]}
 
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id)]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id) timeout $::setslot_timeout]
 
     $subscribeclient close
 }
@@ -71,14 +71,14 @@ test "Client subscribes to multiple channels, migrate a slot, verify client rece
     $subscribeclient ssubscribe $anotherchannelname
     $subscribeclient read
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot migrating $nodeto(id)]
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot importing $nodefrom(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot migrating $nodeto(id) timeout $::setslot_timeout]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot importing $nodefrom(id) timeout $::setslot_timeout]
 
     # Verify subscribe is still valid, able to receive messages.
     $nodefrom(link) spublish $channelname hello
     assert_equal {smessage ch3 hello} [$subscribeclient read]
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id) timeout $::setslot_timeout]
 
     # Verify the client receives sunsubscribe message for the channel(slot) which got migrated.
     set msg [$subscribeclient read]
@@ -86,7 +86,7 @@ test "Client subscribes to multiple channels, migrate a slot, verify client rece
     assert {$channelname eq [lindex $msg 1]}
     assert {"1" eq [lindex $msg 2]}
 
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id)]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id) timeout $::setslot_timeout]
 
     $nodefrom(link) spublish $anotherchannelname hello
 
@@ -117,15 +117,15 @@ test "Migrate a slot, verify client receives sunsubscribe on replica serving the
     $subscribeclient ssubscribe $channelname
     $subscribeclient read
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot migrating $nodeto(id)]
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot importing $nodefrom(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot migrating $nodeto(id) timeout $::setslot_timeout]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot importing $nodefrom(id) timeout $::setslot_timeout]
 
     # Verify subscribe is still valid, able to receive messages.
     $nodefrom(link) spublish $channelname hello
     assert_equal {smessage mychannel1 hello} [$subscribeclient read]
 
-    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id)]
-    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id)]
+    assert_equal {OK} [$nodefrom(link) cluster setslot $slot node $nodeto(id) timeout $::setslot_timeout]
+    assert_equal {OK} [$nodeto(link) cluster setslot $slot node $nodeto(id) timeout $::setslot_timeout]
 
     set msg [$subscribeclient read]
     assert {"sunsubscribe" eq [lindex $msg 0]}

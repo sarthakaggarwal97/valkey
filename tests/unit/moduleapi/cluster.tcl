@@ -242,7 +242,7 @@ start_cluster 2 2 [list config_lines $modules] {
         set repl [attach_to_replication_stream_on_connection -3]
 
         $master1 cluster bumpepoch
-        $master1 cluster setslot 16382 node [$master1 cluster myid]
+        $master1 cluster setslot 16382 node [$master1 cluster myid] timeout $::setslot_timeout
 
         wait_for_cluster_propagation
         wait_for_condition 50 100 {

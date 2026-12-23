@@ -3,6 +3,11 @@
 source tests/support/cli.tcl
 source tests/support/cluster.tcl
 
+# CLUSTER SETSLOT on a primary waits for its replicas to acknowledge it and
+# replies NOREPLICAS after 2 seconds by default. A replica on a slow runner can
+# take longer, so tests that are not about that deadline pass this TIMEOUT.
+set ::setslot_timeout 30000
+
 proc config_set_all_nodes {keyword value} {
     for {set j 0} {$j < [llength $::servers]} {incr j} {
         R $j config set $keyword $value
