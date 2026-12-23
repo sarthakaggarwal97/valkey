@@ -1858,7 +1858,11 @@ foreach compression {no lz4} {
         $primary config set repl-diskless-sync-delay 0
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
-        $primary debug populate 20000 key 10
+        # The replica serves events once per KB of RDB it loads, and reads the
+        # main channel at most four times then. With over 1 KB per key it does
+        # so at every key of a held load, which lets it take in the commands.
+        $primary config set rdbcompression no
+        $primary debug populate 20000 key 1024
         # Each SUNIONSTORE of this set takes a while to apply, so streaming the
         # buffered ones takes long enough to break the link in the middle of it.
         # SUNIONSTORE is idempotent, so the result doesn't depend on where the
@@ -1895,9 +1899,22 @@ foreach compression {no lz4} {
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
+                set offset [s -1 master_repl_offset]
                 for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
                 for {set i 0} {$i < $n} {incr i} {$rd read}
                 $rd close
+
+                # Wait until the replica holds the commands, which it takes in
+                # slower than the primary runs them. Its buffer size is in whole
+                # blocks of wire bytes, so over a block of random bytes follows.
+                $primary set tail [randstring 32768 32768 binary]
+                set wire_bytes [expr {[s -1 master_repl_offset] - $offset}]
+                regexp {repl_compressed_bytes=(\d+)} [$primary info replication] -> wire_bytes
+                wait_for_condition 1000 50 {
+                    [s 0 replicas_repl_buffer_size] >= $wire_bytes
+                } else {
+                    fail "Replica buffered [s 0 replicas_repl_buffer_size] of $wire_bytes bytes of commands"
+                }
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
 
@@ -1908,6 +1925,26 @@ foreach compression {no lz4} {
                 wait_for_log_messages 0 {"*Done loading RDB*"} $loglines 1000 10
                 assert_equal 0 [s 0 loading]
                 assert_morethan [$primary client kill type replica] 0
+
+                # The replica notices the dead link only when a keepalive write
+                # fails. It writes at most one per second, and the first one after
+                # the close can succeed, so keep the stream still between seconds.
+                set replica_pid [srv 0 pid]
+                for {set i 0} {$i < 5} {incr i} {
+                    if {[count_log_message 0 "Primary connection lost while streaming"] > 0} break
+                    pause_process $replica_pid
+                    set second [clock seconds]
+                    wait_for_condition 200 10 {
+                        [clock seconds] > $second
+                    } else {
+                        fail "The clock didn't reach the next second"
+                    }
+                    resume_process $replica_pid
+                    # While streaming, the reply comes from the progress callback,
+                    # after it writes a keepalive if one is due. A round can pass
+                    # without one, so allow more rounds than the two writes need.
+                    $replica info server
+                }
 
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
