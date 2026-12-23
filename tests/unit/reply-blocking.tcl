@@ -3514,9 +3514,10 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
-start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
-    foreach cmd {bgrewriteaof {config set appendonly no}} {
+foreach cmd {bgrewriteaof {config set appendonly no}} {
+    start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
+            set dir [lindex [r config get dir] 1]
             r config set appendonly yes
             waitForBgrewriteaof r
             r flushall
@@ -3558,16 +3559,18 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
                 }
             }
             $w close
-            # Crash, then start again from the files on disk.
+            # Crash, then start a new server on the same directory from the
+            # files on disk.
             catch {exec kill -9 [srv 0 pid]}
             wait_for_condition 100 50 {
                 ![process_is_alive [srv 0 pid]]
             } else {
                 fail "the server did not die"
             }
-            restart_server 0 true false
-            foreach key $acked {
-                assert_equal v [r get $key]
+            start_server [list overrides [list dir $dir appendonly yes appendfsync always] keep_persistence true] {
+                foreach key $acked {
+                    assert_equal v [r get $key]
+                }
             }
         }
     }
@@ -3575,6 +3578,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes}} {
     test "SORT ... STORE over a destination whose deletion is not durable is held, and the destination survives kill -9" {
+        set dir [lindex [r config get dir] 1]
         assert_equal OK [r set sst:dst v]
         # The next offloaded write takes 10s: the DEL is applied but not durable.
         r debug aof-flush-sleep 10000000
@@ -3603,14 +3607,17 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
+        # Crash, then start a new server on the same directory from the files
+        # on disk.
         catch {exec kill -9 [srv 0 pid]}
         wait_for_condition 100 50 {
             ![process_is_alive [srv 0 pid]]
         } else {
             fail "the server did not die"
         }
-        restart_server 0 true false
-        assert_equal 1 [r exists sst:dst]
+        start_server [list overrides [list dir $dir appendonly yes appendfsync always] keep_persistence true] {
+            assert_equal 1 [r exists sst:dst]
+        }
     }
 }
 
