@@ -1858,9 +1858,12 @@ foreach compression {no lz4} {
         $primary config set repl-diskless-sync-delay 0
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
+        # Keep the whole stream, so the replica resyncs partially after it aborts.
+        # A full sync would end by logging the line the test checks is absent.
+        $primary config set repl-backlog-size 20mb
         $primary debug populate 20000 key 10
-        # Each SUNIONSTORE of this set takes a while to apply, so streaming the
-        # buffered ones takes long enough to break the link in the middle of it.
+        # The replica buffers SUNIONSTOREs of this set, each slow to apply, and
+        # still has most of them to stream when it notices the broken link.
         # SUNIONSTORE is idempotent, so the result doesn't depend on where the
         # resync resumes. Valgrind runs each union ~100x slower, so a smaller
         # set keeps both the flood and the gaps between link checks short.
@@ -1886,9 +1889,22 @@ foreach compression {no lz4} {
                 $replica replicaof $primary_host $primary_port
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
+                # The replica notices the drop when a keepalive write fails. It
+                # writes one a second, and the first after the drop succeeds, so
+                # its buffer starts with two sleeps of over a second.
+                $primary debug replicate debug sleep 1.1
+                $primary debug replicate debug log "first sleep done"
+                # A longer name than a buffer block, or with lz4 than the 1 MB
+                # decoded at a time, so a link check runs between the sleeps.
+                set gap [expr {$compression eq "lz4" ? 1100000 : 32000}]
+                $primary sunionstore dst bigset [string repeat x $gap]
+                $primary debug replicate debug sleep 1.1
+                # Incompressible, so the buffer size checked below grows with lz4 too.
+                $primary sunionstore dst bigset [randstring 100000 100000 alpha]
+
                 # Buffer slow commands on the replica while it is still loading.
-                # Streaming them takes ~3 s natively (~5 s under valgrind), long
-                # enough for the kill below to land mid-stream. The long name of
+                # They follow the sleeps in its buffer, so it has yet to apply
+                # them when it aborts, and drops them. The long name of
                 # a missing key adds easily compressed bytes to each. With lz4 a
                 # link check runs once per 1 MB decoded, so under valgrind, where
                 # each union is slow, a longer name keeps that to ~16 commands.
@@ -1898,16 +1914,34 @@ foreach compression {no lz4} {
                 for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
                 for {set i 0} {$i < $n} {incr i} {$rd read}
                 $rd close
+                # The size counts whole blocks of up to 20 KB, so over 44 KB of
+                # the stream is buffered, and both sleeps with it.
+                wait_for_condition 200 100 {
+                    [s 0 replicas_repl_buffer_size] >= 65536
+                } else {
+                    fail "Replica buffer holds only [s 0 replicas_repl_buffer_size] bytes"
+                }
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
 
-                # Release the load, then kill the main channel while the replica
-                # streams its buffer. Kill only after the load is over: losing
-                # the link during a disk-based load is a different path.
+                # Release the load, then stop the replica and kill the main
+                # channel. Kill only after the load is over: losing the link
+                # during a disk-based load is a different path.
                 $replica config set key-load-delay 0
                 wait_for_log_messages 0 {"*Done loading RDB*"} $loglines 1000 10
-                assert_equal 0 [s 0 loading]
+                pause_process [srv 0 pid]
+                # Both sleeps must follow the kill, so the replica has to be
+                # stopped within its first one, 1.1 s from the end of the load.
+                assert_equal 0 [count_log_message 0 "first sleep done"] "Replica was stopped after its first sleep"
                 assert_morethan [$primary client kill type replica] 0
+                wait_for_condition 50 100 {
+                    [s -1 connected_slaves] == 0
+                } else {
+                    fail "Primary still has [s -1 connected_slaves] replicas after the kill"
+                }
+                resume_process [srv 0 pid]
+                # The replica answers only once the sleep is over.
+                assert_equal 0 [s 0 loading]
 
                 wait_for_log_messages 0 {"*Primary connection lost while streaming local replication buffer*"} $loglines 1000 10
                 verify_no_log_message 0 "*Successfully streamed replication data into memory*" $loglines
