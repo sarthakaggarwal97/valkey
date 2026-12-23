@@ -1706,9 +1706,22 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
 
             # Node 1 is not the target and claims the slot with a lower epoch.
             # Node 0 rejects the claim and node 1 gives up on the slot.
+            # Node 1 has to keep the claim until node 0 has seen it. It ignores
+            # an UPDATE about node 0 only once it has node 0's config epoch.
+            wait_for_condition 100 100 {
+                [dict get [cluster_get_node_by_id 1 $node0_id] config_epoch] == [CI 0 cluster_my_epoch]
+            } else {
+                set seen [dict get [cluster_get_node_by_id 1 $node0_id] config_epoch]
+                fail "Node 1 has config epoch $seen for node 0, expected [CI 0 cluster_my_epoch]"
+            }
+            # A PONG (type 1) from node 0 would make node 1 give up the slot
+            # unseen, so node 1 drops them. It answers a PING from node 0 with
+            # the claim before giving up.
             set loglines [count_log_lines 0]
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER 1]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+            assert_match "OK" [R 1 DEBUG DROP-CLUSTER-PACKET-FILTER -1]
             wait_for_condition 100 100 {
                 ![is_slot_migrated 1 0]
             } else {
