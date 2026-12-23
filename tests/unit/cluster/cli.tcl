@@ -5,7 +5,10 @@ source tests/support/cli.tcl
 # cluster creation is complicated with TLS, and the current tests don't really need that coverage
 tags {tls:skip external:skip cluster singledb} {
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+# valkey-cli sends CLUSTER MEET once and a handshake expires after one node
+# timeout, so the servers start with the default node timeout. A test that
+# needs a failure detected quickly shortens it once the cluster is formed.
+set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
     test {Create 1 node cluster} {
         exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
@@ -43,7 +46,7 @@ start_cluster 3 0 {tags {tls:skip external:skip cluster singledb ipv6} overrides
 foreach use_atomic_slot_migration {0 1} {
 
 # start three servers
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000 cluster-databases 16]
+set base_conf [list cluster-enabled yes cluster-databases 16]
 start_multiple_servers 3 [list overrides $base_conf] {
 
     set node1 [srv 0 client]
@@ -172,6 +175,10 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 
     test "Kill a cluster node and wait for fail state (with ASM $use_atomic_slot_migration)" {
+        # Shorten the node timeout so the failure is detected quickly.
+        test_config_set $node1 cluster-node-timeout 1000
+        test_config_set $node2 cluster-node-timeout 1000
+
         # kill node3 in cluster
         pause_process_persistent $node3_pid
 
@@ -377,11 +384,11 @@ foreach ip_or_localhost {127.0.0.1 localhost} {
 
 # Test valkey-cli --cluster create, add-node with cluster-port.
 # Create five nodes, three with custom cluster_port and two with default values.
-start_server [list overrides [list cluster-enabled yes cluster-node-timeout 1 cluster-port [find_available_port $::baseport $::portcount]]] {
-start_server [list overrides [list cluster-enabled yes cluster-node-timeout 1]] {
-start_server [list overrides [list cluster-enabled yes cluster-node-timeout 1 cluster-port [find_available_port $::baseport $::portcount]]] {
-start_server [list overrides [list cluster-enabled yes cluster-node-timeout 1]] {
-start_server [list overrides [list cluster-enabled yes cluster-node-timeout 1 cluster-port [find_available_port $::baseport $::portcount]]] {
+start_server [list overrides [list cluster-enabled yes cluster-port [find_available_port $::baseport $::portcount]]] {
+start_server [list overrides [list cluster-enabled yes]] {
+start_server [list overrides [list cluster-enabled yes cluster-port [find_available_port $::baseport $::portcount]]] {
+start_server [list overrides [list cluster-enabled yes]] {
+start_server [list overrides [list cluster-enabled yes cluster-port [find_available_port $::baseport $::portcount]]] {
 
     # The first three are used to test --cluster create.
     # The last two are used to test --cluster add-node
@@ -458,7 +465,7 @@ start_server [list overrides [list cluster-enabled yes cluster-node-timeout 1 cl
 
 foreach use_atomic_slot_migration {0 1} {
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000 cluster-databases 16]
+set base_conf [list cluster-enabled yes cluster-databases 16]
 start_multiple_servers 3 [list overrides $base_conf] {
 
     set node1 [srv 0 client]
@@ -570,7 +577,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
 } ;# foreach use_atomic_slot_migration
 
 # Test valkey-cli --cluster del-node
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
 
     # Create cluster with 1 primary and 2 replicas for del-node tests
@@ -630,6 +637,10 @@ start_multiple_servers 3 [list overrides $base_conf] {
         set node3 [srv -2 client]
         set node3_id [$node3 CLUSTER MYID]
 
+        # Shorten the node timeout so the failure is detected quickly. Node 0
+        # is the only voting primary, so it marks node 3 as failed on its own.
+        test_config_set {R 0} cluster-node-timeout 1000
+
         # Shutdown node 3 to make it unreachable
         catch {$node3 SHUTDOWN NOSAVE}
 
@@ -664,7 +675,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
 
     test "del-node: Cannot delete unreachable primary with slots" {
@@ -678,6 +689,10 @@ start_multiple_servers 3 [list overrides $base_conf] {
 
         set node3 [srv -2 client]
         set node3_id [$node3 CLUSTER MYID]
+
+        # Shorten the node timeout so the failure is detected quickly.
+        test_config_set {R 0} cluster-node-timeout 1000
+        test_config_set {R 1} cluster-node-timeout 1000
 
         # Shutdown node3 to make it unreachable
         catch {$node3 SHUTDOWN NOSAVE}
@@ -696,7 +711,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
     test {Create cluster for reshard migration failure test} {
         exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
@@ -732,7 +747,7 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
+set base_conf [list cluster-enabled yes]
 start_multiple_servers 3 [list overrides $base_conf] {
     test {Create cluster for rebalance migration failure test} {
         exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
