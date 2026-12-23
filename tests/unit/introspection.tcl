@@ -1992,7 +1992,16 @@ test {config during loading} {
         assert_equal [s loading] 1
 
         # no need to keep waiting for loading to complete
-        exec kill [srv 0 pid]
+        set pid [srv 0 pid]
+        exec kill $pid
+
+        # Wait for the server to exit, so that kill_server does not signal it
+        # a second time while it is exiting.
+        wait_for_condition [expr {$::valgrind ? 1200 : 500}] 100 {
+            ![is_alive $pid]
+        } else {
+            fail "Server (pid $pid) did not exit after SIGTERM during loading"
+        }
     }
 } {} {external:skip}
 
