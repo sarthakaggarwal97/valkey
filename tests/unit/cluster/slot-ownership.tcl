@@ -1,3 +1,25 @@
+# The id of the node that node $idx has $slot bound to, or "" if none.
+proc slot_owner_seen_by {idx slot} {
+    foreach range [R $idx CLUSTER SLOTS] {
+        if {[lindex $range 0] <= $slot && $slot <= [lindex $range 1]} {
+            return [lindex $range 2 2]
+        }
+    }
+    return ""
+}
+
+# Drop node $idx's cluster bus links with $node_id and what is queued on them,
+# and wait for both to be back. The peer's link is listed once a packet is
+# processed on it, so node $idx has then seen a packet built after the drop.
+proc renew_cluster_links_with {idx node_id} {
+    assert_equal OK [R $idx DEBUG CLUSTERLINK KILL ALL $node_id]
+    wait_for_condition 1000 50 {
+        [llength [R $idx CLUSTER LINKS]] == ([llength $::servers] - 1) * 2
+    } else {
+        fail "Node $idx has [llength [R $idx CLUSTER LINKS]] cluster links after dropping those with $node_id"
+    }
+}
+
 start_cluster 2 2 {tags {external:skip cluster}} {
 
     test "Verify that slot ownership transfer through gossip propagates deletes to replicas" {
@@ -151,5 +173,46 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 ping
 
         R 0 client unpause
+    }
+}
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot that its owner claims again is not open to a claim with a lower epoch" {
+        set node1_id [R 1 CLUSTER MYID]
+        set node2_id [R 2 CLUSTER MYID]
+
+        # Node 2 owns slot 16383 with the highest epoch, and node 0 owns slot 0
+        # with the lowest.
+        assert_morethan [CI 2 cluster_my_epoch] [CI 1 cluster_my_epoch]
+        assert_morethan [CI 1 cluster_my_epoch] [CI 0 cluster_my_epoch]
+
+        # Node 2 stops claiming the slot. Node 0 processes a packet without the
+        # slot: it keeps the slot bound to node 2 and holds it as no longer
+        # claimed by its owner, which no command shows.
+        assert_equal OK [R 2 CLUSTER DELSLOTS 16383]
+        renew_cluster_links_with 0 $node2_id
+        assert_equal $node2_id [slot_owner_seen_by 0 16383]
+
+        # Node 2 claims the slot again, and node 0 processes a packet with it.
+        assert_equal OK [R 2 CLUSTER ADDSLOTS 16383]
+        renew_cluster_links_with 0 $node2_id
+
+        # Node 2 goes silent and what it already sent is dropped, so that only
+        # what node 0 holds about the slot decides the claim below.
+        pause_process [srv -2 pid]
+        assert_equal OK [R 0 DEBUG CLUSTERLINK KILL ALL $node2_id]
+        assert_equal OK [R 1 DEBUG CLUSTERLINK KILL ALL $node2_id]
+
+        # Node 1 claims slot 16383 with a lower epoch than node 2, and slot 0
+        # with a higher epoch than node 0. Node 0 hands over its own slot, so it
+        # has processed the claim, and it must have kept slot 16383 on node 2.
+        assert_equal OK [R 1 CLUSTER SETSLOT 16383 NODE $node1_id]
+        assert_equal OK [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+        wait_for_condition 1000 50 {
+            [slot_owner_seen_by 0 0] eq $node1_id
+        } else {
+            fail "Node 0 has slot 0 bound to [slot_owner_seen_by 0 0], not to node 1 ($node1_id)"
+        }
+        assert_equal $node2_id [slot_owner_seen_by 0 16383]
     }
 }
