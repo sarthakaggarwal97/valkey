@@ -1315,6 +1315,16 @@ start_server {tags {"repl external:skip"} overrides {save ""}} {
                         assert {$digest ne 0000000000000000000000000000000000000000}
                         assert {$digest eq $digest0}
                     }
+
+                    # Wait for the replicas that were sent SIGTERM to exit, so
+                    # that kill_server does not signal them again while they
+                    # run their exit-time leak check.
+                    if {$all_drop == "all" || $all_drop == "fast"} {
+                        wait_for_process_exit [srv 0 pid]
+                    }
+                    if {$all_drop == "all" || $all_drop == "slow"} {
+                        wait_for_process_exit [srv -1 pid]
+                    }
                 }
             }
         }
@@ -1379,6 +1389,10 @@ start_server {tags {"repl external:skip"} overrides {save "" rdbcompression lz4 
                 set digest0 [$survivor debug digest]
                 assert {$digest ne 0000000000000000000000000000000000000000}
                 assert {$digest eq $digest0}
+
+                # Wait for the killed replica to exit, so that kill_server does
+                # not signal it again while it runs its exit-time leak check.
+                wait_for_process_exit [srv 0 pid]
             }
         }
     }

@@ -22,6 +22,9 @@ test "Shutdown cleans up IO threads with pipelined commands" {
         resume_process $server_pid
 
         wait_for_log_messages 0 {"*ready to exit, bye bye*"} 0 1000 20
+        # The log line comes before exit(). Wait for the server to exit, so that
+        # kill_server does not signal it while it runs its exit-time leak check.
+        wait_for_process_exit $server_pid
         assert_equal 3 [count_log_message 0 "IO thread.*terminated"]
         assert_equal 0 [count_log_message 0 "BUG REPORT START"]
         $rd close
@@ -107,6 +110,10 @@ foreach how {sigterm shutdown} {
                 wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 500
                 assert_equal 0 [count_log_message -1 "*Lagging replica*"]
                 verify_log_message -1 "*1 of 1 replicas are in sync*" 0
+
+                # Wait for the master to exit, so that kill_server does not
+                # signal it while it runs its exit-time leak check.
+                wait_for_process_exit $master_pid
             }
         }
     } {} {repl external:skip}
@@ -153,6 +160,10 @@ test {Shutting down master waits for replica timeout} {
             wait_for_log_messages -1 {"*ready to exit, bye bye*"} 0 100 100
             verify_log_message -1 "*Lagging replica*" 0
             verify_log_message -1 "*0 of 1 replicas are in sync*" 0
+
+            # Wait for the master to exit, so that kill_server does not signal
+            # it while it runs its exit-time leak check.
+            wait_for_process_exit $master_pid
 
             # Wake up replica.
             resume_process $replica_pid
@@ -307,6 +318,10 @@ test "Shutting down primary wait for replica after previous block" {
             # Wake up replica, causing primary to continue shutting down.
             resume_process $replica_pid
             $primary_deferring close
+
+            # Wait for the primary to exit, so that kill_server does not signal
+            # it while it runs its exit-time leak check.
+            wait_for_process_exit $primary_pid
 
             # Check for crash.
             assert_equal [count_log_message -1 "*BUG REPORT START*"] 0

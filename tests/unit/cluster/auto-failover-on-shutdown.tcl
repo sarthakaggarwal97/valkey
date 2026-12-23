@@ -2,7 +2,12 @@ proc shutdown_how {srv_id how} {
     if {$how == "shutdown"} {
         catch {R $srv_id shutdown nosave failover}
     } elseif {$how == "sigterm"} {
-        exec kill -SIGTERM [s -$srv_id process_id]
+        set pid [s -$srv_id process_id]
+        exec kill -SIGTERM $pid
+        # Like SHUTDOWN, return once the server is gone (it may first wait
+        # shutdown-timeout for its replicas), so that kill_server does not
+        # signal it again while it runs its exit-time leak check.
+        wait_for_process_exit $pid 500
     }
 }
 
