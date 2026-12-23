@@ -664,18 +664,11 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-set base_conf [list cluster-enabled yes cluster-node-timeout 1000]
-start_multiple_servers 3 [list overrides $base_conf] {
+# Only del-node is under test here, so start_cluster sets up the 3 primaries.
+# valkey-cli --cluster create would wait forever if a node handshake timed out.
+start_cluster 3 0 {} {
 
     test "del-node: Cannot delete unreachable primary with slots" {
-        # Create cluster with 3 primaries, no replicas
-        exec $::VALKEY_CLI_BIN --cluster-yes --cluster create \
-                        127.0.0.1:[srv 0 port] \
-                        127.0.0.1:[srv -1 port] \
-                        127.0.0.1:[srv -2 port]
-
-        wait_for_cluster_state ok
-
         set node3 [srv -2 client]
         set node3_id [$node3 CLUSTER MYID]
 
