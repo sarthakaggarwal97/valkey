@@ -3514,6 +3514,22 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
     }
 }
 
+# Crash the server at level 0, so that it writes nothing more, and wait until
+# the process is gone.
+proc rb_crash_server {} {
+    set pid [srv 0 pid]
+    if {$::valgrind} {
+        # Valgrind writes no leak summary after SIGKILL, and kill_server reports
+        # a dead server without one, so exit from a panic. No crash log: its
+        # stack traces signal the bio thread, which would then write the AOF.
+        r config set use-exit-on-panic yes crash-log-enabled no
+        catch {r debug panic}
+    } else {
+        catch {exec kill -9 $pid}
+    }
+    wait_for_process_exit $pid
+}
+
 start_server {tags {"repl durability external:skip"} overrides {appendonly yes appendfsync always bio-aof-offload-enabled yes auto-aof-rewrite-percentage 0}} {
     foreach cmd {bgrewriteaof {config set appendonly no}} {
         test "Every write acknowledged around $cmd with an offloaded AOF write in flight survives kill -9" {
@@ -3559,12 +3575,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
             }
             $w close
             # Crash, then start again from the files on disk.
-            catch {exec kill -9 [srv 0 pid]}
-            wait_for_condition 100 50 {
-                ![process_is_alive [srv 0 pid]]
-            } else {
-                fail "the server did not die"
-            }
+            rb_crash_server
             restart_server 0 true false
             foreach key $acked {
                 assert_equal v [r get $key]
@@ -3603,12 +3614,7 @@ start_server {tags {"repl durability external:skip"} overrides {appendonly yes a
 
         $w close
         $s close
-        catch {exec kill -9 [srv 0 pid]}
-        wait_for_condition 100 50 {
-            ![process_is_alive [srv 0 pid]]
-        } else {
-            fail "the server did not die"
-        }
+        rb_crash_server
         restart_server 0 true false
         assert_equal 1 [r exists sst:dst]
     }
