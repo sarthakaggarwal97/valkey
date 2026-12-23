@@ -1706,8 +1706,15 @@ start_cluster 3 3 {tags {logreqres:skip external:skip cluster network} overrides
 
             # Node 1 is not the target and claims the slot with a lower epoch.
             # Node 0 rejects the claim and node 1 gives up on the slot.
+            # Node 1 has no link to node 0 while it claims the slot: a PONG that
+            # answers an earlier PING would make it give up the slot before
+            # node 0 has seen the claim.
             set loglines [count_log_lines 0]
+            test_defer_fail { R 1 DEBUG DISABLE-CLUSTER-RECONNECTION 0 }
+            assert_match "OK" [R 1 DEBUG DISABLE-CLUSTER-RECONNECTION 1]
+            assert_match "OK" [R 1 DEBUG CLUSTERLINK KILL TO $node0_id]
             assert_match "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+            assert_match "OK" [R 1 DEBUG DISABLE-CLUSTER-RECONNECTION 0]
             wait_for_log_messages 0 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
             wait_for_condition 100 100 {
                 ![is_slot_migrated 1 0]
