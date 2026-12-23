@@ -1895,8 +1895,22 @@ foreach compression {no lz4} {
                 set rd [valkey_deferring_client -1]
                 set pad [string repeat x [expr {$::valgrind ? 64000 : 4000}]]
                 set n [expr {$::valgrind ? 150 : 3000}]
-                for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
-                for {set i 0} {$i < $n} {incr i} {$rd read}
+                # The sleeps are 1.3 MB apart, more than one link check covers, and
+                # early in the flood: over TLS the replica reads one command per event
+                # while it loads, and may buffer little more than half of the flood.
+                set sleep_every [expr {1300000 / [string length $pad]}]
+                set sleeps 0
+                for {set i 1} {$i <= $n} {incr i} {
+                    $rd sunionstore dst bigset $pad
+                    # A dead link is noticed when a keepalive write fails. A keepalive is
+                    # written at most once per second, and the first write after the kill
+                    # can still succeed. Each sleep forces one at its own link check.
+                    if {$sleeps < 3 && $i % $sleep_every == 0} {
+                        $rd debug replicate debug sleep 1.1
+                        incr sleeps
+                    }
+                }
+                for {set i 0} {$i < $n + $sleeps} {incr i} {$rd read}
                 $rd close
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
