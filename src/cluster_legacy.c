@@ -4288,6 +4288,19 @@ static inline int clusterExtractSlotFromWord(uint64_t *slot_word, size_t slot_wo
     return slot;
 }
 
+/* Returns true if 'claimed_slots' has a slot flagged in owner_not_claiming_slot.
+ * A claim clears the flag in clusterUpdateSlotsConfigWith(), so it has to get
+ * there even when the slot is still bound to the node claiming it. */
+static bool clusterClaimsOwnerNotClaimingSlot(const unsigned char *claimed_slots) {
+    for (size_t w = 0; w < CLUSTER_SLOT_WORDS; w++) {
+        uint64_t claimed, not_claiming;
+        memcpy(&claimed, claimed_slots + SLOT_WORD_OFFSET(w), sizeof(claimed));
+        memcpy(&not_claiming, server.cluster->owner_not_claiming_slot + SLOT_WORD_OFFSET(w), sizeof(not_claiming));
+        if (claimed & not_claiming) return true;
+    }
+    return false;
+}
+
 /* Returns 1 if `target` is on the replicaof chain starting at `node`. Making
  * `target` the replica of `node` would then close a cycle in our view. The
  * walk is bounded by the node count because the chain may already contain a
@@ -4866,10 +4879,15 @@ int clusterProcessPacket(clusterLink *link) {
         /* Many checks are only needed if the set of served slots this
          * instance claims is different compared to the set of slots we have
          * for it or if there was a failover in the sender's shard. Check
-         * this ASAP to avoid other computational expensive checks later.*/
+         * this ASAP to avoid other computational expensive checks later.
+         *
+         * A slot we flagged as no longer claimed by its owner stays bound to
+         * that owner, so the owner claiming it again changes nothing in its
+         * set of slots. It is a difference too, as it has to clear the flag. */
 
         if (sender && sender_claims_to_be_primary &&
-            (sender_last_reported_as_replica || memcmp(sender->slots, msg->myslots, sizeof(msg->myslots)))) {
+            (sender_last_reported_as_replica || memcmp(sender->slots, msg->myslots, sizeof(msg->myslots)) ||
+             clusterClaimsOwnerNotClaimingSlot(msg->myslots))) {
             /* Make sure CLUSTER_NODE_PRIMARY has already been set by now on sender */
             serverAssert(nodeIsPrimary(sender));
 

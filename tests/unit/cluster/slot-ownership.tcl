@@ -153,3 +153,51 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot claimed again by its owner is not taken over with a lower config epoch" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+        set node0_slots [dict get [cluster_get_node_by_id 2 $node0_id] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and flags it as no longer claimed by its owner. No command shows the
+        # flag, so wait for the log line of the packet that sets it.
+        set loglines [count_log_lines -2]
+        assert_equal [R 0 CLUSTER DELSLOTS 0] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again. Node 2 drops its links with node 0, so
+        # that no packet node 0 sent without the claim can still reach it.
+        assert_equal [R 0 CLUSTER ADDSLOTS 0] "OK"
+        assert_equal [R 2 DEBUG CLUSTERLINK KILL ALL $node0_id] "OK"
+
+        # Only a packet of node 0 tells node 2 the new config epoch of node 0,
+        # and that packet carries the claim.
+        assert_match "BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set node0_epoch [CI 0 cluster_my_epoch]
+        assert_morethan $node0_epoch [CI 1 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $node0_epoch
+        } else {
+            fail "Node 2 did not learn the config epoch of node 0"
+        }
+
+        # Silence node 0, so that only node 2 decides what the claim of node 1
+        # does. A packet node 0 sent before the pause could still be read after
+        # the claim and hand the slot back, so drop the links with it as well.
+        pause_process [srv 0 pid]
+        assert_equal [R 1 DEBUG CLUSTERLINK KILL ALL $node0_id] "OK"
+        assert_equal [R 2 DEBUG CLUSTERLINK KILL ALL $node0_id] "OK"
+
+        # Node 1 claims the slot with a lower config epoch.
+        set loglines [count_log_lines -2]
+        assert_equal [R 1 CLUSTER SETSLOT 0 NODE $node1_id] "OK"
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal [dict get [cluster_get_node_by_id 2 $node0_id] slots] $node0_slots
+
+        # Node 1 gives the slot back once it hears from node 0.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+    }
+}
