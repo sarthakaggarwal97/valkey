@@ -1858,9 +1858,11 @@ foreach compression {no lz4} {
         $primary config set repl-diskless-sync-delay 0
         $primary config set repl-compression $compression
         $primary config set client-output-buffer-limit "replica 0 0 0"
+        # Keep the whole stream, for a partial resync after the abort.
+        $primary config set repl-backlog-size 20mb
         $primary debug populate 20000 key 10
-        # Each SUNIONSTORE of this set takes a while to apply, so streaming the
-        # buffered ones takes long enough to break the link in the middle of it.
+        # Each SUNIONSTORE of this set takes a while to apply, so the replica is
+        # far from the end of its buffer when the link breaks in the middle.
         # SUNIONSTORE is idempotent, so the result doesn't depend on where the
         # resync resumes. Valgrind runs each union ~100x slower, so a smaller
         # set keeps both the flood and the gaps between link checks short.
@@ -1886,9 +1888,24 @@ foreach compression {no lz4} {
                 $replica replicaof $primary_host $primary_port
                 wait_for_log_messages 0 {"*Loading RDB produced by*"} $loglines 1000 10
 
+                # The replica notices the kill when a keepalive write fails. It
+                # writes one a second and the first after the kill can succeed,
+                # so sleeps at the start of the stream hold it for two more.
+                set gap [string repeat x [expr {$compression eq "lz4" ? 1200000 : 32000}]]
+                for {set i 0} {$i < 4} {incr i} {
+                    $primary debug replicate debug sleep 1.1
+                    # A link check follows each buffered block (~20 KB), or each
+                    # 1 MB decoded with lz4. This name puts one after the sleep.
+                    $primary sunionstore dst bigset $gap
+                }
+                # The replica's buffer size counts wire bytes, so bytes that lz4
+                # can't shrink follow the sleeps, for the wait below.
+                set ballast [randstring 262144 262144 binary]
+                $primary set ballast $ballast
+
                 # Buffer slow commands on the replica while it is still loading.
-                # Streaming them takes ~3 s natively (~5 s under valgrind), long
-                # enough for the kill below to land mid-stream. The long name of
+                # How many it has when the load ends varies, so they only add to
+                # the stream that the kill below interrupts. The long name of
                 # a missing key adds easily compressed bytes to each. With lz4 a
                 # link check runs once per 1 MB decoded, so under valgrind, where
                 # each union is slow, a longer name keeps that to ~16 commands.
@@ -1898,6 +1915,12 @@ foreach compression {no lz4} {
                 for {set i 0} {$i < $n} {incr i} {$rd sunionstore dst bigset $pad}
                 for {set i 0} {$i < $n} {incr i} {$rd read}
                 $rd close
+                # With this much buffered, the replica has all the sleeps.
+                wait_for_condition 100 100 {
+                    [s 0 replicas_repl_buffer_size] >= [string length $ballast]
+                } else {
+                    fail "Replica buffered [s 0 replicas_repl_buffer_size] bytes while loading the RDB"
+                }
                 assert_equal 1 [s 0 loading]
                 set syncs [expr {[s -1 sync_full] + [s -1 sync_partial_ok]}]
 
