@@ -153,3 +153,52 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+start_cluster 3 0 {tags {external:skip cluster}} {
+    test "A slot its owner claims again is not lost to a claim with a lower epoch" {
+        set owner_id [R 0 CLUSTER MYID]
+        set claimer_id [R 1 CLUSTER MYID]
+        set owner_slots [dict get [cluster_get_myself 0] slots]
+
+        # Node 0 stops claiming slot 0. Node 2 keeps the slot bound to node 0
+        # and flags it as not claimed by its owner. No command shows the flag,
+        # so wait for the log line of the packet that sets it.
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $owner_id*"] $loglines 100 100
+
+        # Node 0 claims slot 0 again. Node 2 drops its links with node 0, so
+        # that no packet node 0 built before the ADDSLOTS can still reach it.
+        assert_equal OK [R 0 CLUSTER ADDSLOTS 0]
+        assert_equal OK [R 2 DEBUG CLUSTERLINK KILL ALL $owner_id]
+
+        # Node 0 takes the highest epoch. Once node 2 knows it, node 2 has
+        # processed a packet in which node 0 claims slot 0.
+        assert_match "*BUMPED*" [R 0 CLUSTER BUMPEPOCH]
+        set owner_epoch [CI 0 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $owner_id] config_epoch] == $owner_epoch
+        } else {
+            fail "Node 2 did not learn the epoch $owner_epoch of node 0"
+        }
+        assert_morethan $owner_epoch [CI 1 cluster_my_epoch]
+
+        # Node 1 claims slot 0 with its lower epoch. Node 0 is paused, and what
+        # it sent before is dropped, so that it can neither take the slot back
+        # from node 1 before node 2 sees the claim nor correct node 2 after it.
+        pause_process [srv 0 pid]
+        foreach i {1 2} {
+            assert_equal OK [R $i DEBUG CLUSTERLINK KILL ALL $owner_id]
+        }
+        set loglines [count_log_lines -2]
+        assert_equal OK [R 1 CLUSTER SETSLOT 0 NODE $claimer_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $claimer_id*"] $loglines 100 100
+        assert_equal $owner_slots [dict get [cluster_get_node_by_id 2 $owner_id] slots]
+
+        # Node 1 gives the slot back once it hears from node 0 again.
+        resume_process [srv 0 pid]
+        wait_for_cluster_propagation
+        assert_equal $owner_slots [dict get [cluster_get_node_by_id 1 $owner_id] slots]
+        wait_for_cluster_state ok
+    }
+}
