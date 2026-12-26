@@ -153,3 +153,67 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {cluster-node-timeout 
         R 0 client unpause
     }
 }
+
+# Return the id of the node that owns the slot in the view of node 'idx', or
+# an empty string when the slot is unassigned there.
+proc slot_owner_id {idx slot} {
+    foreach range [R $idx CLUSTER SLOTS] {
+        if {$slot >= [lindex $range 0] && $slot <= [lindex $range 1]} {
+            return [lindex $range 2 2]
+        }
+    }
+    return {}
+}
+
+start_cluster 3 0 {tags {external:skip cluster needs:debug}} {
+    test "A slot claimed again by its owner is not taken by a claim with a lower epoch" {
+        set node0_id [R 0 CLUSTER MYID]
+        set node1_id [R 1 CLUSTER MYID]
+
+        # Without its cron node 2 sends no PING, so every packet of node 0
+        # reaches it over one link and none is processed out of order.
+        test_defer_fail { R 2 DEBUG PAUSE-CRON 0 }
+        assert_equal "OK" [R 2 DEBUG PAUSE-CRON 1]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] ping_sent] == 0
+        } else {
+            fail "Node 2 still waits for a PONG from node 0"
+        }
+
+        # Node 0 stops claiming slot 0. Node 2 keeps it bound to node 0, marked
+        # as not claimed by its owner.
+        set loglines [count_log_lines -2]
+        assert_equal "OK" [R 0 CLUSTER DELSLOTS 0]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node0_id*"] $loglines 100 100
+
+        # Node 0 claims the slot again with the highest epoch, and node 2 hears it.
+        assert_equal "OK" [R 0 CLUSTER ADDSLOTS 0]
+        assert_match "BUMPED *" [R 0 CLUSTER BUMPEPOCH]
+        set epoch [CI 0 cluster_my_epoch]
+        wait_for_condition 100 100 {
+            [dict get [cluster_get_node_by_id 2 $node0_id] config_epoch] == $epoch
+        } else {
+            fail "Node 2 did not learn the new epoch of node 0"
+        }
+
+        # Node 1 claims the slot with a lower epoch. Node 0 is silent, so node 2
+        # keeps what it decides about the claim: it must refuse it.
+        pause_process [srv 0 pid]
+        set loglines [count_log_lines -2]
+        assert_equal "OK" [R 1 CLUSTER SETSLOT 0 NODE $node1_id]
+        wait_for_log_messages -2 [list "*Mismatch in topology information for sender node $node1_id*"] $loglines 100 100
+        assert_equal $node0_id [slot_owner_id 2 0]
+
+        # Node 1 gives the slot back once it hears node 0 again.
+        resume_process [srv 0 pid]
+        assert_equal "OK" [R 2 DEBUG PAUSE-CRON 0]
+        wait_for_condition 100 100 {
+            [slot_owner_id 1 0] eq $node0_id
+        } else {
+            fail "Node 1 still claims slot 0"
+        }
+        wait_for_cluster_propagation
+        assert_equal $node0_id [slot_owner_id 0 0]
+        assert_equal $node0_id [slot_owner_id 2 0]
+    }
+}

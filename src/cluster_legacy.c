@@ -4927,6 +4927,16 @@ int clusterProcessPacket(clusterLink *link) {
                     }
                 }
             }
+        } else if (sender && sender_claims_to_be_primary) {
+            /* The sender claims exactly the slots we have bound to it, so the
+             * scan in clusterUpdateSlotsConfigWith() is skipped. A slot that it
+             * did not claim in an earlier packet, e.g. one that was delayed, is
+             * still marked in owner_not_claiming_slot, and a marked slot goes to
+             * any node that claims it, whatever its configEpoch. The owner claims
+             * the slot again, so clear the mark as that scan would have done. */
+            for (size_t i = 0; i < sizeof(msg->myslots); i++) {
+                server.cluster->owner_not_claiming_slot[i] &= ~msg->myslots[i];
+            }
         }
 
         /* If our config epoch collides with the sender's try to fix
