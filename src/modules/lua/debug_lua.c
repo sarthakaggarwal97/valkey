@@ -218,7 +218,8 @@ static void ldbList(int around, int context) {
 /* The depth limit alone does not bound the work: values reachable more than
  * once are rendered every time, so a table holding N references to itself
  * costs N^LDB_MAX_VALUES_DEPTH calls.
- * 'budget' is charged one per value plus the length of each string. */
+ * 'budget' is charged one per value plus the length of each string and of
+ * each max recursion level message. */
 #define LDB_MAX_VALUES_BUDGET (1024 * 1024)
 static ValkeyModuleString *ldbCatStackValueRec(ValkeyModuleString *s, lua_State *lua, int idx, int level, size_t *budget) {
     int t = lua_type(lua, idx);
@@ -232,7 +233,9 @@ static ValkeyModuleString *ldbCatStackValueRec(ValkeyModuleString *s, lua_State 
 
     if (level++ == LDB_MAX_VALUES_DEPTH) {
         const char *msg = "<max recursion level reached! Nested table?>";
-        ValkeyModule_StringAppendBuffer(NULL, s, msg, strlen(msg));
+        size_t len = strlen(msg);
+        ValkeyModule_StringAppendBuffer(NULL, s, msg, len);
+        *budget -= len < *budget ? len : *budget;
         return s;
     }
 
