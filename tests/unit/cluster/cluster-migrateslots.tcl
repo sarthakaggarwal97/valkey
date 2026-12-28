@@ -3367,6 +3367,52 @@ start_cluster 3 0 {tags {logreqres:skip external:skip cluster network} overrides
     }
 }
 
+start_cluster 3 0 {tags {logreqres:skip external:skip cluster network} overrides {io-threads 2 io-threads-always-active yes busy-reply-threshold 10}} {
+    set 16383_slot_tag "{6ZJ}"
+    set node0_id [R 0 CLUSTER MYID]
+
+    test "Busy script on the target does not fail the slot migration" {
+        set_debug_prevent_pause 1
+        assert_match "OK" [R 2 CLUSTER MIGRATESLOTS SLOTSRANGE 16383 16383 NODE $node0_id]
+        set jobname [get_job_name 2 16383]
+        wait_for_migration_field 2 $jobname state waiting-to-pause
+
+        set rd_load [valkey_deferring_client_by_addr [srv -2 host] [srv -2 port]]
+        set rd_script [valkey_deferring_client_by_addr [srv 0 host] [srv 0 port]]
+        test_defer [list $rd_load close]
+        test_defer [list $rd_script close]
+        test_defer {catch {R 0 SCRIPT KILL}}
+
+        # Start the script while the target is reading the writes streamed by
+        # the source, so that an IO thread read of the import client can
+        # complete while the script is busy. A BUSY reply to one of these
+        # writes fails the import. Repeat, since not every round hits it.
+        for {set i 0} {$i < 20} {incr i} {
+            for {set j 0} {$j < 1000} {incr j} {
+                $rd_load SET "$16383_slot_tag:$j" $i
+                if {$j == 300} {$rd_script EVAL {while true do end} 0}
+            }
+            wait_for_condition 50 100 {
+                [catch {R 0 PING} e] == 1 && [string match {BUSY*} $e]
+            } else {
+                fail "Script did not become busy"
+            }
+            assert_match "OK" [R 0 SCRIPT KILL]
+            assert_error {ERR*killed by user*} {$rd_script read}
+            for {set j 0} {$j < 1000} {incr j} {
+                assert_equal {OK} [$rd_load read]
+            }
+            assert_equal "waiting-for-paused" [dict get [get_migration_by_name 0 $jobname] state]
+        }
+
+        set_debug_prevent_pause 0
+        wait_for_migration 0 16383
+        wait_for_migration_field 0 $jobname state success
+        wait_for_migration_field 2 $jobname state success
+        assert_equal 19 [R 0 GET "$16383_slot_tag:0"]
+    }
+}
+
 # Configure node idx to start evicting once about $headroom bytes of keys are
 # stored, with evictions done inline in processCommand(). Unlike
 # setup_eviction_test, this keeps the default replica output buffer limit, so
