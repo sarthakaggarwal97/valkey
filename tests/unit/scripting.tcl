@@ -1853,6 +1853,7 @@ start_server {tags {"scripting needs:debug external:skip"}} {
         r write "*2\r\n\$4\r\neval\r\n\$[string length $code]\r\n$code\r\n"
         r flush
         set ret [r read]
+        assert_match {*<max output size reached!>*} $ret
         assert_lessthan [string length $ret] 2000000
         reconnect
         assert_equal [r ping] {PONG}
@@ -1880,7 +1881,7 @@ start_server {tags {"scripting needs:debug external:skip"}} {
         r write "*2\r\n\$4\r\neval\r\n\$[string length $code]\r\n$code\r\n"
         r flush
         set ret [r read]
-        assert_lessthan [regexp -all $marker $ret] 3
+        assert_range [regexp -all $marker $ret] 1 2
 
         # The discarded array form does not spend the budget of the key=value form.
         set code {return {foo = string.rep('x', 1024 * 1024)}}
@@ -1890,6 +1891,17 @@ start_server {tags {"scripting needs:debug external:skip"}} {
         reconnect
         assert_match {*\[foo\]=xxxxxxxxxx*} $ret
     } {} {tls:skip}
+
+    test {Test scripting debug print of a table within the budget} {
+        r script debug sync
+        r eval {return 'hello'} 0
+        # The number after the string checks that an embedded NUL does not cut the output.
+        set code {return {1, 'two', {3, x = 4}, true, 'a\0b', 5}}
+        r write "*2\r\n\$4\r\neval\r\n\$[string length $code]\r\n$code\r\n"
+        r flush
+        assert_equal "<retval> {1; two; {\[1\]=3; \[x\]=4; }; true; a\0b; 5; }" [lindex [r read] 0]
+        reconnect
+    }
 }
 
 start_server {tags {"scripting external:skip"}} {
