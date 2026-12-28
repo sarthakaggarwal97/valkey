@@ -1352,6 +1352,7 @@ start_server {tags {"introspection"}} {
             enable-debug-command
             enable-module-command
             dbfilename
+            repl-rdbfilename
             logfile
             dir
             socket-mark-id

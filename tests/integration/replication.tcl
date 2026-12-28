@@ -2220,7 +2220,7 @@ start_server {tags {"repl external:skip"}} {
             set fp [open $primary_dump r]
             assert_equal "primary-persistence-snapshot" [string trim [read $fp]]
             close $fp
-            assert_match {*RDB looks OK!*} [exec src/valkey-check-rdb $replica_dump]
+            assert_match {*RDB looks OK!*} [exec $::VALKEY_CHECK_RDB_BIN $replica_dump]
 
             # Since the save did not refresh dbfilename, it must not count as a
             # persistence point: LASTSAVE and the dirty counter stay put, so the
