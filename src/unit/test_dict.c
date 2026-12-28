@@ -239,6 +239,60 @@ int test_dictDeleteOneKeyTriggerResizeAgain(int argc, char **argv, int flags) {
     return 0;
 }
 
+int test_dictAddSpeedsUpRehashWhenTargetIsFull(int argc, char **argv, int flags) {
+    /* Add keys while a large, almost empty table shrinks into a small one */
+    UNUSED(argc);
+    UNUSED(argv);
+    UNUSED(flags);
+
+    unsigned long large_size = 1UL << 16, small_size = 16;
+    dict *d = dictCreate(&BenchmarkDictType);
+    dictSetResizeEnabled(DICT_RESIZE_ENABLE);
+
+    /* A large table with (small_size + 1) keys. Deleting one key starts a
+     * shrink into a table of small_size buckets. */
+    retval = dictExpand(d, large_size);
+    TEST_ASSERT(retval == DICT_OK);
+    for (j = 0; j <= (long)small_size; j++) {
+        retval = dictAdd(d, stringFromLongLong(j), (void *)j);
+        TEST_ASSERT(retval == DICT_OK);
+    }
+    char *key = stringFromLongLong(small_size);
+    retval = dictDelete(d, key);
+    zfree(key);
+    TEST_ASSERT(retval == DICT_OK);
+    TEST_ASSERT(dictIsRehashing(d));
+    TEST_ASSERT(DICTHT_SIZE(d->ht_size_exp[0]) == large_size);
+    TEST_ASSERT(DICTHT_SIZE(d->ht_size_exp[1]) == small_size);
+
+    /* While rehashing is paused, adding keys must not move anything, even
+     * when the small table is at dict_force_resize_ratio. */
+    dictPauseRehashing(d);
+    for (j = small_size; j <= (long)(dict_force_resize_ratio * small_size); j++) {
+        retval = dictAdd(d, stringFromLongLong(j), (void *)j);
+        TEST_ASSERT(retval == DICT_OK);
+    }
+    TEST_ASSERT(d->ht_used[0] == small_size);
+    TEST_ASSERT(DICTHT_SIZE(d->ht_size_exp[1]) == small_size);
+    dictResumeRehashing(d);
+
+    /* The small table is full. One key normally moves one bucket or skips 10
+     * empty ones, so the large table would stay for thousands of keys. Now a
+     * few keys are enough to finish the rehash and the dict expands as usual. */
+    for (; j <= (long)(dict_force_resize_ratio * small_size) + 16; j++) {
+        retval = dictAdd(d, stringFromLongLong(j), (void *)j);
+        TEST_ASSERT(retval == DICT_OK);
+    }
+    TEST_ASSERT(DICTHT_SIZE(d->ht_size_exp[0]) < large_size);
+    while (dictIsRehashing(d)) dictRehashMicroseconds(d, 1000);
+    TEST_ASSERT(dictSize(d) == (unsigned long)j);
+    TEST_ASSERT(dictBuckets(d) >= dictSize(d));
+
+    dictRelease(d);
+
+    return 0;
+}
+
 int test_dictBenchmark(int argc, char **argv, int flags) {
     long j;
     long long start, elapsed;
