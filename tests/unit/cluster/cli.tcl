@@ -769,75 +769,59 @@ start_multiple_servers 3 [list overrides $base_conf] {
     }
 } ;# stop servers
 
-proc write_keys_to_master0 {} {
-    # master0 has slots 0-5460 by default in a 3-node cluster
-    # {06S}->slot 0, {Qi}->slot 1, {5L5}->slot 2
+proc write_keys_to_node0 {} {
+    # {06S}->slot 0, {Qi}->slot 1, {5L5}->slot 2. Node 0 owns them in a 3-node
+    # cluster, and they are the first three slots that reshard takes from it.
     foreach tag [list "{06S}" "{Qi}" "{5L5}"] {
         populate 5 "${tag}key:" 3
     }
 }
 
-# Test valkey-cli --cluster rebalance without CROSSSLOT error
-# when --user is specified without -a (no password).
-
-# Test 1: rebalance without --user and without -a
+# valkey-cli used to send MIGRATE with one argument too many when --user was
+# given without -a (no password). The source node takes the extra empty
+# argument as a key in slot 0, so moving any other slot that has keys failed
+# with CROSSSLOT.
 start_cluster 3 0 {} {
-    test {Rebalance without --user and without -a should succeed} {
-        write_keys_to_master0
-
-        set master0_id [R 0 CLUSTER MYID]
-        set status [catch {
-            exec $::VALKEY_CLI_BIN --cluster-yes --cluster rebalance \
-                               127.0.0.1:[srv 0 port] \
-                               --cluster-weight ${master0_id}=0 \
-                               --cluster-timeout 10000
-        } output]
-        assert_equal 0 $status
-        assert_no_match "*CROSSSLOT*" $output
-    }
-}
-
-# Test 2: rebalance with --user but no -a (the bug case)
-start_cluster 3 0 {} {
-    test {Rebalance with --user but no -a should not CROSSSLOT} {
+    test {valkey-cli reshard with --user but no -a} {
         for {set i 0} {$i < 3} {incr i} {
             R $i ACL SETUSER testuser on nopass +@all ~*
         }
-        write_keys_to_master0
+        write_keys_to_node0
 
-        set master0_id [R 0 CLUSTER MYID]
         set status [catch {
-            exec $::VALKEY_CLI_BIN --cluster-yes --cluster rebalance \
+            exec $::VALKEY_CLI_BIN --cluster-yes --cluster reshard \
                                127.0.0.1:[srv 0 port] \
                                --user testuser \
-                               --cluster-weight ${master0_id}=0 \
-                               --cluster-timeout 10000
+                               --cluster-from [R 0 CLUSTER MYID] \
+                               --cluster-to [R 1 CLUSTER MYID] \
+                               --cluster-slots 3
         } output]
-        assert_equal 0 $status
-        assert_no_match "*CROSSSLOT*" $output
+        assert_equal 0 $status $output
+        assert_equal 0 [R 0 dbsize]
+        assert_equal 15 [R 1 dbsize]
     }
 }
 
-# Test 3: rebalance with --user and -a
 start_cluster 3 0 {} {
-    test {Rebalance with --user and -a should succeed} {
+    test {valkey-cli reshard with --user and -a} {
         for {set i 0} {$i < 3} {incr i} {
             R $i ACL SETUSER testuser2 on >testpass +@all ~*
         }
-        write_keys_to_master0
+        write_keys_to_node0
 
-        set master0_id [R 0 CLUSTER MYID]
         set status [catch {
-            exec $::VALKEY_CLI_BIN --cluster-yes --cluster rebalance \
+            exec $::VALKEY_CLI_BIN --cluster-yes --cluster reshard \
                                127.0.0.1:[srv 0 port] \
                                --user testuser2 \
                                -a testpass \
                                --no-auth-warning \
-                               --cluster-weight ${master0_id}=0 \
-                               --cluster-timeout 10000
+                               --cluster-from [R 0 CLUSTER MYID] \
+                               --cluster-to [R 1 CLUSTER MYID] \
+                               --cluster-slots 3
         } output]
-        assert_equal 0 $status
-        assert_no_match "*CROSSSLOT*" $output
+        assert_equal 0 $status $output
+        assert_equal 0 [R 0 dbsize]
+        assert_equal 15 [R 1 dbsize]
     }
 }
 
