@@ -249,6 +249,28 @@ start_cluster 2 0 {tags {external:skip cluster tls:skip}} {
 
         resume_process [srv -1 pid]
     }
+
+    test "String extension terminated in its last byte is accepted" {
+        set sender [R 1 cluster myid]
+        set sender_port [srv -1 port]
+        set cluster_port [expr {[srv 0 port] + 10000}]
+        set nodes_conf [cluster_nodes_conf_path 0]
+
+        # Keep the real node 1 from overwriting the forged value.
+        pause_process [srv -1 pid]
+
+        # Seven characters and the NUL fill the eight data bytes exactly, which
+        # is what a node announcing a seven-character hostname sends.
+        send_forged_ping [create_cluster_ping_packet_with_ext $sender $sender_port [expr {$sender_port + 10000}] \
+            0 "host-7c"] $cluster_port
+        wait_for_condition 1000 10 {
+            [file_has_pattern $nodes_conf host-7c]
+        } else {
+            fail "Hostname terminated in the last byte was not applied"
+        }
+
+        resume_process [srv -1 pid]
+    }
 }
 
 proc cluster_bus_socket_is_closed {sock} {
@@ -363,15 +385,20 @@ start_cluster 1 0 {tags {external:skip cluster tls:skip}} {
         set cluster_port [expr {$base_port + 10000}]
         set sender_node_id [R 0 cluster myid]
 
-        foreach extension_type {0 1 2 3 4 5 6 7 8 9} {
+        # Extension type and its minimum encoded size. FORGOTTEN_NODE (2) and
+        # SHARDID (3) carry fixed 48 and 40 byte payloads, the others fit in
+        # one eight-byte data block.
+        foreach {extension_type min_len} {0 16 1 16 2 56 3 48 4 16 5 16 6 16 7 16 8 16 9 16} {
             set packet [create_cluster_meet_packet \
                 $sender_node_id $base_port $cluster_port 0 1 4]
 
-            # Append only the common eight-byte extension header. Every known
-            # extension type requires an additional data payload.
-            append packet [binary format I 8]
+            # Send the extension eight bytes short of its minimum, so each
+            # type's own size is checked and not only the common header.
+            set short_len [expr {$min_len - 8}]
+            append packet [binary format I $short_len]
             append packet [binary format S $extension_type]
             append packet [binary format S 0]
+            append packet [string repeat "\x00" [expr {$short_len - 8}]]
             set packet [string replace $packet 4 7 [binary format I [string length $packet]]]
 
             set loglines [count_log_lines 0]
@@ -382,7 +409,7 @@ start_cluster 1 0 {tags {external:skip cluster tls:skip}} {
             close $sock
 
             wait_for_log_messages 0 \
-                [list "*Received invalid meet packet with extension type $extension_type that is 8 bytes*"] \
+                [list "*Received invalid meet packet with extension type $extension_type that is $short_len bytes but requires at least $min_len*"] \
                 $loglines 1000 10
             assert_equal "PONG" [R 0 ping]
         }

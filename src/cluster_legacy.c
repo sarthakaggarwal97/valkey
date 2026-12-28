@@ -4245,10 +4245,10 @@ int clusterIsValidPacket(clusterLink *link) {
                                      ext_type == CLUSTERMSG_EXT_TYPE_CLIENT_IPV6 ||
                                      ext_type == CLUSTERMSG_EXT_TYPE_AVAILABILITY_ZONE;
                 /* String extensions are consumed as C strings. Make sure those reads
-                 * cannot continue past the declared extension. */
+                 * cannot continue past the declared extension. The minimum size
+                 * check above guarantees at least one data byte. */
                 if (is_string_ext &&
-                    (extlen <= sizeof(clusterMsgPingExt) ||
-                     memchr((char *)ext + sizeof(clusterMsgPingExt), '\0', extlen - sizeof(clusterMsgPingExt)) == NULL)) {
+                    memchr((char *)ext + sizeof(clusterMsgPingExt), '\0', extlen - sizeof(clusterMsgPingExt)) == NULL) {
                     serverLog(LL_WARNING, "Received invalid %s packet with unterminated string extension type %d",
                               clusterGetMessageTypeString(type), (int)ext_type);
                     return 0;
