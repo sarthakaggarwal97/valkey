@@ -5615,7 +5615,7 @@ int VM_HashHasStringRef(ValkeyModuleKey *key, ValkeyModuleString *field) {
  *                               is treated as new and has no expiration when
  *                               overwritten. Overwriting one or more expired
  *                               fields emits one hexpired event per call and
- *                               propagates an HDEL for each such field to
+ *                               propagates an HSET of each such field to
  *                               replicas and AOF. A module that replicates its
  *                               command must do so after calling this function.
  *                               (Added in Valkey 9.2.)
@@ -5666,7 +5666,7 @@ int VM_HashSet(ValkeyModuleKey *key, int flags, ...) {
         errno = EBADF;
         return 0;
     } else if ((flags & VALKEYMODULE_HASH_KEEPTTL) && isPausedActions(PAUSE_ACTION_REPLICA)) {
-        /* KEEPTTL can propagate HDEL for an expired field. Reject the whole
+        /* KEEPTTL can propagate HSET for an expired field. Reject the whole
          * call before creating the hash or changing any fields. */
         errno = ENOSPC;
         return 0;
@@ -5721,18 +5721,19 @@ int VM_HashSet(ValkeyModuleKey *key, int flags, ...) {
         count += (flags & VALKEYMODULE_HASH_COUNT_ALL) ? 1 : updated;
 
         /* Replicas and AOF loading never treat a field as expired, so with KEEPTTL
-         * they would keep the stale TTL on the new value. Delete it there first,
-         * like HSETEX KEEPTTL does. */
+         * they would keep the stale TTL on the new value. Propagate a plain HSET
+         * of the field first, which clears it there. HSETEX KEEPTTL propagates an
+         * HDEL instead, but that deletes the key together with its TTL when this
+         * is the last field of the hash. */
         if (expired) {
-            robj *deleted_field;
-            if (cfield) {
-                deleted_field = createRawStringObject(cfield, strlen(cfield));
-            } else {
-                deleted_field = field;
-                incrRefCount(deleted_field);
-            }
-            propagateFieldsDeletion(key->db, key->value, 1, &deleted_field,
-                                    getKVStoreIndexForKey(objectGetVal(key->key)));
+            robj *argv[4] = {shared.hset, key->key, field, value};
+            if (cfield) argv[2] = createRawStringObject(cfield, strlen(cfield));
+            int prev_replication_allowed = server.replication_allowed;
+            server.replication_allowed = 1;
+            alsoPropagate(key->db->id, argv, 4, PROPAGATE_AOF | PROPAGATE_REPL,
+                          getKVStoreIndexForKey(objectGetVal(key->key)));
+            server.replication_allowed = prev_replication_allowed;
+            if (cfield) decrRefCount(argv[2]);
             expired_overwritten++;
         }
 

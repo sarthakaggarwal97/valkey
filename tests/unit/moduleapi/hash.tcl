@@ -74,15 +74,16 @@ start_server {tags {"modules"}} {
             assert_equal {-1 -1} [r httl k FIELDS 2 f1 f2]
             assert_equal {new1 new2 new3} [r hmget k f1 f2 f3]
 
-            # Replicas must delete each expired field before replaying the write.
+            # Replicas get an HSET of each expired field before replaying the write,
+            # so they drop the stale expiration too.
             assert_replication_stream $repl {
                 {multi}
                 {select *}
-                {hdel k f1}
+                {hset k f1 new1}
                 {hash.set k k f1 new1}
                 {exec}
                 {multi}
-                {hdel k f2}
+                {hset k f2 new2}
                 {hash.set k ck f2 new2 f3 new3}
                 {exec}
             }
@@ -139,7 +140,7 @@ start_server {tags {"modules"}} {
             assert_equal {new2} [r hget k f2]
             assert_equal $expiretime [r hpexpiretime k FIELDS 1 f2]
 
-            # The expired field is skipped, so no HDEL is propagated for it.
+            # The expired field is skipped, so no HSET is propagated for it.
             assert_replication_stream $repl {
                 {select *}
                 {hash.set k xk f1 new1 f2 new2}
@@ -160,6 +161,7 @@ start_server {tags {"modules"}} {
             $primary debug set-active-expire 0
             $primary del k
             $primary hset k f1 v1
+            $primary expire k 1000
             $primary hpexpire k 1 FIELDS 1 f1
             after 10
             $primary hash.set k "k" f1 new1
@@ -167,6 +169,9 @@ start_server {tags {"modules"}} {
 
             assert_equal {new1} [$replica hget k f1]
             assert_equal {-1} [$replica httl k FIELDS 1 f1]
+            # f1 was the last field. The key and its TTL must survive on the replica.
+            assert_range [$primary ttl k] 900 1000
+            assert_range [$replica ttl k] 900 1000
             $primary debug set-active-expire 1
         }
     } {} {needs:debug needs:repl}
