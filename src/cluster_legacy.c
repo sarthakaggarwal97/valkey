@@ -4927,6 +4927,16 @@ int clusterProcessPacket(clusterLink *link) {
                     }
                 }
             }
+        } else if (sender && sender_claims_to_be_primary) {
+            /* The sender claims exactly the slots we have bound to it. A slot
+             * it stopped claiming stays bound to it and marked in
+             * owner_not_claiming_slot, so when it claims the slot again its
+             * packets match our view and never reach
+             * clusterUpdateSlotsConfigWith(), which clears the mark. Clear it
+             * here, or the slot stays open to a claim with a lower configEpoch. */
+            for (unsigned int i = 0; i < sizeof(sender->slots); i++) {
+                server.cluster->owner_not_claiming_slot[i] &= ~sender->slots[i];
+            }
         }
 
         /* If our config epoch collides with the sender's try to fix
