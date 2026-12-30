@@ -867,6 +867,9 @@ proc restart_server {level wait_ready rotate_logs {reconnect 1} {shutdown sigter
     set srv [lindex $::servers end+$level]
     if {$shutdown ne {sigterm}} {
         catch {[dict get $srv "client"] shutdown $shutdown}
+        # kill_server must not signal a server that is already exiting. One
+        # that is still alive is left to kill_server.
+        catch {wait_for_process_exit [dict get $srv "pid"]}
     }
     # Kill server doesn't mind if the server is already dead
     kill_server $srv

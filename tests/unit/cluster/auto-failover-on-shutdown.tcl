@@ -157,6 +157,10 @@ proc test_shutdown_respects_nofailover {how {all_nofailover 0}} {
         }
         assert_equal "slave" [s -6 role]
         assert_equal 0 [count_log_message -6 "*Forced failover primary request accepted*"]
+
+        # The primary exits on its own: wait for it, so that kill_server does
+        # not signal it during its exit.
+        wait_for_process_exit [srv 0 pid]
     }
 }
 
