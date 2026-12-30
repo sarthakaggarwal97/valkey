@@ -6,6 +6,9 @@ test "Recover primary role from noflags created via replica ref after nodes.conf
         # Shutdown R5.
         set conf_path [cluster_nodes_conf_path 5]
         catch {R 5 shutdown nosave}
+        # R5 exits on its own: wait for it, so that restart_server does not
+        # signal it during its exit.
+        wait_for_process_exit [srv -5 pid]
 
         # Modify R5's nodes.conf to remove the line for R0.
         set content [read_file $conf_path]
@@ -42,6 +45,9 @@ test "Recover primary and replica roles from noflags after nodes.conf edit" {
         # Shutdown R5.
         set conf_path [cluster_nodes_conf_path 5]
         catch {R 5 shutdown nosave}
+        # R5 exits on its own: wait for it, so that restart_server does not
+        # signal it during its exit.
+        wait_for_process_exit [srv -5 pid]
 
         # Modify the nodes.conf file of R5, setting R0 and R4 to noflags.
         set content [read_file $conf_path]
@@ -80,6 +86,9 @@ test "Recover replica role from noflags with residual slots after nodes.conf edi
         # Shutdown R5.
         set conf_path [cluster_nodes_conf_path 5]
         catch {R 5 shutdown nosave}
+        # R5 exits on its own: wait for it, so that restart_server does not
+        # signal it during its exit.
+        wait_for_process_exit [srv -5 pid]
 
         # Set R4 to noflags with residual slots 0-100 and a high configEpoch.
         # Prepend its line so it claims the slots before the real primary.

@@ -33,6 +33,10 @@ start_server {tags {"shutdown external:skip"}} {
         } else {
             fail "temp rdb file was not deleted on shutdown"
         }
+
+        # The server exits on its own: wait for it, so that kill_server does
+        # not signal it during its exit.
+        wait_for_process_exit [srv 0 pid]
     }
 }
 
@@ -75,6 +79,10 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
         } else {
             fail "Can't delete rdb temp file on shutdown"
         }
+
+        # The server exits on its own: wait for it, so that kill_server does
+        # not signal it during its exit.
+        wait_for_process_exit $pid
     }
 }
 
@@ -111,6 +119,9 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
     test {SHUTDOWN can proceed if shutdown command was with nosave} {
         catch {[r shutdown nosave]}
         wait_for_log_messages 0 {"*ready to exit, bye bye*"} 0 100 10
+        # The log line comes before the exit: wait for the exit as well, so
+        # that kill_server does not signal the server during it.
+        wait_for_process_exit $pid
     }
     test {Clean up rdb same named folder} {
         exec rm -r $dump_rdb

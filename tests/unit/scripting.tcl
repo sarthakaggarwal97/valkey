@@ -1589,6 +1589,9 @@ start_server {tags {"scripting"}} {
         # Make sure the server was killed
         catch {set rd [valkey_deferring_client]} e
         assert_match {*connection refused*} $e
+        # The server exits on its own: wait for it, so that kill_server does
+        # not signal it during its exit.
+        wait_for_process_exit [srv 0 pid]
     } {} {external:skip}
 }
 
