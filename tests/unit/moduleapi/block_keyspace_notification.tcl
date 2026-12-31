@@ -166,3 +166,13 @@ start_server {tags {"modules"}} {
     }
 }
 
+start_server {tags {"modules"}} {
+    r module load $testmodule
+
+    test {Blocking keyspace notification on a write inside a transaction} {
+        r multi
+        r hset txkey f v
+        assert_equal 1 [r exec]
+        assert_equal v [r hget txkey f]
+    }
+}
