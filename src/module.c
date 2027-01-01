@@ -6500,7 +6500,10 @@ ValkeyModuleString *VM_CreateStringFromCallReply(ValkeyModuleCallReply *reply) {
     switch (callReplyType(reply)) {
     case VALKEYMODULE_REPLY_STRING:
     case VALKEYMODULE_REPLY_SIMPLE_STRING:
-    case VALKEYMODULE_REPLY_ERROR: str = callReplyGetString(reply, &len); return VM_CreateString(ctx, str, len);
+    case VALKEYMODULE_REPLY_ERROR:
+        str = callReplyGetString(reply, &len);
+        if (!str) return NULL;
+        return VM_CreateString(ctx, str, len);
     case VALKEYMODULE_REPLY_INTEGER: {
         char buf[64];
         int len = ll2string(buf, sizeof(buf), callReplyGetLongLong(reply));
@@ -8666,14 +8669,15 @@ ValkeyModuleBlockedClient *moduleBlockClient(ValkeyModuleCtx *ctx,
     }
     int islua = scriptIsRunning();
     int ismulti = server.in_exec;
-    if (c->flag.deny_blocking && !islua && !ismulti) {
+    int in_transaction = islua || ismulti;
+    if (c->flag.deny_blocking && !in_transaction) {
         /* Scripts and transactions are handled below. Blocking is also denied
          * for the client of a VM_Call() made without the 'K' flag and for the
          * client that loads the AOF. */
         errno = ENOTSUP;
         return NULL;
     }
-    if ((islua || ismulti) && is_keyspace_notification) {
+    if (in_transaction && is_keyspace_notification) {
         /* Avoid blocking within transactions when context initiated by
          * keyspace notification. */
         errno = EINVAL;
@@ -9046,8 +9050,8 @@ int moduleTryServeClientBlockedOnKey(client *c, robj *key) {
  * BlockClient call originated from within a keyspace notification, no error
  * reply is generated but nullptr is returned while the errno is set to EINVAL.
  *
- * In case 3, 4 and 5, a call to ValkeyModule_BlockClient() are no-op, returning
- * nullptr. errno is set to EINVAL for case 3 while ENOTSUP for case 4 and 5.
+ * In cases 3, 4 and 5, a call to ValkeyModule_BlockClient() is a no-op that
+ * returns nullptr. errno is EINVAL in case 3 and ENOTSUP in cases 4 and 5.
  *
  * A module that registers a timeout_callback function can also be unblocked
  * using the `CLIENT UNBLOCK` command, which will trigger the timeout callback.
